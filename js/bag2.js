@@ -89,7 +89,7 @@
       ctx.drawImage(leatherBg(), 0, 0);
       const pks = this.pockets(), pk = this.pocket || 0, P0 = POCKETS[pk];
       // mochila ilustrada y dinero
-      ctx.drawImage(backpack(pk), 6, 8 + Math.round(Math.sin(Engine.time * 2) * 1));
+      { const nu = typeof Menus2 !== 'undefined' && Menus2.get('mochila'), bob = Math.round(Math.sin(Engine.time * 2) * 1); if (nu) ctx.drawImage(nu, 4, 6 + bob, 96, 96); else ctx.drawImage(backpack(pk), 6, 8 + bob); }
       UI.box(ctx, 6, 112, 92, 18, 'dark');
       P(ctx, 12, 117, 8, 8, '#a87810'); P(ctx, 13, 118, 6, 6, '#f8d048'); P(ctx, 14, 119, 2, 2, '#fff8c0');
       Font.drawRight(ctx, '$' + G.money, 92, 117, '#ffe8a0');
@@ -127,7 +127,7 @@
       P(ctx, 12, 158, 40, 40, '#1c1420'); P(ctx, 13, 159, 38, 38, sh(P0.col, 0.6)); P(ctx, 13, 159, 38, 1, '#ffffff');
       if (id) {
         const it = ITEMS[id];
-        ctx.imageSmoothingEnabled = false; ctx.drawImage(Icons.item(id), 16, 162, 32, 32);
+        ctx.imageSmoothingEnabled = false; { const big = Icons.itemBig && Icons.itemBig(id); if (big) ctx.drawImage(big, 16, 162); else ctx.drawImage(Icons.item(id), 16, 162, 32, 32); }
         Font.draw(ctx, it.name, 60, 158, sh(P0.col, -0.4));
         const tag = it.key ? 'Objeto clave' : it.held ? 'Amuleto · equípalo desde ÁNIMAS' : it.sphere ? 'Esfera · E en el mapa o en combate' : it.bait ? 'Cebo · lánzalo con E' : it.price ? `Valor: $${it.price}` : '';
         if (tag) Font.draw(ctx, tag, 60, 170, '#8a7a6a');

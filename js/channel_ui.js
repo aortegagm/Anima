@@ -39,12 +39,25 @@
           }
         }
       } else {
+        // si se está publicando un cambio aceptado, la lista espera (con aviso animado) hasta que termine
+        let pub = await C.publishing();
+        if (pub && pub.done) { await say(`✓ El cambio #${pub.pr} ya está publicado.`); pub = null; }
+        if (pub) {
+          const ch = new Choice([{ get label() { return `Publicando #${pub.pr}` + '.'.repeat(1 + (Math.floor(Engine.time * 3) % 3)); }, disabled: true }, 'Volver'], { w: 150, x: UI_W - 156 });
+          const tb = new TextBox(`Se está publicando el cambio #${pub.pr} (tarda unos 2 minutos). Mientras tanto no se puede revisar otro; te aviso cuando termine.`, { holdLast: true });
+          const shown = new Promise((r) => { tb.completeRes = r; }); Scenes.push(tb); await shown;
+          let fin = false;
+          const poll = setInterval(async () => { const p = await C.publishing(); if (!p || p.done) { fin = true; clearInterval(poll); if (Scenes.stack.includes(ch)) ch.done(-2); } }, 5000);
+          const r = await runScene(ch); clearInterval(poll); Scenes.pop(tb);
+          if (r === -2 || fin) { await say(`✓ El cambio #${pub.pr} ya está publicado. Ya puedes revisar otro.`); this.busy = false; return this.pick(); }
+          this.busy = false; return;
+        }
         await C.refresh();
-        const L = C.list.slice(0, 6);
+        const L = C.list.slice(0, 10); // con el número de cada cambio (#N), el mismo que Claude usa al contarlos
         if (!L.length) await say('Ahora mismo no hay cambios en prueba.');
         else {
           const r = await ask(L.length === 1 ? 'Hay 1 cambio en prueba. Tus partidas no se tocan.' : `Hay ${L.length} cambios en prueba, el más reciente primero. Tus partidas no se tocan.`,
-            L.map((c, k) => `${k + 1}. ${clean(c.title, 30)}`).concat(['Cancelar']));
+            L.map((c) => `#${c.pr} ${clean(c.title, 30)}`).concat(['Cancelar']));
           if (r >= 0 && r < L.length) { await Fade.out(0.4); C.goPreview(L[r].pr); return; }
         }
       }

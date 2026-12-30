@@ -17,6 +17,9 @@ const World = {
     Scenes.clear();
     this.busy = 0; this.battle = null; this.blackingOut = false;
     Scenes.push(this);
+    // partidas dañadas: si la posición guardada no es una casilla válida del mapa, se vuelve al último lugar de descanso
+    { const m = MAPS[G.map];
+      if (m && !(G.x >= 0 && G.y >= 0 && G.x < m.w && G.y < m.h)) { const h = G.lastHeal || { map: 'casa_jugador', x: 6, y: 4 }; G.map = h.map; G.x = h.x; G.y = h.y; } }
     this.loadMap(G.map, G.x, G.y, G.dir);
     Fade.in(0.4);
   },
@@ -460,13 +463,32 @@ const World = {
     this.busy++;
     try { await this.blackout0(); } finally { this.busy--; this.blackingOut = false; }
   },
+  // Centro visitado más cercano (en número de mapas recorridos desde aquí)
+  nearestCentro(from) {
+    const ok = new Set(G.centros || []); if (G.lastHeal && /^centro_/.test(G.lastHeal.map)) ok.add(G.lastHeal.map);
+    if (!ok.size || !MAPS[from]) return null;
+    const seen = new Set([from]), q = [from];
+    while (q.length) {
+      const id = q.shift(), m = MAPS[id]; if (!m) continue;
+      if (ok.has(id)) return id;
+      const next = [].concat(Object.values(m.edges || {}).map((e) => e.to), (m.warps || []).map((w) => w.to), (m.buildings || []).map((b) => b.to));
+      for (const n of next) if (n && MAPS[n] && !seen.has(n)) { seen.add(n); q.push(n); }
+    }
+    return null;
+  },
   async blackout0() {
     Sound.stopMusic();
-    await say(['¡No te quedan ánimas en condiciones!', `¡${G.name} perdió el conocimiento!`]);
-    G.money = Math.floor(G.money / 2);
+    // derrota más suave: se pierde una cuarta parte del dinero (no la mitad) y se despierta en el
+    // Centro ya visitado más cercano (no en el último donde se curó, que podía quedar muy atrás)
+    const lost = Math.floor(G.money / 4);
+    await say(['¡No te quedan ánimas en condiciones!', `¡${G.name} perdió el conocimiento!`].concat(lost > 0 ? [`En la confusión se te cayeron $${lost}.`] : []));
+    G.money -= lost;
     Game.healAll();
     await Fade.out(0.8);
+    const near = this.nearestCentro(G.map);
+    if (near) G.lastHeal = { map: near, x: 6, y: 4 };
     this.loadMap(G.lastHeal.map, G.lastHeal.x, G.lastHeal.y, 'up');
+    this.syncPos(); // si no, la partida guardaba la posición del combate perdido (fuera del mapa al continuar)
     await Fade.in(0.6);
     await say('Te despiertas descansado. Tus ánimas se han recuperado.');
     this.blackingOut = false;
@@ -530,7 +552,7 @@ const World = {
     }
     for (const s of (m.starters || [])) {
       if (Game.flag('starter_taken_' + s[2])) continue;
-      ctx.drawImage(Icons.sphere(['esfera', 'super', 'ultra'][['ignito', 'burbujo', 'semillin'].indexOf(s[2])] || 'esfera', 10), s[0] * 16 - cx + 3, s[1] * 16 - cy + 1);
+      ctx.drawImage(Icons.sphere(['esfera', 'super', 'ultra'][(this.map.starters || []).findIndex((q) => q[2] === s[2])] || 'esfera', 10), s[0] * 16 - cx + 3, s[1] * 16 - cy + 1);
     }
     Ambient.draw(ctx, cx, cy, 'ground');
     Critters.draw(ctx, cx, cy, this);
@@ -621,7 +643,7 @@ const World = {
       const bob = Math.sin(Engine.time * 2.5) * 2;
       drawShadow(ctx, sx + 8, sy + 15, 11, 3, 0.3);
       if (e.animSeed === undefined) e.animSeed = Math.random() * 6;
-      CreatureAnim.draw(ctx, e, { sp: e.def.creature, S: 32, px: sx + 8, py: sy + 14, flip: false, t: Engine.time, dt: 1 / 60 });
+      CreatureAnim.draw(ctx, e, { sp: e.def.creature, S: SPECIES[e.def.creature] && SPECIES[e.def.creature].legendary ? 28 : 20, px: sx + 8, py: sy + 14, flip: false, t: Engine.time, dt: 1 / 60 });
       if (Math.floor(Engine.time * 4) % 3 === 0) P(ctx, sx + U.randi(-6, 20), sy - U.randi(0, 20), 2, 2, '#fff8c0');
       return;
     }
@@ -631,7 +653,7 @@ const World = {
       drawShadow(ctx, sx + 8, sy + 14, 6, 2, 0.25);
       if (e.animSeed === undefined) e.animSeed = Math.random() * 6;
       if (e.animSp !== c.sp) { e.animSp = c.sp; e.anim = null; }
-      CreatureAnim.draw(ctx, e, { sp: c.sp, S: 22, shiny: c.shiny, px: sx + 8, py: sy + 15, flip: e.dir === 'right', view: e.dir === 'down' ? 'front' : e.dir === 'up' ? 'back' : 'side', t: Engine.time, dt: 1 / 60, speed: e.moving ? 60 : 0 });
+      CreatureAnim.draw(ctx, e, { sp: c.sp, S: SPECIES[c.sp] && SPECIES[c.sp].legendary ? 28 : 20, shiny: c.shiny, px: sx + 8, py: sy + 15, flip: e.dir === 'right', view: e.dir === 'down' ? 'front' : e.dir === 'up' ? 'back' : 'side', t: Engine.time, dt: 1 / 60, speed: e.moving ? 60 : 0 });
     } else {
       const look = e === this.player ? LOOKS.player : LOOKS[e.look] || LOOKS.boy;
       const spr = CharSprites.get(look);

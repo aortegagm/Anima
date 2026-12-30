@@ -14,7 +14,7 @@ Cada Pull Request lleva en su descripción un bloque que dice a qué parte del j
 
 - `tipo`: `titulo` (la entrada del título; es lo que se usa si no hay bloque), `combate` (con `rival`, y opcionales `salvaje`, `jefe`, `dificultad`), `pantalla` (con `pantalla`: nombre de la clase, p. ej. `ConstelScreen`, y `args`, donde `"$equipo0"` es la primera ánima del equipo) o `mapa` (en `mapa`, `x`, `y`; con `segundos` se recorre ese rato).
 - Al terminar la demostración (fin del combate, al cerrar la pantalla, al pasar los `segundos`) aparece sola la ventana de revisión: Aceptar, Rechazar, Ver de nuevo y Revisar con Claude. La prueba se enfoca solo en el cambio.
-- Comunes: `equipo`, `mochila`, `dinero`, `medallas` (cuántas), `flags`, `mapa`, `x`, `y`.
+- Comunes: `equipo`, `mochila`, `dinero`, `medallas` (cuántas), `flags`, `mapa`, `x`, `y`, `hora` (0-24, p. ej. 20 para la noche).
 - Si hace falta algo más, el Pull Request puede definir `AnimaCanal.escenarios.nombre = async (cfg) => { … }` y usar `"tipo": "nombre"`.
 
 ### Versión
@@ -60,3 +60,7 @@ node server.js
 Abre http://localhost:8080. El kit `tools/testkit.js` (objeto `T`: `T.quick`, `T.duel`, `T.fuzz`, `T.shot`) se carga a mano en la página; no lo carga `index.html`. Las capturas van a `tools/shots/`, que Git ignora.
 
 Prueba automática: `npm i --no-save playwright && npx playwright install chromium && node tools/smoke.js`
+
+Partida completa automática (prueba larga, 1–3 horas, con `node server.js` corriendo): `node tools/partida.js [carpeta] [inicial 0|1|2]`. Deja registro y capturas en `tools/shots/partida/`. Úsala antes de cambios grandes de historia, mapas o dificultad.
+
+Cambios visuales: seguir `docs/estilo.md` (dirección de arte) y comparar con `node tools/capturas.js URL_ANTES URL_DESPUES [escena…]`, que deja capturas de antes y después en `tools/shots/capturas/`.

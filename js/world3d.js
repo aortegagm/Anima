@@ -172,8 +172,19 @@ const World3D = {
     for (const p of this.dust) { p.y += p.vy / 60; p.vy -= 1.6 / 60; p.life -= 1 / 60; }
     this.dust = this.dust.filter((p) => p.life > 0 && p.y > 0);
   },
+  // ¿un punto del mundo queda tapado por un edificio, visto desde la cámara? (las partículas se pintan
+  // en 2D encima del 3D y no tienen profundidad: sin esto, el polvo se veía sobre los techos)
+  hiddenBehind(x, y, z) {
+    for (const B of this.buildings || []) {
+      if (B.op < 0.6 || x < B.x0 - 0.1 || x > B.x1 + 0.1 || z > B.z1 - 0.05) continue;
+      // la cámara mira desde el sur y desde arriba: el edificio tapa lo que está detrás hasta cierta distancia
+      if (z > B.z0 - (B.top - y) * 1.1) return true;
+    }
+    return false;
+  },
   drawDust(ctx) {
     for (const p of this.dust || []) {
+      if (this.hiddenBehind(p.x, p.y, p.z)) continue;
       const [x, y] = this.project(p.x, p.y, p.z);
       ctx.globalAlpha = Math.min(1, p.life * 2) * (p.leaf ? 0.9 : 0.55);
       P(ctx, Math.round(x), Math.round(y), p.leaf ? 1 : 2, p.leaf ? 2 : 2, p.col);
@@ -191,6 +202,7 @@ const World3D = {
       }
       if (p.k === 'hoja') wy = Math.max(0.05, 2.6 - (p.ph * 0.9) % 2.6);
       if (p.k === 'mariposa') wy += Math.sin(p.ph * 3) * 0.15;
+      if (p.k !== 'humo' && p.k !== 'pajaro' && this.hiddenBehind(wx, wy, wz)) continue;
       const [x0, y0, z] = this.project(wx, wy, wz); if (z > 1 || x0 < -10 || x0 > WIDE + 10 || y0 < -10 || y0 > H + 10) continue;
       const x = Math.round(x0), y = Math.round(y0), fade = Math.min(1, p.life);
       ctx.globalAlpha = fade;
@@ -337,7 +349,7 @@ const World3D = {
       if (has) continue;
       const mat = new THREE.MeshLambertMaterial({ color: wallC, transparent: true });
       const wall = new THREE.Mesh(new THREE.BoxGeometry(0.18, WH, m.h - 1), mat);
-      wall.position.set(side ? m.w + 0.09 : -0.09, WH / 2, (m.h - 1) / 2 + 1); wall.castShadow = wall.receiveShadow = true;
+      wall.position.set(side ? m.w + 0.09 : -0.09, WH / 2, (m.h - 1) / 2 + 1); wall.castShadow = wall.receiveShadow = true; wall.userData.sideWall = true;
       this.root.add(wall);
     }
     // zócalo delantero
@@ -392,12 +404,28 @@ const World3D = {
     this.root.add(sides, tops);
   },
   buildWater(world) {
-    const m = world.map, pos = [], uv = [];
+    const m = world.map, pos = [], uv = [], col = [];
+    const wet = (tx, ty) => { const d = world.tileAt(tx, ty); return !!(d && d.water) || tx < 0 || ty < 0 || tx >= m.w || ty >= m.h; };
+    // junto a la orilla el brillo se desvanece (sin cuadrados duros encima del suelo pintado)
+    const alpha = (x, z) => {
+      let dmin = 1;
+      for (let ty = Math.floor(z) - 1; ty <= Math.floor(z) + 1; ty++) for (let tx = Math.floor(x) - 1; tx <= Math.floor(x) + 1; tx++) {
+        if (wet(tx, ty)) continue;
+        const ex = Math.max(tx - x, 0, x - (tx + 1)), ez = Math.max(ty - z, 0, z - (ty + 1));
+        dmin = Math.min(dmin, Math.hypot(ex, ez));
+      }
+      const a = Math.min(1, dmin / 0.7); return a * a * (3 - 2 * a);
+    };
     for (let ty = 0; ty < m.h; ty++) for (let tx = 0; tx < m.w; tx++) {
-      const d = world.tileAt(tx, ty); if (!d || !d.water) continue;
-      const x0 = tx, x1 = tx + 1, z0 = ty, z1 = ty + 1;
-      pos.push(x0, 0, z0, x0, 0, z1, x1, 0, z0, x1, 0, z0, x0, 0, z1, x1, 0, z1);
-      uv.push(x0 / 4, z0 / 4, x0 / 4, z1 / 4, x1 / 4, z0 / 4, x1 / 4, z0 / 4, x0 / 4, z1 / 4, x1 / 4, z1 / 4);
+      if (!wet(tx, ty)) continue;
+      let edge = false; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (!wet(tx + dx, ty + dy)) edge = true;
+      const n = edge ? 4 : 1, st = 1 / n;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const x0 = tx + i * st, x1 = x0 + st, z0 = ty + j * st, z1 = z0 + st;
+        pos.push(x0, 0, z0, x0, 0, z1, x1, 0, z0, x1, 0, z0, x0, 0, z1, x1, 0, z1);
+        uv.push(x0 / 4, z0 / 4, x0 / 4, z1 / 4, x1 / 4, z0 / 4, x1 / 4, z0 / 4, x0 / 4, z1 / 4, x1 / 4, z1 / 4);
+        for (const [x, z] of [[x0, z0], [x0, z1], [x1, z0], [x1, z0], [x0, z1], [x1, z1]]) col.push(1, 1, 1, edge ? alpha(x, z) : 1);
+      }
     }
     if (!pos.length) return;
     // textura de destellos
@@ -406,8 +434,8 @@ const World3D = {
     for (let i = 0; i < 40; i++) { const px = Math.floor(Math.random() * 64), py = Math.floor(Math.random() * 64); x.globalAlpha = 0.4 + Math.random() * 0.6; x.fillRect(px, py, 2 + Math.floor(Math.random() * 3), 1); }
     const t = this.tex(c, true);
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ color: '#a8dcff', map: t, transparent: true, opacity: 0.32, roughness: 0.12, metalness: 0.1, depthWrite: false });
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); geo.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({ color: '#a8dcff', map: t, vertexColors: true, transparent: true, opacity: 0.32, roughness: 0.12, metalness: 0.1, depthWrite: false });
     const w = new THREE.Mesh(geo, mat); w.position.y = 0.03; w.renderOrder = 2; w.receiveShadow = true;
     this.root.add(w); this.water = t;
   },
@@ -424,62 +452,7 @@ const World3D = {
     this.root.add(mesh); this.clouds = { t, mesh };
   },
   // ---------- edificios ----------
-  buildBuilding(b) {
-    const img = Buildings.get(b.style, b.w, b.h, b.door), Wp = img.width, Hp = img.height;
-    const rh = Math.round(Hp * (b.h >= 5 ? 0.5 : 0.56));
-    const wd = Wp / 16, depth = Math.max(2, b.h * 0.72), hgt = ((Hp - rh) / 16) * 1.22;
-    const front = b.y + b.h - 0.02, cx = b.x + wd / 2, cz = front - depth / 2;
-    const grp = new THREE.Group(), mats = [];
-    const wallRGB = img.getContext('2d').getImageData(3, Math.min(Hp - 4, rh + 5), 1, 1).data;
-    const wallCol = "#" + [wallRGB[0], wallRGB[1], wallRGB[2]].map((q) => q.toString(16).padStart(2, "0")).join("");
-    // muro lateral con hiladas
-    const [sw, sx] = U.makeCanvas(16, 16);
-    sx.fillStyle = wallCol; sx.fillRect(0, 0, 16, 16);
-    sx.fillStyle = U.shade(wallCol, -0.12); for (let y = 3; y < 16; y += 4) sx.fillRect(0, y, 16, 1);
-    for (let y = 0; y < 16; y += 4) sx.fillRect(((y / 4) % 2) * 8, y, 1, 3);
-    const sideT = this.tex(sw, true); sideT.repeat.set(depth, hgt);
-    const sideM = new THREE.MeshLambertMaterial({ map: sideT, transparent: true }); mats.push(sideM);
-    // fachada (con ventanas que brillan de noche)
-    const facade = this.crop(img, 0, rh, Wp, Hp - rh);
-    const [em, ex] = U.makeCanvas(Wp, Hp - rh);
-    ex.fillStyle = '#ffd070';
-    for (const w of img.windows || []) { const y = w.y - rh; if (y + w.h > 0) ex.fillRect(w.x, Math.max(0, y), w.w, w.h); }
-    const faceM = new THREE.MeshLambertMaterial({ map: this.tex(facade), emissive: '#ffffff', emissiveMap: this.tex(em), emissiveIntensity: 0, transparent: true }); mats.push(faceM);
-    const box = new THREE.Mesh(new THREE.BoxGeometry(wd, hgt, depth), [sideM, sideM, sideM, sideM, faceM, sideM]);
-    box.position.set(cx, hgt / 2, cz); box.castShadow = box.receiveShadow = true; grp.add(box);
-    // zócalo de piedra
-    const baseM = new THREE.MeshLambertMaterial({ color: '#6a6470', transparent: true }); mats.push(baseM);
-    const base = new THREE.Mesh(new THREE.BoxGeometry(wd + 0.12, 0.16, depth + 0.12), baseM);
-    base.position.set(cx, 0.08, cz); base.castShadow = base.receiveShadow = true; grp.add(base);
-    // tejado a dos aguas con alero; la mitad inferior de la imagen en la vertiente delantera
-    const roofT = this.tex(this.crop(img, 0, 0, Wp, rh));
-    const rise = depth * 0.42, x0 = cx - wd / 2 - 0.18, x1 = cx + wd / 2 + 0.18, zf = front + 0.22, zb = front - depth - 0.22, zm = (zf + zb) / 2, y0 = hgt - 0.06, y1 = hgt + rise;
-    const rg = new THREE.BufferGeometry();
-    rg.setAttribute('position', new THREE.Float32BufferAttribute([x0, y0, zf, x1, y0, zf, x1, y1, zm, x0, y1, zm, x0, y1, zm, x1, y1, zm, x1, y0, zb, x0, y0, zb], 3));
-    rg.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 0.5, 0, 0.5, 0, 0.5, 1, 0.5, 1, 1, 0, 1], 2));
-    rg.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]); rg.computeVertexNormals();
-    const roofM = new THREE.MeshLambertMaterial({ map: roofT, side: THREE.DoubleSide, transparent: true }); mats.push(roofM);
-    const roof = new THREE.Mesh(rg, roofM); roof.castShadow = roof.receiveShadow = true; grp.add(roof);
-    // cumbrera
-    const ridgeM = new THREE.MeshLambertMaterial({ color: U.shade(wallCol, -0.55), transparent: true }); mats.push(ridgeM);
-    const ridge = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 + 0.04, 0.1, 0.16), ridgeM); ridge.position.set(cx, y1 + 0.02, zm); ridge.castShadow = true; grp.add(ridge);
-    // hastiales
-    const tri = new THREE.Shape(); tri.moveTo(-depth / 2, 0); tri.lineTo(depth / 2, 0); tri.lineTo(0, rise); tri.lineTo(-depth / 2, 0);
-    for (const s of [-1, 1]) { const gm = new THREE.Mesh(new THREE.ShapeGeometry(tri), sideM); gm.rotation.y = s * Math.PI / 2; gm.position.set(cx + s * wd / 2, hgt - 0.01, cz); gm.castShadow = true; grp.add(gm); }
-    // farolillo junto a la puerta
-    this.root.add(grp);
-    const doorX = b.x + (b.door !== undefined ? b.door : Math.floor(b.w / 2)) + 0.5;
-    // sombra de contacto alrededor de la base (oclusión ambiental)
-    this.root.add(this.aoPatch(cx, cz, wd + 0.9, depth + 0.9));
-    if (b.style.startsWith('house')) {
-      const chx = b.x + wd - 0.9, chz = zm + depth * 0.2, chM = new THREE.MeshLambertMaterial({ color: '#9a5a48', transparent: true }); mats.push(chM);
-      const ch = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.95, 0.36), chM); ch.position.set(chx, y1 - 0.1, chz); ch.castShadow = true; grp.add(ch);
-      const capM2 = new THREE.MeshLambertMaterial({ color: '#5a3a30', transparent: true }); mats.push(capM2);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.42), capM2); cap.position.set(chx, y1 + 0.39, chz); grp.add(cap);
-      this.chimney = this.chimney || new Map(); this.chimney.set(b, [chx, y1 + 0.45, chz]);
-    }
-    this.buildings.push({ b, grp, mats, faceM, op: 1, x0: cx - wd / 2, x1: cx + wd / 2, z0: front - depth, z1: front, top: y1, wallH: hgt, door: [doorX, front + 0.4] });
-  },
+  // buildBuilding: ver world3d_houses.js
   // ---------- árboles ----------
   treeTex(v) {
     this.treeT = this.treeT || {};
@@ -511,7 +484,7 @@ const World3D = {
     }
     this.windU = this.windU || { value: 0 };
     const wind = (mat) => { mat.onBeforeCompile = (sh) => { sh.uniforms.uWind = this.windU; sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\ntransformed.x += sin(uWind * 1.3 + instanceMatrix[3].x * 1.7 + instanceMatrix[3].z * 0.9) * 0.035 * max(position.y, 0.0);\n#endif'); }; return mat; };
-    const o = new THREE.Object3D();
+    const o = new THREE.Object3D(), tint = new THREE.Color();
     for (const v in byV) {
       const list = byV[v], tex = this.treeTex(parseInt(v, 10)), border = v.endsWith('b');
       const g = new THREE.PlaneGeometry(26 / 16, 34 / 16); g.translate(0, 17 / 16 - 2 / 16, 0);
@@ -520,7 +493,10 @@ const World3D = {
       if (border) (this.borderMats = this.borderMats || []).push(mat);
       const inst = new THREE.InstancedMesh(g, mat, list.length);
       inst.customDepthMaterial = depth; inst.castShadow = true;
-      list.forEach((T, i) => { o.position.set(T.x, 0, T.z); o.rotation.set(-W3.PITCH * 0.35, 0, 0); o.scale.set(T.s, T.s, T.s); o.updateMatrix(); inst.setMatrixAt(i, o.matrix); T.inst = inst; T.i = i; T.matrix = o.matrix.clone(); });
+      list.forEach((T, i) => { o.position.set(T.x, 0, T.z); o.rotation.set(-W3.PITCH * 0.35, 0, 0); o.scale.set(T.s, T.s, T.s); o.updateMatrix(); inst.setMatrixAt(i, o.matrix); T.inst = inst; T.i = i; T.matrix = o.matrix.clone();
+        // cada árbol con su tono (más claro, más oscuro, más cálido o más frío): el bosque no se ve como un muro repetido
+        const tx = Math.floor(T.x), tz = Math.floor(T.z), l = 0.84 + hash2(tx * 13, tz * 7) * 0.24, w = (hash2(tx * 5, tz * 11) - 0.5) * 0.16;
+        inst.setColorAt(i, tint.setRGB(Math.min(1, l * (1 + w)), Math.min(1, l), Math.min(1, l * (1 - w)))); });
       this.root.add(inst);
     }
   },
@@ -588,7 +564,7 @@ const World3D = {
     if (this.grass.length) {
       // textura de mata: hojas finas con base oscura y puntas claras, con contorno
       const volc = !!world.map.volcanic;
-      const gt = this.grassTex(volc ? ['#2a4a20', '#4a7a2a', '#8ab040', '#c8e070'] : ['#2e6e2c', '#4aa43c', '#76cc4c', '#d0f488']);
+      const gt = this.grassTex(volc ? ['#2a201e', '#5a3a2a', '#a8703a', '#e8b060'] : ['#2e6e2c', '#4aa43c', '#76cc4c', '#d0f488']);
       const gm = new THREE.MeshLambertMaterial({ map: gt, alphaTest: 0.5, side: THREE.DoubleSide });
       // viento y apartarse al paso de personajes y criaturas (hasta 6 a la vez)
       this.windU = this.windU || { value: 0 };
@@ -602,19 +578,24 @@ transformed.x += sin(uWind * 1.8 + base.x * 1.3 + base.y * 0.7) * 0.06 * hgt;
 for (int i = 0; i < 6; i++) { vec2 d = base - uPush[i].xy; float l = length(d); float k = uPush[i].z * max(0.0, 1.0 - l / 0.9); transformed.x += (d.x / (l + 0.01)) * k * 0.35 * hgt; transformed.y -= k * 0.25 * hgt; }
 #endif`);
       };
+      // en suelo volcánico, matorral seco y chamuscado (no pasto verde)
       // cada casilla: 9 matas de frente a la cámara (nunca se ven de canto), en tres variantes
-      const cols = volc ? ['#2a4a20', '#4a7a2a', '#8ab040', '#c8e070'] : ['#2e6e2c', '#4aa43c', '#76cc4c', '#d0f488'];
+      const cols = volc ? ['#2a201e', '#5a3a2a', '#a8703a', '#e8b060'] : ['#2e6e2c', '#4aa43c', '#76cc4c', '#d0f488'];
       const geo = new THREE.PlaneGeometry(0.62, 0.66); geo.translate(0, 0.31, 0);
       const meshes = [0, 1, 2].map((v) => {
         const m = gm.clone(); m.map = this.grassClump(cols, v); m.onBeforeCompile = gm.onBeforeCompile;
         const inst = new THREE.InstancedMesh(geo, m, this.grass.length * 9); inst.count = 0; inst.castShadow = true; return inst;
       });
       const o = new THREE.Object3D(), tint = new THREE.Color();
+      const gset = new Set(this.grass.map(([x, y]) => x + ',' + y)), isG = (x, y) => gset.has(x + ',' + y);
       for (const [tx, ty] of this.grass) {
         for (let c = 0; c < 9; c++) {
           const gx = c % 3, gz = Math.floor(c / 3);
+          // en la orilla de la mancha, matas más ralas y bajas: el borde queda irregular, no un rectángulo
+          const out = (gx === 0 && !isG(tx - 1, ty)) + (gx === 2 && !isG(tx + 1, ty)) + (gz === 0 && !isG(tx, ty - 1)) + (gz === 2 && !isG(tx, ty + 1));
+          if (out && hash2(tx * 17 + c, ty * 23) < 0.3 + out * 0.2) continue;
           const cx = tx + 0.18 + gx * 0.32 + (gz % 2) * 0.12 + (hash2(tx * 3 + c, ty) - 0.5) * 0.12, cz = ty + 0.22 + gz * 0.3 + (hash2(tx, ty * 3 + c) - 0.5) * 0.1;
-          const h = 0.8 + hash2(tx * 7 + c, ty * 5) * 0.45, v = Math.floor(hash2(tx * 11 + c, ty * 13) * 3), inst = meshes[v];
+          const h = (0.8 + hash2(tx * 7 + c, ty * 5) * 0.45) * (out ? 0.72 : 1), v = Math.floor(hash2(tx * 11 + c, ty * 13) * 3), inst = meshes[v];
           o.position.set(cx, 0, cz); o.rotation.set(-W3.PITCH * 0.22, (hash2(c, tx * ty) - 0.5) * 0.6, 0); o.scale.set(0.9 + hash2(tx, c) * 0.3, h, 1); o.updateMatrix();
           inst.setMatrixAt(inst.count, o.matrix);
           const l = 0.9 + hash2(tx * 5 + c, ty * 9) * 0.22; tint.setRGB(l * (0.95 + hash2(c, tx) * 0.1), l * 1.03, l * 0.9); inst.setColorAt(inst.count, tint);
@@ -674,8 +655,8 @@ for (int i = 0; i < 6; i++) { vec2 d = base - uPush[i].xy; float l = length(d); 
       for (const e of world.entities()) {
         if (e.hidden || e.gone) continue;
         // personas y compañero a doble resolución (sprites HD)
-        const s = this.sprite(e, 64, 72, 58, 2);
-        s.x.setTransform(1, 0, 0, 1, 0, 0); s.x.clearRect(0, 0, 128, 144); s.x.setTransform(2, 0, 0, 2, 0, 0);
+        const s = this.sprite(e, 64, 72, 58, 4);
+        s.x.setTransform(1, 0, 0, 1, 0, 0); s.x.clearRect(0, 0, 256, 288); s.x.setTransform(4, 0, 0, 4, 0, 0);
         World.hiDraw = true;
         try { world.drawEntity(s.x, e, e.px - 24, e.py - 44); } finally { World.hiDraw = false; s.x.setTransform(1, 0, 0, 1, 0, 0); }
         s.t.needsUpdate = true;
@@ -686,10 +667,11 @@ for (int i = 0; i < 6; i++) { vec2 d = base - uPush[i].xy; float l = length(d); 
       const list = Critters.list, baits = Critters.baits;
       for (const c of list) {
         if (c.ambush && c.state === 'wander') continue;
-        const s = this.sprite(c, 80, 80, 66);
-        s.x.clearRect(0, 0, 80, 80);
+        // a doble resolución: el ánima se dibuja con sus píxeles originales (ver Critters.draw)
+        const s = this.sprite(c, 80, 80, 66, 4);
+        s.x.setTransform(1, 0, 0, 1, 0, 0); s.x.clearRect(0, 0, 320, 320); s.x.setTransform(4, 0, 0, 4, 0, 0);
         Critters.list = [c]; if (baits) Critters.baits = [];
-        Critters.draw(s.x, c.x - 40, c.y - 64, world);
+        try { Critters.draw(s.x, c.x - 40, c.y - 64, world); } finally { s.x.setTransform(1, 0, 0, 1, 0, 0); }
         Critters.list = list; if (baits) Critters.baits = baits;
         s.t.needsUpdate = true;
         s.mesh.position.set(c.x / 16, 0, (c.y + 2) / 16);
@@ -701,9 +683,11 @@ for (int i = 0; i < 6; i++) { vec2 d = base - uPush[i].xy; float l = length(d); 
       if (B) {
         for (const f of B.fighters()) {
           if (f.inBall) continue;
-          const s = this.sprite(f, 160, 160, 132);
-          s.x.clearRect(0, 0, 160, 160);
-          s.x.save(); s.x.translate(80 - f.x, 132 - (f.y + 4)); B.drawFighter(s.x, f); s.x.restore();
+          // lienzo a 4 píxeles por píxel del mundo: el ánima se dibuja con todo su detalle sin agrandarla
+          const s = this.sprite(f, 160, 160, 132, 4);
+          s.x.setTransform(1, 0, 0, 1, 0, 0); s.x.clearRect(0, 0, 640, 640);
+          s.x.setTransform(4, 0, 0, 4, (80 - f.x) * 4, (132 - (f.y + 4)) * 4);
+          try { B.drawFighter(s.x, f); } finally { s.x.setTransform(1, 0, 0, 1, 0, 0); }
           s.t.needsUpdate = true;
           s.mesh.position.set(f.x / 16, 0, (f.y + 4) / 16);
         }
@@ -753,8 +737,8 @@ for (int i = 0; i < 6; i++) { vec2 d = base - uPush[i].xy; float l = length(d); 
     try {
       for (const oy of [0, 240, 480]) { x.save(); x.translate(wx, wy + oy); world.drawAnimTiles(x, wx, wy + oy, L); x.restore(); }
     } finally { W = oldW; world.animTiles = keep; }
-    // la hierba alta se pinta sin animar en el suelo (las matas de pie la cubren)
-    for (const [tx, ty] of this.grass) if (Math.abs(tx * 16 - p.px) < 340 && Math.abs(ty * 16 - p.py) < 280) { x.drawImage(Tiles.get('tallgrass', 0, Math.floor(hash2(tx, ty) * 3)), tx * 16, ty * 16); x.fillStyle = 'rgba(8,30,10,0.18)'; x.fillRect(tx * 16, ty * 16, 16, 16); }
+    // (el suelo bajo la hierba alta ya viene pintado del terreno, con su borde irregular; antes aquí se
+    //  pintaba un cuadro verde por casilla y la mancha se veía como una alfombra rectangular)
     this.gTex.needsUpdate = true;
   },
   // ---------- transparencias por oclusión ----------
@@ -777,7 +761,8 @@ for (int i = 0; i < 6; i++) { vec2 d = base - uPush[i].xy; float l = length(d); 
         const top = Math.min(this.project(mx, B.top, zm)[1], this.project(mx, B.wallH, B.z0 - 0.2)[1]), bot = this.project(mx, 0, B.z1)[1];
         if (p.s[1] > top + 2 && p.s[1] < bot + 4) hide = true;
       }
-      const goal = hide ? 0.28 : 1;
+      // con el recorte circular basta un toque de transparencia para notar que hay algo delante
+      const goal = hide ? (B.cut ? 0.85 : 0.28) : 1;
       B.op += (goal - B.op) * 0.18;
       for (const m of B.mats) m.opacity = B.op;
       B.grp.traverse((o) => { if (o.isMesh) o.castShadow = true; });
@@ -802,19 +787,22 @@ for (int i = 0; i < 6; i++) { vec2 d = base - uPush[i].xy; float l = length(d); 
   },
   // ---------- luz del día y de la noche ----------
   syncLight(world) {
+    // en combate, sin desenfoque de profundidad: las ánimas se ven nítidas en todo el campo
+    if (this.post) this.post.uniforms.dof.value = world.battle ? 0 : (this.dofBase !== undefined ? this.dofBase : 1);
     if (this.mode !== 'out') return this.syncLightInside(world);
     const L = world.lightLevel(), a = U.clamp(L.a / 0.75, 0, 1);
     const night = a, rain = Weather.isRain(Weather.at(world.map));
-    const dayFog = rain ? '#8a98a8' : '#b8d4f0', nightFog = '#0c1430';
+    const dayFog = rain ? '#8a98a8' : '#b8d4f0', nightFog = '#1a2650';
     const fog = new THREE.Color(dayFog).lerp(new THREE.Color(nightFog), night);
     if (L.tint && L.ta) fog.lerp(new THREE.Color(L.tint), Math.min(0.5, L.ta * 1.5));
     this.scene.fog.color.copy(fog); this.scene.background = fog; this.scene.fog.near = 22; this.scene.fog.far = 46; this.hemi.groundColor.set('#4a6a3a');
-    this.sun.intensity = U.lerp(rain ? 1.3 : 2.4, 0.22, night);
+    const nb = world.battle ? 1.35 : 1;
+    this.sun.intensity = U.lerp(rain ? 1.3 : 2.4, 0.75 * nb, night);
     this.sun.color.set('#ffe6c0').lerp(new THREE.Color('#8aa0ff'), night);
     if (L.tint && L.ta) this.sun.color.lerp(new THREE.Color(L.tint), Math.min(0.75, L.ta * 3));
-    this.hemi.intensity = U.lerp(0.85, 0.26, night);
-    this.hemi.color.set('#c8dcff').lerp(new THREE.Color('#3a4a90'), night);
-    this.post.uniforms.exposure.value = U.lerp(1.0, 1.05, night);
+    this.hemi.intensity = U.lerp(0.85, 0.62 * nb, night);
+    this.hemi.color.set('#c8dcff').lerp(new THREE.Color('#6a7ac0'), night);
+    this.post.uniforms.exposure.value = U.lerp(1.0, 1.18, night);
     this.post.uniforms.night.value = night;
     for (const B of this.buildings) B.faceM.emissiveIntensity = night * 1.4;
     for (const l of this.lamps) l.glassM.emissiveIntensity = 0.2 + night * 2;
@@ -825,7 +813,23 @@ for (int i = 0; i < 6; i++) { vec2 d = base - uPush[i].xy; float l = length(d); 
     if (world.battle) for (const f of world.battle.fighters()) if (!f.inBall && (f.types.includes("fuego") || f.types.includes("electrico"))) glow.push([f.x / 16, 0.8, f.y / 16, 0.9]);
     srcs.sort((p, q) => Math.hypot(p[0] - tg.x, p[2] - tg.z) - Math.hypot(q[0] - tg.x, q[2] - tg.z));
     srcs.unshift(...glow);
-    this.pl.forEach((p, i) => { const s = srcs[i]; if (!s || night < 0.05) { p.intensity = 0; return; } p.position.set(s[0], s[1], s[2]); p.color.set('#ffc070'); p.distance = 8; p.intensity = night * 7 * s[3]; });
+    // las 8 luces disponibles van a los faroles y puertas más cercanos; al caminar, una luz que deja de
+    // estar entre las más cercanas se apaga poco a poco y recién entonces pasa a otro farol (antes
+    // saltaban de golpe y los charcos de luz parpadeaban)
+    {
+      const want = new Map(); srcs.slice(0, this.pl.length).forEach((s) => want.set(s[0].toFixed(2) + ',' + s[2].toFixed(2), s));
+      const held = new Set(this.pl.map((p) => p.userData.key).filter(Boolean));
+      for (const p of this.pl) {
+        const k = p.userData.key, s = k && want.get(k);
+        if (s && night >= 0.05) { p.position.set(s[0], s[1], s[2]); p.color.set('#ffc070'); p.distance = 8; p.intensity += (night * 7 * s[3] - p.intensity) * 0.08; continue; }
+        p.intensity *= 0.9;
+        if (p.intensity < 0.05) {
+          p.intensity = 0; p.userData.key = null;
+          const free = [...want.keys()].find((q) => !held.has(q));
+          if (free && night >= 0.05) { p.userData.key = free; held.add(free); const s2 = want.get(free); p.position.set(s2[0], s2[1], s2[2]); }
+        }
+      }
+    }
     if (this.motes) { this.motes.material.color.set(night > 0.5 ? '#c8ff80' : '#fff8d0'); this.motes.material.size = night > 0.5 ? 0.16 : 0.1; this.motes.material.opacity = night > 0.5 ? 0.9 : 0.45; }
     this.night = night;
   },
@@ -868,7 +872,14 @@ for (int i = 0; i < 6; i++) { vec2 d = base - uPush[i].xy; float l = length(d); 
     if (this.focus) [tx, tz] = this.focus; // solo para capturas de prueba
     // en combate la cámara se acerca un poco
     const base = this.mode === 'in' ? (B ? 19.5 : 15.5) : this.mode === 'cave' ? 17 : W3.DIST;
-    const dist = U.lerp(base, base * 0.86, this.zoomK = U.lerp(this.zoomK || 0, B ? 1 : 0, 0.06));
+    // en combate la cámara ya no se acerca (las ánimas se veían crecer al empezar la pelea)
+    // en combate la cámara se acerca un poco al círculo de batalla (las ánimas miden lo mismo que en el
+    // mapa, así que se agranda todo por igual: ánimas, entrenador y arena)
+    // en el celular (pantalla chica) se acerca más: las ánimas se ven más grandes
+    const phone = typeof Mobile !== 'undefined' && Mobile.active && Mobile.isPhone();
+    const dist = U.lerp(base, base * (phone ? 0.7 : 0.8), this.zoomK = U.lerp(this.zoomK || 0, B ? 1 : 0, 0.05));
+    // con botones táctiles encima del juego, la pelea se corre a la izquierda para que no tapen al rival
+    if (B && typeof Mobile !== 'undefined' && Mobile.active && Mobile.battleCover) tx += Mobile.battleCover() * (this.zoomK || 0);
     if (!this.camT || this.camMap !== m.id) { this.camT = [tx, tz]; this.camMap = m.id; }
     else { const k = B ? 0.16 : 0.12; this.camT[0] += (tx - this.camT[0]) * k; this.camT[1] += (tz - this.camT[1]) * k; }
     const [cx, cz] = this.camT;
@@ -979,6 +990,10 @@ for (int i = 0; i < 6; i++) { vec2 d = base - uPush[i].xy; float l = length(d); 
         const t = m.map;
         if (!t || !t.userData.pixel || m.isShaderMaterial) continue;
         m.defines = Object.assign(m.defines || {}, { PIXEL_ART: '' });
+        // hojas finas de las plantas en maceta: el borde «todo o nada» (alphaTest) titila; con
+        // alpha-to-coverage se suaviza con el antialiasing (MSAA). Solo ahí: en personajes y árboles,
+        // algunos celulares lo dibujan con un patrón de puntos que «bulle» en el borde al moverse.
+        if (m.userData.a2c && m.alphaTest >= 0.3 && !m.transparent) { m.alphaToCoverage = true; m.alphaTest = 0.1; }
         if (t.magFilter !== THREE.LinearFilter) { t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
         m.needsUpdate = true;
       }

@@ -34,6 +34,8 @@
   // cambios aceptados o rechazados desde este aparato: se ocultan de la lista mientras GitHub
   // vuelve a publicar (tarda un par de minutos en sacarlos de prueba/cambios.json)
   const DONE_KEY = 'anima_prueba_resueltos';
+  // cambio aceptado que GitHub todavía está publicando: { pr, sha, t }
+  const PUB_KEY = 'anima_publicando';
   let LS = null;
   try { LS = window.localStorage; } catch (e) { /* sin almacenamiento */ }
 
@@ -102,11 +104,26 @@
       for (const k of Object.keys(d)) if (Date.now() - d[k] > 30 * 60000) delete d[k]; // a los 30 minutos ya no hace falta
       return d;
     },
+    // ¿hay un cambio aceptado que todavía no está en vivo? Se sabe porque la versión publicada
+    // (js/version.js, campo build) pasa a ser el código del cambio unido. Como mucho 15 minutos.
+    async publishing() {
+      let p = null;
+      try { p = JSON.parse(rawGet(PUB_KEY) || 'null'); } catch (e) { /* dato dañado */ }
+      if (!p || !p.sha) return null;
+      if (Date.now() - p.t > 15 * 60000) { rawSet(PUB_KEY, null); return null; }
+      try {
+        const txt = await fetch(BASE + 'js/version.js', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : ''));
+        const b = (txt.match(/\bbuild:\s*'([^']*)'/) || [])[1];
+        if (b && b !== 'dev' && p.sha.startsWith(b)) { rawSet(PUB_KEY, null); return Object.assign(p, { done: true }); }
+      } catch (e) { /* sin conexión: se sigue esperando */ }
+      return p;
+    },
     markResolved() { const d = this.resolved(); d[PR] = Date.now(); rawSet(DONE_KEY, JSON.stringify(d)); },
     note(text) { return this.gh('POST', `/issues/${PR}/comments`, { body: text }); },
     async accept() {
-      await this.gh('PUT', `/pulls/${PR}/merge`, { merge_method: 'squash', sha: this.info && this.info.sha });
+      const r = await this.gh('PUT', `/pulls/${PR}/merge`, { merge_method: 'squash', sha: this.info && this.info.sha });
       this.markResolved();
+      if (r && r.sha) rawSet(PUB_KEY, JSON.stringify({ pr: PR, sha: r.sha, t: Date.now() }));
       try { await this.note('✅ Cambio aceptado desde la app.'); } catch (e) { /* la unión ya se hizo */ }
     },
     async reject() {
@@ -135,12 +152,13 @@
       // la partida del escenario es de mentira: no se guarda
       if (!Game._canalSave) { const s = Game.save; Game._canalSave = s; Game.save = function () { return Canal.scenarioActive ? true : s.apply(this, arguments); }; }
       G = newGameState(); // eslint-disable-line no-global-assign
-      G.name = cfg.nombre || 'Prueba'; G.rival = 'Rival'; G.rivalStarter = 'semillin';
-      for (const f of ['met_prof', 'got_starter', 'got_dex', 'rival1_left', 'tut_battle', 'mom_talk', 'starter_taken_burbujo', 'starter_taken_semillin'].concat(cfg.flags || [])) G.flags[f] = true;
+      G.name = cfg.nombre || 'Prueba'; G.rival = 'Rival'; G.rivalStarter = 'parker';
+      for (const f of ['met_prof', 'got_starter', 'got_dex', 'rival1_left', 'tut_battle', 'mom_talk', 'starter_taken_buppa', 'starter_taken_parker'].concat(cfg.flags || [])) G.flags[f] = true;
       for (const [k, lv] of (cfg.equipo || [['ignito', 15]])) Game.addCreature(newCreature(k, lv));
       Object.assign(G.bag, { esfera: 10, pocion: 5 }, cfg.mochila || {});
       if (cfg.dinero !== undefined) G.money = cfg.dinero;
       for (let i = 0; i < (cfg.medallas || 0); i++) G.badges[i] = true;
+      if (cfg.hora !== undefined) G.time = cfg.hora * 60; // hora del día (0-24), p. ej. 20 para ver la noche
       G.map = cfg.mapa || 'ruta1'; G.x = cfg.x !== undefined ? cfg.x : 10; G.y = cfg.y !== undefined ? cfg.y : 8;
       Scenes.clear(); World.map = null; World.start(); Fade.a = 0;
       await wait(0.4);
@@ -207,7 +225,7 @@
     const btn = (txt, cls, fn) => { const x = el('button', cls, txt); x.type = 'button'; x.addEventListener('click', fn); return x; };
     const row = (...k) => { const r = el('div', 'row'); r.append(...k); return r; };
     // etiqueta pequeña en la esquina superior izquierda; al tocarla se abre el panel
-    const bar = el('button', '', 'VERSIÓN DE PRUEBA'); bar.type = 'button'; bar.id = 'canal-prueba';
+    const bar = el('button', '', PR ? `VERSIÓN DE PRUEBA #${PR}` : 'VERSIÓN DE PRUEBA'); bar.type = 'button'; bar.id = 'canal-prueba';
     const panel = el('div'); panel.id = 'canal-panel';
     const box = el('div', 'box'), title = el('div', 't'), msg = el('div', 'msg');
     // nota para Claude (aparece al tocar «Revisar con Claude»)

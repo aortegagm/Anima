@@ -53,11 +53,22 @@ const HandSprites = {
     for (let j = 0; j < H2; j++) for (let i = 0; i < W2; i++) {
       const ch = grid[j][i];
       if (ch === '.') {
-        if (filled(i - 1, j) || filled(i + 1, j) || filled(i, j - 1) || filled(i, j + 1)) { x.fillStyle = p.outline || H0.outline; x.fillRect(i, j, 1, 1); }
+        // contorno «selectivo»: arriba y a los costados toma un poco del color vecino (más suave y con
+        // volumen); abajo queda oscuro, como sombra
+        const nb = filled(i, j + 1) ? [i, j + 1] : filled(i - 1, j) ? [i - 1, j] : filled(i + 1, j) ? [i + 1, j] : filled(i, j - 1) ? [i, j - 1] : null;
+        if (nb) {
+          const base = p.outline || H0.outline, nc = H0.pal[grid[nb[1]][nb[0]]];
+          x.fillStyle = nb[1] < j || !nc || isEye(grid[nb[1]][nb[0]]) ? base : U.mix(base, nc, 0.28);
+          x.fillRect(i, j, 1, 1);
+        }
         continue;
       }
       if (isEye(ch)) { hasEyes = true; eyeCells.push([i, j]); ex.fillStyle = H0.pal[ch]; ex.fillRect(i, j, 1, 1); x.fillStyle = H0.pal[H0.eyeFur || '3']; }
-      else x.fillStyle = H0.pal[ch] || '#ff00ff';
+      else {
+        // volumen: el borde de arriba recibe luz y el de abajo queda en sombra
+        const col = H0.pal[ch] || '#ff00ff', up = filled(i, j - 1), dn = filled(i, j + 1);
+        x.fillStyle = !up && dn ? U.shade(col, 0.1) : up && !dn ? U.shade(col, -0.1) : col;
+      }
       x.fillRect(i, j, 1, 1);
     }
     // ojos cerrados (parpadeo) y apretados (daño)
@@ -129,7 +140,48 @@ const HandSprites = {
     };
     const head = src.find((p) => p.role === 'head' && !p.far), body = src.find((p) => p.role === 'body');
     const B = body && turnBlock(body, hasEyes(body) ? 0.5 : 0.42, true);
-    const Hd = head && turnBlock(head, 0.55);
+    // cabeza de frente/espalda: redonda (no el perfil reflejado, que con el hocico en punta quedaba
+    // como dos triángulos unidos), con los colores de la especie; de frente, dos ojos con brillo,
+    // hocico y nariz al centro; de espaldas, la nuca sin cara
+    const roundHead = (p) => {
+      const w = W0(p), h = p.rows.length, txt = p.rows.join('');
+      const has = (k) => txt.includes(k);
+      const shade = (want) => { for (const k of want) if (has(k)) return k; return ['4', '3', '5', '2'].find(has) || txt.replace(/[^0-9]/g, '')[0] || '3'; };
+      const base = shade(['4', '3']), hi = shade(['5', '4']), mid = shade(['3', '2']), lo = shade(['2', '1', '3']);
+      const Wh = Math.max(8, 2 * Math.round(w * 0.42)), cx = Wh / 2, cy = h / 2;
+      const g = [];
+      for (let y = 0; y < h; y++) {
+        let r = '';
+        for (let x = 0; x < Wh; x++) {
+          const dx = (x + 0.5 - cx) / cx, dy = (y + 0.5 - cy) / cy, d = dx * dx + dy * dy;
+          if (d > 1.04) { r += '.'; continue; }
+          r += dy < -0.45 && Math.abs(dx) < 0.6 ? hi : dy > 0.72 ? lo : Math.abs(dx) > 0.74 || dy > 0.45 ? mid : base;
+        }
+        g.push(r.split(''));
+      }
+      const put = (x, y, k) => { if (y >= 0 && y < h && x >= 0 && x < Wh && g[y][x] !== '.') g[y][x] = k; };
+      if (front) {
+        // hocico y nariz
+        if (has('c')) {
+          const mr = Math.max(2, Math.round(Wh * 0.24)), my = Math.round(h * 0.74), mry = Math.max(1.4, h * 0.2);
+          for (let y = 0; y < h; y++) for (let x = 0; x < Wh; x++) { const dx = (x + 0.5 - cx) / mr, dy = (y + 0.5 - my) / mry; if (dx * dx + dy * dy <= 1) put(x, y, has('C') && y > my ? 'C' : 'c'); }
+        }
+        const ny = Math.round(h * (has('c') ? 0.6 : 0.62));
+        if (has('n')) { put(cx - 1, ny, 'n'); put(cx, ny, 'n'); }
+        // ojos: dos, simétricos, con brillo hacia el centro
+        const ey = Math.max(1, Math.round(h * 0.4)), ex = Math.max(2, Math.round(Wh * 0.24));
+        const lowEye = has('i') ? 'i' : 'e';
+        for (const sgn of [-1, 1]) {
+          const x0 = sgn < 0 ? cx - ex - 1 : cx + ex - 1;
+          put(x0, ey, sgn < 0 ? 'e' : 'w'); put(x0 + 1, ey, sgn < 0 ? 'w' : 'e');
+          put(x0, ey + 1, lowEye); put(x0 + 1, ey + 1, lowEye);
+        }
+        if (has('p')) { put(cx - ex - 2, ey + 2, 'p'); put(cx + ex + 1, ey + 2, 'p'); } // mejillas
+      }
+      const half = Wh / 2;
+      return { rows: g.map((r) => r.join('')), half, map: () => Math.max(1, Math.round(half * 0.4)) };
+    };
+    const Hd = head && roundHead(head);
     const hw = B ? B.half : 6;
     const anchor = head ? { p: head, T: Hd } : { p: body, T: B };
     const pairs = (list, place, extra = {}) => {
@@ -154,7 +206,7 @@ const HandSprites = {
     const gap = Math.max(2, Math.round(hw * 0.5));
     const legsPart = () => pairs(legs.slice(0, 1), (p, w) => [CX - gap - Math.floor(w / 2), CX + gap - Math.ceil(w / 2)]);
     // las aletas anchas (crines, nubes sobre el lomo) no son pares: van centradas y reflejadas como el cuerpo
-    const wide = (p) => p.role === 'fin' && W0(p) >= 10;
+    const wide = (p) => p.role === 'fin' && (W0(p) >= 10 || p.wide);
     const side = (role, inset) => pairs(near(role).filter((p) => !wide(p)), (p, w) => [CX - hw - w + inset, CX + hw - inset]);
     const wideFins = () => { for (const p of near('fin').filter(wide)) { const T = turnBlock(p, 0.4, true); add(p, T.rows, CX - T.half, { piv: [T.half, p.piv ? p.piv[1] : 0] }); } };
     const tail = () => { for (const p of near('tail')) add(p, padded(p), CX - W0(p) / 2); };
@@ -210,7 +262,7 @@ CreatureAnim.composeHand = function (e, o) {
   const tuck = e.hopZ || (o.act && !o.act.fired && (o.act.m.kind === 'ring' || o.act.m.kind === 'area')) ? 1 : 0;
   const hurt = P.eyes === 'hurt';
   // cola: vaivén constante + empuje según el movimiento
-  let tailT = Math.sin(t * 2.4 + (e.animSeed || 0)) * 0.22 + P.trot * 0.9;
+  let tailT = P.trot * 1.4; // en reposo, la cola en tres posiciones fijas (ver pose)
   if (walking) tailT += Math.sin(ph * 0.5) * 0.35 - 0.15;
   if (o.act && !o.act.fired) tailT -= 0.45;
   if (hurt) tailT += 0.5;
@@ -241,19 +293,19 @@ CreatureAnim.composeHand = function (e, o) {
     } else if (p.role === 'legF' || p.role === 'legB') {
       const phase = (p.role === 'legF') === !p.far ? 0 : Math.PI;
       ang = Math.sin(ph + phase) * legAmp;
-      if (!walking) ang += Math.sin(t * 2.6 + phase) * 0.03;
+      // en reposo las patas no se mueven: girar unos grados hace bailar sus píxeles
       if (tuck) ang += p.role === 'legF' ? -0.6 : 0.6;
       if (hurt) ang += p.role === 'legF' ? 0.25 : -0.25;
       if (walking) dy = Math.max(0, Math.sin(ph + phase)) * -1.2;
     } else if (p.role === 'leg') {
       // patas de bípedo: alternan
       const phase = p.far ? Math.PI : 0;
-      ang = walking ? Math.sin(ph + phase) * 0.5 : Math.sin(t * 2.6 + phase) * 0.03;
+      ang = walking ? Math.sin(ph + phase) * 0.5 : 0;
       if (tuck) ang += p.far ? 0.5 : -0.5;
       if (walking) dy = Math.max(0, Math.sin(ph + phase)) * -1.5;
     } else if (p.role === 'arm') {
       const phase = p.far ? 0 : Math.PI;
-      ang = walking ? Math.sin(ph + phase) * 0.6 : Math.sin(t * 2.2 + phase) * 0.08;
+      ang = walking ? Math.sin(ph + phase) * 0.6 : P.trot * 0.5;
       if (o.act && !o.act.fired && !p.far) ang += 0.9;
       if (A.atk && (A.atk.kind === 'melee' || A.atk.kind === 'stealth') && !p.far) ang -= 1.3 * (1 - A.atk.t / A.atk.dur);
       if (hurt) ang += 0.5;
@@ -261,11 +313,11 @@ CreatureAnim.composeHand = function (e, o) {
     } else if (p.role === 'wing') {
       const phase = p.far ? 0.35 : 0;
       if (rig.flyer) ang = Math.sin(t * (walking ? 22 : 13) + phase) * 0.55;
-      else ang = walking ? Math.sin(ph * 2 + phase) * 0.18 : Math.sin(t * 3 + phase) * 0.05;
+      else ang = walking ? Math.sin(ph * 2 + phase) * 0.18 : 0;
       if (o.act && !o.act.fired) ang -= 0.6;
       if (hurt) ang += 0.45;
       if (p.far) ang *= 0.9;
-    } else if (p.role === 'fin') ang = Math.sin(t * 5 + (p.far ? 1.5 : 0)) * 0.22 + (walking ? Math.sin(ph) * 0.2 : 0);
+    } else if (p.role === 'fin') ang = [0, 0.18, 0, -0.18][Math.floor(t * 4 + (p.far ? 2 : 0)) % 4] + (walking ? Math.sin(ph) * 0.2 : 0);
     else if (p.role === 'tail') ang = rig.view && rig.view !== 'side' ? tailA * 0.5 : tailA;
     else if (p.role === 'head') { ang = P.hrot; dx = P.hx; dy = P.hy; }
     else if (p.role === 'body') {
@@ -276,7 +328,7 @@ CreatureAnim.composeHand = function (e, o) {
       // las orejas giran con la cabeza y además por su cuenta
       x.save();
       if (head && P.hrot) { const hx = head.ox + head.piv[0] + P.hx, hy = head.oy + head.piv[1] + P.hy; x.translate(hx, hy); x.rotate(P.hrot); x.translate(-hx, -hy); }
-      const ea = (p.role === 'ear' ? earA * (p.far ? 0.8 : 1) : p.role === 'crest' ? earA * 0.9 + Math.sin(t * 3.1) * 0.05 : 0) * (p.mir ? -1 : 1);
+      const ea = (p.role === 'ear' ? earA * (p.far ? 0.8 : 1) : p.role === 'crest' ? earA * 0.9 : 0) * (p.mir ? -1 : 1);
       draw(p, p.canvas, ea, P.hx, P.hy); if (p.eyes) draw(p, eyesImg(p), ea, P.hx, P.hy); x.restore(); continue;
     }
     if (p.mir) ang = -ang;

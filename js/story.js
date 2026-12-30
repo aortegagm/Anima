@@ -14,15 +14,15 @@ class IntroScene {
     for (let i = 0; i < 30; i++) P(ctx, (i * 73) % W, (i * 41) % 170, 1, 1, i % 3 ? '#ffffff' : '#a0c0ff');
     drawShadow(ctx, 160, 160, 40, 6, 0.35);
     if (this.show === 'prof' || this.show === 'both') {
-      const spr = HiChar.get(LOOKS.prof);
-      ctx.drawImage(spr, 0, 0, 32, 48, this.show === 'both' ? 80 : 128, 66, 64, 96);
+      const px = this.show === 'both' ? 80 : 128;
+      if (!(typeof CharFrames !== 'undefined' && CharFrames.portrait(ctx, 'prof', px, 66, 64, 96))) ctx.drawImage(HiChar.get(LOOKS.prof), 0, 0, 32, 48, px, 66, 64, 96);
     }
     if (this.show === 'creature' || this.show === 'both') {
       const bob = Math.sin(this.t * 3) * 2;
       ctx.drawImage(CreatureGfx.get('voltin', 64), this.show === 'both' ? 170 : 128, 98 + bob);
     }
-    if (this.show === 'player') { const spr = HiChar.get(LOOKS.player); ctx.drawImage(spr, 0, 0, 32, 48, 128, 66, 64, 96); }
-    if (this.show === 'rival') { const spr = HiChar.get(LOOKS.rival); ctx.drawImage(spr, 0, 0, 32, 48, 128, 66, 64, 96); }
+    if (this.show === 'player' && !(typeof CharFrames !== 'undefined' && CharFrames.portrait(ctx, 'player', 128, 66, 64, 96))) { const spr = HiChar.get(LOOKS.player); ctx.drawImage(spr, 0, 0, 32, 48, 128, 66, 64, 96); }
+    if (this.show === 'rival' && !(typeof CharFrames !== 'undefined' && CharFrames.portrait(ctx, 'rival', 128, 66, 64, 96))) { const spr = HiChar.get(LOOKS.rival); ctx.drawImage(spr, 0, 0, 32, 48, 128, 66, 64, 96); }
   }
 }
 
@@ -178,7 +178,7 @@ const Story = {
       const key = def.key, sp = SPECIES[key];
       if (!Game.flag('met_prof')) { await say('Son tres esferas. Será mejor hablar primero con la Profesora.'); return; }
       if (Game.flag('got_starter')) { await say('La Profesora guarda aquí sus ánimas de investigación.'); return; }
-      const desc = { ignito: 'el ánima de tipo FUEGO', burbujo: 'el ánima de tipo AGUA', semillin: 'el ánima de tipo PLANTA' }[key];
+      const desc = `el ánima de tipo ${TYPES[sp.types[0]].name.toUpperCase()}`;
       const peek = new StarterPeek(key);
       Scenes.push(peek);
       const r = await ask(`¿Eliges a ${sp.name}, ${desc}?`);
@@ -198,7 +198,7 @@ const Story = {
       const rv = World.npc('lab_rival');
       await say(`¡Entonces yo me quedo con este! ¡${SPECIES[rk].name}!`, { speaker: G.rival });
       if (rv) {
-        const tx = ({ ignito: 5, burbujo: 6, semillin: 7 })[rk];
+        const tx = (MAPS.lab.starters.find((s) => s[2] === rk) || [6])[0];
         const path = []; let x = rv.x; while (x < tx) { path.push('right'); x++; } while (x > tx) { path.push('left'); x--; }
         rv.scripted = true;
         const ok = await this.safeWalk(rv, path);
@@ -246,7 +246,7 @@ const Story = {
       const r = await ask('¿Quieres que cure a tus ánimas antes del combate?', ['Sí', 'No'], { speaker: 'Guía' });
       if (r === 0) { await Sound.jingle('heal'); Game.healAll(); await say('¡Listo! ¡A por la medalla!', { speaker: 'Guía' }); }
     },
-    async leader1() { await Story.leader(0, 'Hiedra', [['semillin', 10], ['hongui', 11], ['hojardo', 13]], ['Bienvenido al Gimnasio Musgo. Soy Hiedra.', 'Mis ánimas crecen despacio, pero sus raíces son profundas.', '¡Veamos si tienes la paciencia de un verdadero entrenador!'], ['Has florecido ante mis ojos...', 'Te has ganado la MEDALLA RAÍZ.'], 'amuleto_planta', 'Mi trabajador moverá el árbol caído de la Ruta 2. ¡El camino al este está libre!'); },
+    async leader1() { await Story.leader(0, 'Hiedra', [['semillin', 9], ['hongui', 10], ['hojardo', 12]], ['Bienvenido al Gimnasio Musgo. Soy Hiedra.', 'Mis ánimas crecen despacio, pero sus raíces son profundas.', '¡Veamos si tienes la paciencia de un verdadero entrenador!'], ['Has florecido ante mis ojos...', 'Te has ganado la MEDALLA RAÍZ.'], 'amuleto_planta', 'Mi trabajador moverá el árbol caído de la Ruta 2. ¡El camino al este está libre!'); },
     async leader2() { await Story.leader(1, 'Bruna', [['guijin', 17], ['escarabron', 18], ['pedrusco', 19]], ['¡Ja! ¡Otro aspirante! Soy Bruna, la roca inquebrantable de esta ciudad.', 'Mis ánimas son duras como el granito. ¿Tus ataques podrán siquiera rasguñarlas?', '¡Demuéstramelo!'], ['¡Increíble! ¡Me has hecho añicos!', 'Toma la MEDALLA PEÑA. Te la has ganado.'], 'amuleto_roca', 'Con mi medalla, el guardia de la salida este te dejará pasar a la Ruta 3.'); },
     async leader3() { await Story.leader(2, 'Nerón', [['aleton', 25], ['dinamo', 25], ['murcin', 25], ['tifonar', 26], ['marolo', 28]], ['¡Ahoy! Soy el Capitán Nerón.', 'Cuarenta años navegando me enseñaron que el mar no perdona... ¡y yo tampoco!', '¡Prepárate para la tormenta!'], ['¡Por todos los mares! ¡Me has hundido!', 'Llévate la MEDALLA OLEAJE, grumete.'], 'amuleto_agua', 'Ahora puedes acceder al muelle. Creo que alguien te espera allí.'); },
     async gift_berries() {

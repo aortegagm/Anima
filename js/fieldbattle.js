@@ -152,8 +152,9 @@ Object.assign(BattleScene.prototype, {
       const [x0, y0, x1, y1] = F.rect;
       ctx.globalAlpha = pulse;
       const o = Math.floor(t * 20) % 6;
-      for (let x = x0; x < x1; x += 6) { P(ctx, x + o, y0, 4, 1, col); P(ctx, x + o, y1, 4, 1, col); }
-      for (let y = y0; y < y1; y += 6) { P(ctx, x0, y + o, 1, 4, col); P(ctx, x1, y + o, 1, 4, col); }
+      const ok = (x, y) => { const tt = World.tileAt(Math.floor(x / 16), Math.floor(y / 16)); return tt && !tt.solid; };
+      for (let x = x0; x < x1; x += 6) { if (ok(x + o, y0)) P(ctx, x + o, y0, 4, 1, col); if (ok(x + o, y1)) P(ctx, x + o, y1, 4, 1, col); }
+      for (let y = y0; y < y1; y += 6) { if (ok(x0, y + o)) P(ctx, x0, y + o, 1, 4, col); if (ok(x1, y + o)) P(ctx, x1, y + o, 1, 4, col); }
       ctx.globalAlpha = 1;
       return;
     }
@@ -163,6 +164,8 @@ Object.assign(BattleScene.prototype, {
       const on = (i + Math.floor(t * 12)) % 5 !== 0;
       if (!on) continue;
       const x = Math.round(cx + Math.cos(a) * R), y = Math.round(cy + Math.sin(a) * R);
+      // solo sobre suelo transitable: el borde no cruza paredes, muebles ni el vacío de las salas
+      const tt = World.tileAt(Math.floor(x / 16), Math.floor(y / 16)); if (!tt || tt.solid) continue;
       ctx.globalAlpha = pulse; P(ctx, x, y, 2, 2, col);
       ctx.globalAlpha = pulse * 0.3; P(ctx, x - 1, y - 1, 4, 4, col);
     }
@@ -180,7 +183,7 @@ BattleScene.prototype.mkFighter = function (c, side) {
   const [ox, oy] = side === 'ally' ? F.foeStart : F.allyStart;
   f.ang = Math.atan2(oy - y, ox - x);
   f.lastFlip = Math.cos(f.ang) > 0;
-  f.size = f.sp.legendary ? 56 : 40;
+  f.size = f.sp.legendary ? 28 : 20; // mismo tamaño que en el mapa (ver Critters.draw)
   f.r = Math.round((5 + (f.sp.look.size || 1) * 3) * (f.sp.legendary ? 1.35 : 1));
   return f;
 };
@@ -267,6 +270,16 @@ const Field = {
       const t = World.tileAt(Math.floor(cand[0] / 16), Math.floor(cand[1] / 16));
       if (t && !t.solid) foe = cand;
     }
+    // si el ánima cae sobre un mueble o una pared (p. ej. la mesa del laboratorio), sale en la casilla libre más cercana
+    const free = (pt) => {
+      const tx = Math.floor(pt[0] / 16), ty = Math.floor((pt[1] - 3) / 16);
+      if (this.freeTile(tx, ty)) return pt;
+      let best = null, bd = 1e9;
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const x = tx + dx, y = ty + dy; if (!this.freeTile(x, y)) continue; const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = this.center(x, y); } }
+      return best || pt;
+    };
+    ally = free(ally);
+    { const t = World.tileAt(Math.floor(foe[0] / 16), Math.floor((foe[1] - 3) / 16)); if (!opts.foePos && (!t || (t.solid && !t.water))) foe = free(foe); }
     const center = [(ally[0] + foe[0]) / 2, (ally[1] + foe[1]) / 2];
     return { center, R: FIELD_R, foeStart: foe, allyStart: ally };
   },
@@ -274,11 +287,44 @@ const Field = {
 
 // ---------- inicio del combate en el sitio ----------
 class FieldIntro {
-  constructor(boss) { this.t = 0; this.boss = boss; }
-  update(dt) { this.t += dt; if (this.t >= 0.5) this.done(); }
+  // star: { kind: 'LEGENDARIO' | 'ALFA', name, col } -> entrada especial (franjas de cine, destello y cartel)
+  constructor(boss, star) {
+    this.t = 0; this.boss = boss; this.star = star || null; this.dur = star ? 1.9 : 0.5;
+    if (star) { Sound.sfx('shake'); setTimeout(() => Sound.sfx('super'), 350); }
+  }
+  update(dt) {
+    this.t += dt;
+    if (this.star && this.t > 0.6 && (Input.pressed('a') || Input.pressed('b') || Input.mouse.pressed[0])) this.t = Math.max(this.t, this.dur - 0.25);
+    if (this.t >= this.dur) this.done();
+  }
   draw(ctx) {
-    const k = this.t / 0.5;
-    if (k < 0.4 && Math.floor(this.t * 30) % 2) { ctx.globalAlpha = 0.5; P(ctx, 0, 0, W, H, this.boss ? '#ffb0a0' : '#ffffff'); ctx.globalAlpha = 1; }
+    const S = this.star;
+    if (!S) {
+      const k = this.t / 0.5;
+      if (k < 0.4 && Math.floor(this.t * 30) % 2) { ctx.globalAlpha = 0.5; P(ctx, 0, 0, W, H, this.boss ? '#ffb0a0' : '#ffffff'); ctx.globalAlpha = 1; }
+      return;
+    }
+    const t = this.t, out = Math.max(0, (t - (this.dur - 0.3)) / 0.3), inn = Math.min(1, t / 0.3), vis = inn * (1 - out);
+    // destellos del color del tipo
+    if (t < 0.5 && Math.floor(t * 24) % 2) { ctx.globalAlpha = 0.45; P(ctx, 0, 0, W, H, S.col); ctx.globalAlpha = 1; }
+    // oscurecer y franjas de cine
+    ctx.globalAlpha = 0.35 * vis; P(ctx, 0, 0, W, H, '#000000'); ctx.globalAlpha = 1;
+    const bar = Math.round(34 * vis); P(ctx, 0, 0, W, bar, '#000000'); P(ctx, 0, H - bar, W, bar, '#000000');
+    // cartel: «¡LEGENDARIO!» grande y el nombre debajo, entrando desde los lados
+    if (t > 0.35) {
+      const k = Math.min(1, (t - 0.35) / 0.25), ease = 1 - Math.pow(1 - k, 3);
+      if (!this.big) {
+        const txt = '¡' + S.kind + '!', w = Font.width(txt) + 4;
+        const [c, x] = U.makeCanvas(w, 11); Font.drawOutlined(x, txt, 2, 2, '#ffffff', '#000000'); this.big = c;
+      }
+      const sc = 3, bw = this.big.width * sc, bx = Math.round(W / 2 - bw / 2 - (1 - ease) * W), by = 82;
+      ctx.globalAlpha = 1 - out;
+      P(ctx, 0, by - 6, W, 54, 'rgba(0,0,0,0.45)'); P(ctx, 0, by - 6, W, 1, S.col); P(ctx, 0, by + 47, W, 1, S.col);
+      ctx.imageSmoothingEnabled = false; ctx.drawImage(this.big, bx, by, bw, this.big.height * sc);
+      const nx = Math.round(W / 2 + (1 - ease) * W);
+      Font.drawOutlined(ctx, S.name, Math.round(nx - Font.width(S.name) / 2), by + 36, S.col, '#000000');
+      ctx.globalAlpha = 1;
+    }
   }
 }
 
@@ -294,7 +340,11 @@ Battle.start = async function (opts) {
   const dx = field.foeStart[0] - pc[0], dy = field.foeStart[1] - pc[1];
   p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
   Sound.sfx('alert');
-  await runScene(new FieldIntro(opts.boss || legendary));
+  // entrada especial para legendarios, alfas y la batalla final
+  const w0 = opts.wild, star = opts.final ? { kind: 'BATALLA FINAL', name: (opts.name || '') + ' · Equipo Eclipse', col: '#c070ff' }
+    : w0 && (legendary || w0.alpha) ? { kind: legendary ? 'LEGENDARIO' : 'ALFA', name: SPECIES[w0.sp].name, col: legendary ? '#ffd860' : '#ff4060' } : null;
+  if (star && Shake.start) Shake.start(3, 0.5);
+  await runScene(new FieldIntro(opts.boss || legendary, star));
   const b = new BattleScene(Object.assign({ bg: map.bg }, opts));
   b.field = field;
   b.hideNpc = opts.hideNpc || null;

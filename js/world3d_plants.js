@@ -45,10 +45,12 @@ const PlantKit = {
     const t = World3D.tex(c); t.shared = true;
     return (this.tx[key] = t);
   },
-  mat(t) { this.mt = this.mt || new Map(); if (!this.mt.has(t)) this.mt.set(t, new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide })); return this.mt.get(t); },
+  mat(t) { this.mt = this.mt || new Map(); if (!this.mt.has(t)) { const m = new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide }); m.userData.a2c = true; this.mt.set(t, m); } return this.mt.get(t); },
   depth(t) { this.dt = this.dt || new Map(); if (!this.dt.has(t)) this.dt.set(t, new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t, alphaTest: 0.5 })); return this.dt.get(t); },
   // una hoja plana anclada por la base, inclinada hacia fuera
   blade(grp, t, w, h, yaw, tilt, y = 0) {
+    // ancho mínimo: las hojas más finas medían 1 o 2 píxeles de pantalla y titilaban al moverse
+    w = Math.max(w, 0.08);
     const g = new THREE.PlaneGeometry(w, h); g.translate(0, h / 2, 0);
     const m = new THREE.Mesh(g, this.mat(t)); m.customDepthMaterial = this.depth(t);
     m.rotation.order = 'YXZ'; m.rotation.set(-tilt, yaw, 0); m.position.y = y; m.castShadow = true;

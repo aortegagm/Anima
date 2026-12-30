@@ -270,7 +270,16 @@ class BattleScene {
     this.banners.push({ text, t: 0, dur, color });
     return wait(dur);
   }
-  addNum(x, y, text, color) { this.nums.push({ x, y, text, color, t: 0 }); }
+  // números y avisos flotantes: un mismo aviso reciente no se repite (se renueva) y los textos no se encima
+  addNum(x, y, text, color) {
+    const same = this.nums.find((n) => n.text === text && n.t < 0.7 && Math.abs(n.x - x) < 30 && Math.abs(n.y - y) < 30);
+    if (same) { same.t = Math.min(same.t, 0.15); same.x = x; return; }
+    const busy = (yy) => this.nums.some((n) => n.t < 0.6 && Math.abs(n.x - x) < Math.max(16, Font.width(n.text) / 2 + Font.width(String(text)) / 2) && Math.abs(n.y - yy) < 9);
+    const y0 = y, top = (World.cam ? World.cam[1] : 0) + 30; // bajo el marcador de arriba no se leen: ahí se apilan hacia abajo
+    for (let k = 0; k < 6 && busy(y); k++) y -= 10;
+    if (y < top) { y = Math.max(y0, top); for (let k = 0; k < 6 && busy(y); k++) y += 10; }
+    this.nums.push({ x, y, text, color, t: 0 });
+  }
   sparkle(x, y, color, n = 10) {
     for (let i = 0; i < n; i++) { const a = U.rand(Math.PI * 2), s = U.rand(30, 90); this.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: U.rand(0.3, 0.7), max: 0.7, color, size: U.randi(1, 2) }); }
   }
@@ -561,6 +570,7 @@ class BattleScene {
     if (att.boss && att.sp.legendary) dmg *= 0.85;
     dmg = Math.max(1, Math.round(dmg));
     tgt.hp -= dmg; att.dmgDealt += dmg; this.lastDmgT = this.t;
+    if (this.capture && att.side === 'ally' && tgt === this.foe && tgt.hp < 1) tgt.hp = 1; // capturando: tu ánima no lo debilita
     tgt.flash = 0.15;
     // empuje
     const kb = (m.knock ? 160 : 70) + (r.crit ? 40 : 0);
@@ -932,7 +942,7 @@ class BattleScene {
       const p = this.portrait; p.t += 1 / 60;
       const x = Math.round(330 - Math.min(1, p.t * 4) * 90);
       ctx.globalAlpha = 0.35; P(ctx, x - 6, 64, 96, 104, '#14101e'); ctx.globalAlpha = 1;
-      ctx.drawImage(HiChar.get(LOOKS[p.look] || LOOKS.boy), 0, 0, 32, 48, x + 8, 62, 64, 96);
+      if (!(typeof CharFrames !== 'undefined' && CharFrames.portrait(ctx, LOOKS[p.look] || LOOKS.boy, x + 8, 62, 64, 96))) ctx.drawImage(HiChar.get(LOOKS[p.look] || LOOKS.boy), 0, 0, 32, 48, x + 8, 62, 64, 96);
     }
     if (this.showTut) this.drawTutorial(ctx);
     } finally { W = WIDE; ctx.restore(); }
@@ -1049,10 +1059,13 @@ class BattleScene {
     if (f.animSeed === undefined) f.animSeed = Math.random() * 6;
     // ánima animada por partes (respira, camina, ataca, reacciona)
     CreatureAnim.draw(ctx, f, {
-      sp: f.c.sp, S, shiny: f.c.shiny, px: f.x, py: f.y + 4, flip, view: f.fainted ? 'side' : CreatureAnim.viewOf(f, f.ang), scale: f.fainted ? 1 : sc, t: this.t, dt: 1 / 60,
+      // se compone con sus píxeles originales (40) y se muestra al tamaño del combate (f.size)
+      sp: f.c.sp, S: 40, shiny: f.c.shiny, px: f.x, py: f.y + 4, flip, view: f.fainted ? 'side' : CreatureAnim.viewOf(f, f.ang), scale: (f.fainted ? 1 : sc) * S / 40, t: this.t, dt: 1 / 60,
       speed: Math.hypot(f.vx, f.vy), act: f.act, dash: !!f.dash, dodge: f.dodgeT > 0, stun: f.stun > 0,
       charging: f === this.ally && this.chg && this.chg.t > 0.15, faintT: f.fainted ? this.t - (f.faintT || (f.faintT = this.t)) : undefined,
       flash: f.flash > 0 && Math.floor(f.flash * 40) % 2 === 0, flashColor: f.flashColor,
+      // contorno para distinguirlas del pasto: blanco la tuya, rojo la rival
+      outline: f.fainted ? null : f.side === 'ally' ? '#ffffff' : '#ff4a4a', outlineW: 0.5,
     });
     ctx.globalAlpha = 1;
     if (f.c.shiny && Math.floor(this.t * 3) % 4 === 0) P(ctx, Math.round(f.x + U.rand(-10, 10)), Math.round(f.y - U.rand(5, S * 0.8)), 2, 2, '#fff8a0');

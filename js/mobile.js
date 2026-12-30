@@ -63,6 +63,7 @@ const Mobile = {
     window.addEventListener('touchend', (e) => this.onTouch(e, 'end'), opt);
     window.addEventListener('touchcancel', (e) => this.onTouch(e, 'end'), opt);
     window.addEventListener('resize', () => this.layoutScreen());
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', () => this.layoutScreen());
     window.addEventListener('orientationchange', () => setTimeout(() => this.layoutScreen(), 200));
     document.addEventListener('visibilitychange', () => this.onVisibility());
     // en móviles y tablets los controles se colocan desde el principio (si no, el primer toque movía toda la pantalla)
@@ -94,6 +95,8 @@ const Mobile = {
     }
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.cv.width = Math.round(vw * dpr); this.cv.height = Math.round(vh * dpr); this.dpr = dpr;
+    // la capa mide exactamente lo que se usó para ubicar los botones (si no, se estiran)
+    this.cv.style.width = vw + 'px'; this.cv.style.height = vh + 'px';
     this.vw = vw; this.vh = vh; this.ins = ins; this.u = Math.max(46, Math.min(96, Math.min(vw, vh) * 0.15));
     this.dirty = true;
   },
@@ -101,7 +104,13 @@ const Mobile = {
   context() {
     const top = Scenes.top();
     if (!top) return 'menu';
-    if (top === World) return World.busy ? 'menu' : 'world';
+    if (top === World) return World.busy ? 'talk' : 'world';
+    // diálogo o pregunta sobre el mapa: los controles no cambian de lugar (joystick, A y B como al caminar)
+    if (top instanceof TextBox || top instanceof Choice) {
+      let i = Scenes.stack.length - 1;
+      while (i >= 0 && (Scenes.stack[i] instanceof TextBox || Scenes.stack[i] instanceof Choice)) i--;
+      if (Scenes.stack[i] === World) return 'talk';
+    }
     if (top instanceof BattleScene) return top.state !== 'fight' || top.showTut ? 'menu' : top.capture ? 'capture' : 'battle';
     if (typeof FieldThrow !== 'undefined' && top instanceof FieldThrow) return 'throw';
     if (top instanceof TitleScreen) return 'title';
@@ -121,6 +130,11 @@ const Mobile = {
       B('b', 'B', ['KeyX', 'ShiftLeft'], ax - u * 1.45, ay + u * 0.45, u * 0.5, { col: '#e06060', hint: 'correr' }),
       B('ball', 'Esfera', ['KeyE'], ax - u * 0.25, ay - u * 1.4, u * 0.46, { col: '#f0c040' }),
       corner('menu', 'Menú', ['Enter'], 0), corner('map', 'Mapa', ['KeyM'], 1),
+    ];
+    // hablando: A y B exactamente donde están al caminar
+    if (ctxName === 'talk') return [
+      B('a', 'A', ['KeyZ'], ax, ay, u * 0.62, { col: '#58c060' }),
+      B('b', 'B', ['KeyX'], ax - u * 1.45, ay + u * 0.45, u * 0.5, { col: '#e06060' }),
     ];
     // en combate, los botones quedan por encima de la barra de ataques (que se toca directamente)
     const by = this.band ? ay : Math.min(ay, gr.top + (202 / H) * gr.height - u * 0.72);
@@ -144,25 +158,28 @@ const Mobile = {
     }
     if (ctxName === 'capture') return [B('back', 'Volver', ['KeyE'], ax, ay, u * 0.56, { col: '#f0c040' }), B('cyc', 'Esfera', ['KeyR'], ax - u * 1.35, ay + u * 0.3, u * 0.44, { col: '#c0c0d0' }), corner('pause', 'Pausa', ['Enter'], 0)];
     if (ctxName === 'throw') return [B('back', 'Salir', ['KeyX'], ax, ay, u * 0.54, { col: '#e06060' }), B('cyc', 'Cambiar', ['KeyR'], ax - u * 1.35, ay + u * 0.3, u * 0.44, { col: '#c0c0d0' })];
-    // menús, diálogos y título: cruceta fija + A + B, siempre en el mismo sitio
-    // (en los márgenes laterales si caben; si no, debajo del juego o en las esquinas, más tenues)
-    const ml = gr.left - this.ins.l, side = Math.min(ml, mr) >= u * 1.25, bot = this.vh - this.ins.b;
-    if (side) {
-      const pr = Math.min(u * 0.95, ml / 2 - 6), br = Math.min(u * 0.5, mr / 2 - 6), cx = gr.right + mr / 2;
+    // menús y título (sin cruceta: el joystick aparece donde apoyas el dedo). A y B van en el margen
+    // derecho, en diagonal, si cabe: ahí no tapan opciones ni números. Si no hay margen, como al caminar.
+    const ml = gr.left - this.ins.l, bot = this.vh - this.ins.b;
+    if (Math.min(ml, mr) >= u * 1.25) {
+      const br = Math.min(u * 0.5, mr / 2 - 6), cx = gr.right + mr / 2;
       return [
-        B('dpad', '', [], this.ins.l + ml / 2, bot - pr - u * 0.55, pr, { dpad: true }),
-        B('a', 'A', ['KeyZ'], cx, bot - br - u * 1.35, br, { col: '#58c060' }),
-        B('b', 'B', ['KeyX'], cx, bot - br - u * 0.2, br * 0.85, { col: '#e06060' }),
+        B('a', 'A', ['KeyZ'], Math.min(cx + br * 0.45, this.vw - this.ins.r - br * 0.9 - 4), bot - br - u * 1.05, br * 0.9, { col: '#58c060' }),
+        B('b', 'B', ['KeyX'], cx - br * 0.55, bot - br * 0.85 - u * 0.15, br * 0.8, { col: '#e06060' }),
       ];
     }
-    const faint = !this.band, pr = u * (this.band ? 0.95 : 0.8), py = this.band ? Math.max(gr.bottom + pr + 8, bot - pr - u * 0.4) : bot - pr - u * 0.25;
     return [
-      B('dpad', '', [], this.ins.l + pr + u * 0.35, py, pr, { dpad: true, faint }),
-      B('a', 'A', ['KeyZ'], ax, this.band ? py - u * 0.3 : ay, u * 0.55, { col: '#58c060', faint }),
-      B('b', 'B', ['KeyX'], ax - u * 1.35, (this.band ? py - u * 0.3 : ay) + u * 0.45, u * 0.45, { col: '#e06060', faint }),
+      B('a', 'A', ['KeyZ'], ax, ay, u * 0.62, { col: '#58c060' }),
+      B('b', 'B', ['KeyX'], ax - u * 1.45, ay + u * 0.45, u * 0.5, { col: '#e06060' }),
     ];
   },
-  usesJoy(c) { return c === 'world' || c === 'battle' || c === 'capture'; },
+  // cuántas casillas del juego tapan los botones de combate por la derecha (para correr la cámara)
+  battleCover() {
+    if (!this.u || !this.vw) return 0;
+    const gr = this.gameRect(), left = this.vw - this.ins.r - this.u * 3.4, px = Math.max(0, gr.right - left);
+    return U.clamp((px / gr.width) * WIDE / 20 * 0.5, 0, 3);
+  },
+  usesJoy(c) { return c === 'world' || c === 'talk' || c === 'menu' || c === 'title' || c === 'battle' || c === 'capture'; },
   // ---------- toques ----------
   gameRect() { return Engine.canvas.getBoundingClientRect(); },
   toGame(cx, cy) { const r = this.gameRect(); return [((cx - r.left) * WIDE) / r.width, ((cy - r.top) * H) / r.height, cx >= r.left && cy >= r.top && cx < r.right && cy < r.bottom]; },
@@ -182,7 +199,7 @@ const Mobile = {
         if (b) { this.press(b); this.touches.set(id, { kind: 'btn', b, sx: x, sy: y }); if (b.move !== undefined) { this.moveAim = null; this.moveTouch = b.move; } continue; }
         const [gx, gy, inside] = this.toGame(x, y);
         if (this.usesJoy(ctxName) && x < this.vw * 0.42 && !this.joy) {
-          this.joy = { id, ox: x, oy: y, x, y };
+          this.joy = { id, ox: x, oy: y, x, y, sx: x, sy: y, drag: 0, ctxName };
           this.touches.set(id, { kind: 'joy' }); continue;
         }
         // en combate, tocar el campo no hace nada: se ataca con los botones
@@ -195,7 +212,16 @@ const Mobile = {
         // en menús: el toque selecciona; se confirma al levantar el dedo (si no se arrastró)
       } else {
         const T = this.touches.get(id); if (!T) continue;
-        if (T.kind === 'joy' && this.joy && this.joy.id === id) { if (phase === 'move') { this.joy.x = x; this.joy.y = y; } else { this.joy = null; } }
+        if (T.kind === 'joy' && this.joy && this.joy.id === id) {
+          const J = this.joy;
+          if (phase === 'move') { J.x = x; J.y = y; J.drag = Math.max(J.drag, Math.hypot(x - J.sx, y - J.sy)); }
+          else {
+            // en menús, título y diálogos, tocar sin arrastrar (también del lado del joystick) toca el juego:
+            // pasa el texto o elige la opción tocada
+            if ((J.ctxName === 'talk' || J.ctxName === 'menu' || J.ctxName === 'title') && J.drag < 14) { const [gx, gy, inside] = this.toGame(x, y); if (inside) { this.mouseAt(gx, gy); Input.mouse.pressed[0] = true; } }
+            this.joy = null;
+          }
+        }
         else if (T.kind === 'btn') {
           // arrastrar desde un ataque: apuntar a mano (la vertical de la pantalla se estira por la inclinación de la cámara)
           if (T.b.move !== undefined && phase === 'move') { const dx = x - T.sx, dy = y - T.sy; if (Math.hypot(dx, dy) > T.b.r * 0.55) this.moveAim = Math.atan2(dy / 0.78, dx); }
@@ -206,11 +232,9 @@ const Mobile = {
           const [gx, gy] = this.toGame(x, y), M = Input.mouse;
           if (phase === 'move') {
             const dy = y - T.sy; T.drag = Math.max(T.drag, Math.hypot(x - T.sx, dy));
-            if (T.ctxName === 'menu' || T.ctxName === 'title') {
-              // arrastrar en vertical desplaza las listas
-              const step = Math.max(12, this.u * 0.35), n = Math.trunc(dy / step);
-              if (n) { M.wheel -= n; T.sy += n * step; M.last = performance.now(); }
-            } else this.mouseAt(gx, gy);
+            // en menús, diálogos y título, arrastrar el dedo no mueve la selección (se sentía al revés):
+            // se elige tocando la opción, o con el joystick o la cruceta
+            if (T.ctxName !== 'menu' && T.ctxName !== 'title' && T.ctxName !== 'talk') this.mouseAt(gx, gy);
           } else {
             if (T.ctxName === 'battle' || T.ctxName === 'capture') { if (M.down[0]) M.released[0] = true; M.down[0] = false; this.aimT = 0.3; }
             else if (T.ctxName === 'throw') { this.mouseAt(gx, gy); M.pressed[0] = true; this.aimT = 0.3; }
@@ -259,7 +283,9 @@ const Mobile = {
     const J = this.joy; let ux = 0, uy = 0;
     if (J) {
       const R = this.u * 0.85; let dx = J.x - J.ox, dy = J.y - J.oy; const l = Math.hypot(dx, dy);
-      if (l > R) { J.ox += (dx / l) * (l - R); J.oy += (dy / l) * (l - R); dx = J.x - J.ox; dy = J.y - J.oy; } // la base sigue al dedo
+      // la base queda fija donde se apoyó el dedo; si el dedo se aleja, la perilla se queda en el borde
+      if (l > R) { dx *= R / l; dy *= R / l; }
+      J.kx = J.ox + dx; J.ky = J.oy + dy;
       ux = dx / R; uy = dy / R;
     }
     let up = false, down = false, left = false, right = false;
@@ -282,6 +308,9 @@ const Mobile = {
     return (this.lbl[k] = c);
   },
   draw() {
+    // si la pantalla cambió de tamaño sin avisar (teclado que se cierra, barras del sistema que se ocultan
+    // al abrir la app…), se vuelven a ubicar los botones
+    if (window.innerWidth !== this.vw || window.innerHeight !== this.vh) this.layoutScreen();
     const x = this.ctx, d = this.dpr;
     const show = this.wanted();
     if (!show) { if (this.drawn) { x.clearRect(0, 0, this.cv.width, this.cv.height); this.drawn = false; } return; }
@@ -303,12 +332,13 @@ const Mobile = {
     if (Input.mode === 'pad' || (Input.mode !== 'touch' && Options.touch !== 'on')) return;
     const c = this.context(), alpha = 0.55;
     // joystick
-    if (this.usesJoy(c)) {
+    // el joystick solo se ve mientras se usa: aparece donde apoyas el dedo (mitad izquierda) y desaparece al soltarlo
+    if (this.usesJoy(c) && this.joy) {
       const J = this.joy, bx = J ? J.ox : this.ins.l + this.u * 1.5, by = J ? J.oy : this.vh - this.ins.b - this.u * 1.5, R = this.u * 0.85;
       x.globalAlpha = J ? 0.5 : 0.28;
       x.fillStyle = '#0c0818'; x.beginPath(); x.arc(bx, by, R, 0, Math.PI * 2); x.fill();
       x.strokeStyle = '#ffffff'; x.lineWidth = 2; x.beginPath(); x.arc(bx, by, R, 0, Math.PI * 2); x.stroke();
-      const kx = J ? J.x : bx, ky = J ? J.y : by;
+      const kx = J && J.kx !== undefined ? J.kx : bx, ky = J && J.ky !== undefined ? J.ky : by;
       x.globalAlpha = J ? 0.85 : 0.45; x.fillStyle = '#e8e0ff'; x.beginPath(); x.arc(kx, ky, R * 0.42, 0, Math.PI * 2); x.fill();
       x.globalAlpha = 1;
     }
@@ -393,7 +423,7 @@ for (const [act, k] of [['up', 'T_up'], ['down', 'T_down'], ['left', 'T_left'], 
 {
   const _um = Input.usingMouse.bind(Input);
   Input.usingMouse = function () {
-    if (this.mode === 'touch') return Mobile.aimT > 0 || Mobile.context() === 'menu' || Mobile.context() === 'title';
+    if (this.mode === 'touch') return Mobile.aimT > 0 || Mobile.context() === 'menu' || Mobile.context() === 'title' || Mobile.context() === 'talk';
     if (this.mode === 'pad') return false;
     return _um();
   };
@@ -526,7 +556,7 @@ Mobile.frameStat = function () {
   if (this.slowT > 4000 && Options.quality === 'auto' && this.autoQ !== 'baja') { this.autoQ = this.autoQ === 'alta' ? 'media' : 'baja'; this.slowT = 0; this.ema = 0; }
 };
 if (typeof World3D !== 'undefined') {
-  const Q = { alta: { dpr: 1.5, max: 1700, shadow: 2048, dof: 1 }, media: { dpr: 1, max: 1000, shadow: 1024, dof: 1 }, baja: { dpr: 0.85, max: 680, shadow: 512, dof: 0 } };
+  const Q = { alta: { dpr: 2, max: 2200, shadow: 2048, dof: 1 }, media: { dpr: 1, max: 1000, shadow: 1024, dof: 1 }, baja: { dpr: 0.85, max: 680, shadow: 512, dof: 0 } };
   World3D.fitCanvas = function () {
     const q = Q[Mobile.quality()] || Q.alta;
     const r = Engine.canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, q.dpr);
@@ -543,7 +573,10 @@ if (typeof World3D !== 'undefined') {
     if (this.cv.width !== w || this.cv.height !== h) { this.r.setSize(w, h, false); this.rt.setSize(w, h); this.post.uniforms.res.value.set(w, h); }
     this.dofBase = q.dof;
     if (this.sun && this.sun.shadow.mapSize.x !== q.shadow) { this.sun.shadow.mapSize.set(q.shadow, q.shadow); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } }
-    if (this.post.uniforms.dof.value === 1 || this.post.uniforms.dof.value === 0) this.post.uniforms.dof.value = q.dof;
+    // en combate, sin desenfoque de profundidad (las ánimas se ven nítidas en todo el campo)
+    if (this.post.uniforms.dof.value === 1 || this.post.uniforms.dof.value === 0) this.post.uniforms.dof.value = World.battle ? 0 : q.dof;
+    // al estirar la imagen a la pantalla, píxeles nítidos (sin suavizado)
+    if (st.imageRendering !== 'pixelated') st.imageRendering = 'pixelated';
   };
 }
 

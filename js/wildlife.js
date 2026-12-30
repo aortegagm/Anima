@@ -260,12 +260,12 @@ Object.assign(Critters, {
         continue;
       }
       ctx.globalAlpha = c.alpha;
-      const S = c.c.alpha ? 30 : 22;
+      const S = c.c.alpha ? 28 : 20; // mismo tamaño que en combate
       if (c.c.alpha) { ctx.globalAlpha = c.alpha * (0.3 + 0.15 * Math.sin(Engine.time * 5)); pixCircle(ctx, x, y - 2, 13, '#ff2040'); ctx.globalAlpha = c.alpha; }
       drawShadow(ctx, x, y, S / 3.6, 2, 0.25);
       if (c.animSeed === undefined) { c.animSeed = Math.random() * 6; c.px0 = c.x; c.py0 = c.y; }
       const spd = Math.hypot(c.x - c.px0, c.y - c.py0) * 60, view = spd > 6 ? CreatureAnim.viewOf(c, Math.atan2(c.y - c.py0, c.x - c.px0)) : c.view3 || 'side'; c.px0 = c.x; c.py0 = c.y;
-      CreatureAnim.draw(ctx, c, { sp: c.sp, S, shiny: c.c.shiny, px: x, py: y + 2, flip: c.dir < 0, view, t: Engine.time, dt: 1 / 60, speed: spd,
+      CreatureAnim.draw(ctx, c, { sp: c.sp, S: 40, scale: S / 40, shiny: c.c.shiny, px: x, py: y + 2, flip: c.dir < 0, view, t: Engine.time, dt: 1 / 60, speed: spd,
         act: c.state === 'alert' ? { m: { kind: 'melee' }, t: 0.6 - c.alertT, windup: 0.6, fired: false } : null });
       const t = world.tileAt(Math.floor(c.x / 16), Math.floor((c.y - 2) / 16));
       if (t && t.grass) ctx.drawImage(Tiles.get('tallgrass_top', Math.floor(Engine.time * 3) % 2), Math.floor(c.x / 16) * 16 - cx, Math.floor((c.y - 2) / 16) * 16 - cy);
@@ -499,3 +499,18 @@ MAPS.ruta1.encounters.list.push({ sp: 'umbrin', min: 3, max: 5, w: 8, time: 'noc
 MAPS.ruta2.encounters.list.push({ sp: 'escamin', min: 6, max: 8, w: 14, weather: 'lluvia' });
 MAPS.ruta3.encounters.list.push({ sp: 'nimbo', min: 13, max: 15, w: 10, weather: 'lluvia' });
 MAPS.bosque.encounters.list.push({ sp: 'escamin', min: 8, max: 10, w: 10, weather: 'lluvia' });
+
+// al empezar cualquier combate, las otras criaturas cercanas se calman y se ocultan mientras dura
+// (antes quedaban congeladas en pleno ataque, con el «!»); al terminar reaparecen suavemente
+{
+  const _start = Battle.start;
+  Battle.start = function (opts) {
+    const foe = opts && opts.wild;
+    for (const c of Critters.list) {
+      if (c.c === foe) continue;
+      if (c.state === 'alert' || c.state === 'charge') { c.state = 'wander'; c.tx = c.x; c.ty = c.y; c.wait = U.rand(2, 4); }
+      c.alpha = 0; c.hop = 0;
+    }
+    return _start.apply(this, arguments);
+  };
+}
