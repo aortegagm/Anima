@@ -1,0 +1,577 @@
+extends Node2D
+## Prueba de Ánima en Godot: Villa Musgo y un combate, contados como una escena guionada
+## para grabarla en video (Godot «Movie Maker»). Personajes y ánimas: dibujos de PixelLab (las poses
+## que faltaban, hechas en Blender desde esos dibujos); pueblo: Blender; ataques: dibujados por código (atk.gd).
+
+const T := Vector2(32, 20)
+
+var world: Node2D
+var ysort: Node2D
+var fx: Fx
+var atk: Atk
+var post: ColorRect
+var ui: UI
+var cam: Node2D
+var mundo: Mundo3D
+var cam_off := Vector2.ZERO
+var cam_target := Vector2.ZERO
+var cam_follow: Node2D = null
+var cam_speed := 3.0
+var shake := 0.0
+var arena: Node2D
+var arena_on := 0.0
+var arena_c := Vector2(14.5, 10.8)
+var L: Dictionary
+var A := {}           # actores por nombre
+var music: AudioStreamPlayer
+var sfx_players: Array = []
+var rng := RandomNumberGenerator.new()
+
+func _ready() -> void:
+	rng.seed = 7
+	L = Arte.json("res://datos/villa.json")
+	var meta: Dictionary = Arte.json("res://arte/props.json")
+	# el pueblo en 3D real; lo 2D (efectos, círculo del combate, textos) se dibuja encima, alineado
+	mundo = Mundo3D.new()
+	add_child(mundo)
+	mundo.build(L, meta)
+	world = Node2D.new()
+	add_child(world)
+	arena = Node2D.new()
+	arena.z_index = -5
+	arena.draw.connect(_draw_arena)
+	world.add_child(arena)
+	ysort = Node2D.new()
+	ysort.y_sort_enabled = true
+	world.add_child(ysort)
+	var amb := Ambiente.new()
+	amb.size = Vector2(L.w, L.h) * T
+	world.add_child(amb)
+	fx = Fx.new()
+	world.add_child(fx)
+	atk = Atk.new()
+	atk.fx = fx
+	world.add_child(atk)
+	var luz := Luces.new()
+	luz.size = Vector2(L.w, L.h) * T
+	world.add_child(luz)
+	cam = Node2D.new()   # punto que mira la cámara 3D (en píxeles del plano 2D)
+	world.add_child(cam)
+	# filtro de pantalla tipo HD-2D (sobre el mundo, debajo de la interfaz)
+	var post_layer := CanvasLayer.new()
+	post_layer.layer = 1
+	add_child(post_layer)
+	post = ColorRect.new()
+	post.size = Vector2(1920, 1080)
+	post.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pm := ShaderMaterial.new()
+	pm.shader = load("res://shaders/hd2d.gdshader")
+	post.material = pm
+	post_layer.add_child(post)
+	var layer := CanvasLayer.new()
+	layer.layer = 2
+	layer.scale = Vector2(4, 4)
+	add_child(layer)
+	ui = UI.new()
+	layer.add_child(ui)
+	ui.blip.connect(func(): sfx("blip", -14.0))
+	music = AudioStreamPlayer.new()
+	music.volume_db = -9.0
+	add_child(music)
+	for i in 8:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		sfx_players.append(p)
+	_cast()
+	director()
+
+func _prop(k: String, p: Vector2, meta: Dictionary) -> void:
+	var s := Sprite2D.new()
+	s.texture = Arte.tex("res://arte/props/%s.png" % k)
+	s.centered = false
+	var an: Array = meta[k].anchor
+	s.offset = -Vector2(an[0], an[1])
+	s.position = (p * T).round()
+	ysort.add_child(s)
+
+func actor(name: String, folder: String, key: String, p: Vector2, v := "frente") -> Actor:
+	var a := Actor.new().setup(folder, key)
+	a.at(p)
+	a.view = v
+	ysort.add_child(a)
+	mundo.add_actor(a)
+	A[name] = a
+	return a
+
+func _cast() -> void:
+	actor("player", "gente", "player", Vector2(24.5, 20.15), "frente")
+	actor("abuela", "gente", "abuela", Vector2(9.5, 15.9), "frente")
+	actor("nino", "gente", "nino", Vector2(11.5, 8.7), "lado")
+	actor("chica", "gente", "chica", Vector2(23.0, 14.5), "izq")
+	actor("tomas", "gente", "tomas", Vector2(18.6, 10.6), "izq")
+
+# ---------------------------------------------------------------- sonido
+func sfx(name: String, db := -6.0) -> void:
+	var path := "res://sonido/%s.wav" % name
+	if not FileAccess.file_exists(path):
+		return
+	for p in sfx_players:
+		if not p.playing:
+			p.stream = _wav(path)
+			p.volume_db = db
+			p.play()
+			return
+
+var _wavs := {}
+func _wav(path: String) -> AudioStream:
+	if not _wavs.has(path):
+		_wavs[path] = AudioStreamWAV.load_from_file(path)
+	return _wavs[path]
+
+func play_music(name: String) -> void:
+	var path := "res://sonido/%s.wav" % name
+	if not FileAccess.file_exists(path):
+		return
+	var w: AudioStreamWAV = _wav(path)
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_end = int(w.get_length() * w.mix_rate)
+	music.stream = w
+	music.play()
+
+# ---------------------------------------------------------------- cámara
+func _process(dt: float) -> void:
+	if cam_fight and ign and bur:
+		cam_target = (ign.position + bur.position) * 0.5 + Vector2(0, -14)
+	elif cam_follow:
+		cam_target = cam_follow.position + Vector2(0, -16)
+	cam.position = cam.position.lerp(cam_target, 1.0 - exp(-cam_speed * dt))
+	if shake > 0.0:
+		shake = max(0.0, shake - dt * 18.0)
+		cam_off = Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * shake
+	else:
+		cam_off = Vector2.ZERO
+	mundo.aim(cam.position, cam_off)
+	world.transform = mundo.overlay()
+	arena_on = move_toward(arena_on, 1.0 if arena_visible else 0.0, dt * 2.0)
+	arena.queue_redraw()
+
+var arena_visible := false
+
+func _draw_arena() -> void:
+	if arena_on <= 0.0:
+		return
+	var c := arena_c * T
+	var rx := 150.0 * arena_on
+	var ry := 50.0 * arena_on
+	var n := 64
+	var t := Time.get_ticks_msec() / 1000.0
+	for i in n:
+		if i % 2 == 0:
+			continue
+		var a0 := TAU * i / n + t * 0.15
+		var p := c + Vector2(cos(a0) * rx, sin(a0) * ry)
+		arena.draw_rect(Rect2(p.round(), Vector2(3, 2)), Color(1, 1, 1, 0.55 * arena_on))
+	var pts := PackedVector2Array()
+	for i in 33:
+		var a := TAU * i / 32.0
+		pts.append((c + Vector2(cos(a) * (rx - 6), sin(a) * (ry - 3))).round())
+	arena.draw_polyline(pts, Color(1, 0.95, 0.7, 0.18 * arena_on), 1.0)
+	arena.draw_line((c + Vector2(0, -ry + 6)).round(), (c + Vector2(0, ry - 6)).round(), Color(1, 1, 1, 0.22 * arena_on), 1.0)
+
+func wait(s: float) -> void:
+	await get_tree().create_timer(s).timeout
+
+func cam_to(p: Vector2, spd := 3.0) -> void:
+	cam_follow = null
+	cam_target = p * T
+	cam_speed = spd
+
+# ---------------------------------------------------------------- guion
+func director() -> void:
+	var P: Actor = A.player
+	var abu: Actor = A.abuela
+	var nin: Actor = A.nino
+	var chi: Actor = A.chica
+	var tom: Actor = A.tomas
+	play_music("pueblo")
+	if OS.get_environment("SALTAR") == "combate":   # atajo para revisar: directo al combate
+		P.at(Vector2(14.5, 9.2)); tom.at(Vector2(16.0, 9.3)); nin.at(Vector2(13.1, 8.8))
+		cam.position = (arena_c + Vector2(0, -0.6)) * T
+		cam_to(arena_c + Vector2(0, -0.6))
+		await battle()
+		return
+	# Apertura: vista del gimnasio y paneo hacia el pueblo
+	cam.position = Vector2(14.5, 5.0) * T
+	cam_to(Vector2(14.5, 5.0))
+	# la cámara parte mirando más de frente (se ven las montañas) y baja hasta su ángulo de juego
+	mundo.pitch = 5.0
+	mundo.lift = 5.5
+	mundo.dist = 26.0
+	var tp := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tp.tween_interval(1.6)
+	tp.tween_property(mundo, "pitch", Mundo3D.PITCH_JUEGO, 5.0)
+	tp.parallel().tween_property(mundo, "lift", 0.0, 5.0)
+	tp.parallel().tween_property(mundo, "dist", 22.5, 5.0)
+	ui.fade_a = 1.0
+	var tw := create_tween()
+	tw.tween_property(ui, "fade_a", 0.0, 1.2)
+	ui.title = {"t": 0.0, "dur": 4.2, "lines": ["VILLA MUSGO", "Prueba de estilo 4 · Godot 4 + Blender", "Mundo en 3D real · estilo HD-2D"]}
+	# los vecinos se mueven mientras tanto
+	_wander(nin, [Vector2(11.5, 8.7), Vector2(9.5, 8.7), Vector2(9.5, 7.6), Vector2(12.5, 7.6), Vector2(12.5, 8.7)], 40.0)
+	_wander(chi, [Vector2(23.0, 14.5), Vector2(26.0, 14.5), Vector2(26.0, 13.6), Vector2(22.0, 13.6)], 34.0)
+	await wait(2.4)
+	cam_to(Vector2(14.5, 11.5), 0.9)
+	await wait(2.6)
+	cam_to(Vector2(22.5, 17.0), 1.0)
+	await wait(2.0)
+	# El protagonista sale de su casa
+	sfx("puerta", -8.0)
+	P.view = "frente"
+	cam_follow = P
+	cam_speed = 2.2
+	await P.walk([Vector2(24.5, 20.7), Vector2(14.6, 20.7), Vector2(14.6, 15.9)])
+	await P.walk([Vector2(10.9, 15.9)])
+	P.face("izq")
+	abu.face("lado")
+	await wait(0.4)
+	abu.play("hablar", false, 5.0)
+	await ui.say("Abuela Rosa", "Las ánimas de tipo Fuego derriten a las de Planta.")
+	await ui.say("Abuela Rosa", "Hiedra, la líder del gimnasio, usa ánimas de Planta. ¡Ve preparado!")
+	abu.play("reposo")
+	await ui.close_dialog()
+	await wait(0.3)
+	abu.face("frente")
+	# hacia la plaza, donde juega el niño
+	await P.walk([Vector2(14.5, 15.9), Vector2(14.5, 9.2)])
+	_stop_wander(nin)
+	await wait(0.1)
+	await nin.walk([Vector2(13.1, 8.8)], 60.0, "caminar")
+	nin.face("lado")
+	P.face("izq")
+	await wait(0.2)
+	nin.face("frente")
+	nin.play("animar", false, 4.0)
+	await ui.say("Leo", "¡Cuando sea mayor quiero ser líder de gimnasio!")
+	nin.play("reposo")
+	nin.face("lado")
+	await ui.close_dialog()
+	_wander(nin, [Vector2(13.1, 8.8), Vector2(10.5, 8.8), Vector2(10.5, 7.6), Vector2(12.0, 7.6)], 40.0)
+	# Tomás lo ve y lo reta
+	P.face("lado")
+	await wait(0.3)
+	tom.face("izq")
+	tom.show_emote("!", 1.3)
+	sfx("alerta", -6.0)
+	await wait(0.9)
+	await tom.walk([Vector2(16.4, 10.6), Vector2(16.4, 9.3), Vector2(16.0, 9.3)], 70.0)
+	tom.face("izq")
+	await ui.say("Tomás", "¡Eh, tú! Tienes cara de entrenador.")
+	tom.play("hablar", false, 6.0)
+	await ui.say("Tomás", "¡Mi Burbujo y yo te retamos a un combate!")
+	tom.play("reposo")
+	await ui.close_dialog()
+	await battle()
+
+func _wander(a: Actor, pts: Array, spd: float) -> void:
+	a.set_meta("wander", true)
+	var i := 0
+	while a.get_meta("wander", false):
+		await a.walk([pts[i % pts.size()]], spd)
+		if not a.get_meta("wander", false):
+			break
+		await wait(rng.randf_range(0.4, 1.6))
+		i += 1
+
+func _stop_wander(a: Actor) -> void:
+	a.set_meta("wander", false)
+	a.path = []
+	a.action = "reposo"
+
+# ---------------------------------------------------------------- combate
+var ign: Actor
+var bur: Actor
+
+func mouth(a: Actor) -> Vector2:
+	var right := a.view == "lado"
+	return a.position + Vector2(17 if right else -17, -23) + a.slide
+
+func body(a: Actor) -> Vector2:
+	return a.position + Vector2(0, -20) + a.slide
+
+func hit_actor(a: Actor, dmg: int, side: String, kind := "") -> void:
+	a.flash = 1.0
+	a.play("golpe", true, 6.0)
+	var dir := 1.0 if a.view == "izq" else -1.0
+	var tw := create_tween()
+	tw.tween_property(a, "slide", Vector2(10 * dir, 0), 0.07)
+	tw.tween_property(a, "slide", Vector2.ZERO, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	ui.damage(side, dmg)
+	shake = 5.0 if dmg < 14 else 9.0
+	fx.pop_text(body(a) + Vector2(0, -22), str(dmg), Color("#fff4f0") if dmg < 14 else Color("#ffd040"))
+	sfx("golpe", -4.0)
+
+var cb: Combate
+var cam_fight := false
+
+func _hit_later(a: Actor, f: Dictionary, by: Dictionary, dmg: int, side: String, d: float) -> void:
+	await wait(d)
+	hit_actor(a, dmg, side)
+	cb.knock(f, by, 90.0, 0.2)
+
+func battle() -> void:
+	var P: Actor = A.player
+	var tom: Actor = A.tomas
+	# los vecinos se acercan a mirar
+	_stop_wander(A.nino)
+	_stop_wander(A.chica)
+	_spectate(A.nino, [Vector2(13.0, 8.6), Vector2(12.6, 8.4)])
+	_spectate(A.chica, [Vector2(22.0, 13.6), Vector2(19.9, 13.6)], "izq")
+	# entrada: franjas de cine, destello y letrero grande
+	sfx("reto", -5.0)
+	ui.bars_target = 1.0
+	await wait(0.3)
+	ui.flash(Color.WHITE, 0.9)
+	ui.show_big("¡COMBATE!", Color("#ffd860"), 1.6, "Entrenador Tomás quiere luchar")
+	play_music("combate")
+	cam_to(arena_c + Vector2(0, -0.6), 2.5)
+	await wait(0.6)
+	# se ubican a los lados de la arena
+	P.walk([Vector2(14.0, 10.8), Vector2(9.3, 10.8)], 80.0)
+	await tom.walk([Vector2(15.4, 10.8), Vector2(19.7, 10.8)], 80.0)
+	await wait(0.4)
+	P.face("lado")
+	tom.face("izq")
+	arena_visible = true
+	await wait(0.7)
+	# lanzan sus esferas
+	ign = actor("ignito", "animas", "ignito", Vector2(12.4, 11.0), "lado")
+	ign.appear = 0.0
+	ign.faded = true
+	ign.fx_ref = fx
+	bur = actor("burbujo", "animas", "burbujo", Vector2(16.6, 11.0), "izq")
+	bur.appear = 0.0
+	bur.faded = true
+	P.play("lanzar", true, 9.0)
+	await wait(0.25)
+	sfx("lanzar", -6.0)
+	await fx.shoot("esfera", P.position + Vector2(8, -36), ign.position + Vector2(0, -6), 0.5, 22.0)
+	await _release(ign)
+	ui.banner("¡Adelante, Ignito!", "izq", Color("#3a7a4a"))
+	tom.play("lanzar", true, 9.0)
+	await wait(0.25)
+	sfx("lanzar", -6.0)
+	await fx.shoot("esfera", tom.position + Vector2(-8, -36), bur.position + Vector2(0, -6), 0.5, 22.0)
+	await _release(bur)
+	ui.set_hp("izq", "IGNITO", 7, 26, 26, Color("#f08a2c"))
+	ui.set_hp("der", "BURBUJO", 6, 25, 25, Color("#5a9ee0"))
+	ui.moves = [
+		{"name": "Zarpazo", "key": "1", "col": Color("#a8865a"), "cd": 0.0, "max": 1.2, "fl": 0.0},
+		{"name": "Ascua", "key": "2", "col": Color("#e8501e"), "cd": 0.0, "max": 1.6, "fl": 0.0},
+		{"name": "Colmillo ígneo", "key": "3", "col": Color("#c8402a"), "cd": 0.0, "max": 4.0, "fl": 0.0},
+		{"name": "Aura ígnea", "key": "4", "col": Color("#f08a2c"), "cd": 0.0, "max": 6.0, "fl": 0.0}]
+	ui.bars_target = 0.0
+	var tw := create_tween()
+	tw.tween_property(ui, "hp_on", 1.0, 0.35)
+	tw.parallel().tween_property(ui, "moves_on", 1.0, 0.35)
+	# ---- combate en tiempo real: las dos ánimas se mueven libres por el anillo
+	cb = Combate.new()
+	cb.m = self
+	cb.c = arena_c * T
+	add_child(cb)
+	var fI: Dictionary = cb.add("ignito", ign, "burbujo", 74.0, 95.0)    # Ignito busca el cuerpo a cuerpo
+	var fB: Dictionary = cb.add("burbujo", bur, "ignito", 125.0, 82.0)  # Burbujo prefiere distancia
+	cb.on = true
+	cam_fight = true
+	await wait(1.8)
+	# 1. Ignito lanza Ascua; Burbujo se aparta a tiempo
+	ui.use(1)
+	ui.banner("Ascua", "izq", Color("#e8501e"))
+	fI.busy = 0.6
+	cb.face(fI)
+	ign.play("disparar", true, 12.0)
+	await wait(0.25)
+	sfx("fuego", -4.0)
+	var from := mouth(ign)
+	var far := cb.clamp_in(from + (body(bur) - from).normalized() * 120.0 + Vector2(0, 22)) - Vector2(0, 22)   # cae dentro del anillo
+	atk.ascua(from, far, 0.6, 3.0)
+	await wait(0.16)
+	cb.dodge(fB, 1.0)
+	fx.pop_text(body(bur) + Vector2(0, -30), "¡Esquivó!", Color("#c8ecff"))
+	await wait(0.46)
+	atk.estallido_fuego(far + Vector2(0, 22), 6, 0.8)
+	await wait(1.0)
+	# 2. Burbujo dispara tres burbujas que persiguen a Ignito
+	ui.banner("Burbuja", "der", Color("#3a88d8"))
+	fB.busy = 0.75
+	cb.face(fB)
+	bur.play("disparar", true, 10.0)
+	await wait(0.22)
+	for i in 3:
+		sfx("burbuja", -7.0)
+		atk.burbuja(mouth(bur), body(ign), 0.55, 8.0 + i * 5, 8.0 - i * 1.5, ign, Vector2(0, -22 + i * 3))
+		_hit_later(ign, fI, fB, 3 if i < 2 else 4, "izq", 0.55)
+		await wait(0.14)
+	await wait(1.3)
+	# 3. Zarpazo: Ignito se lanza encima
+	ui.use(0)
+	ui.banner("Zarpazo", "izq", Color("#a8865a"))
+	await cb.dash_to(fI, 24.0, 330.0)
+	ign.play("atacar", true, 16.0)
+	sfx("zarpazo", -4.0)
+	await wait(0.12)
+	atk.zarpazo(body(bur), ign.view == "lado")
+	hit_actor(bur, 7, "der")
+	cb.knock(fB, fI, 260.0, 0.45)
+	fI.busy = 0.35
+	await wait(1.4)
+	# 4. Chorro de Burbujo... ¡esquiva perfecta de Ignito en cámara lenta!
+	ui.banner("Chorro", "der", Color("#3a88d8"))
+	fB.busy = 1.5
+	cb.face(fB)
+	bur.play("disparar", true, 7.0)
+	await wait(0.3)
+	sfx("chorro", -5.0)
+	atk.chorro(mouth(bur), body(ign), 1.0, bur, mouth(bur) - bur.position)
+	await wait(0.06)
+	Engine.time_scale = 0.3
+	ui.use(-1)
+	cb.dodge(fI, -1.0, 0.3)
+	ui.flash(Color(0.75, 0.9, 1.0), 0.35)
+	fx.pop_text(body(ign) + Vector2(0, -36), "¡Esquiva perfecta!", Color("#c8ecff"), true)
+	await wait(0.17)
+	Engine.time_scale = 1.0
+	await wait(0.25)
+	# contraataque inmediato: Ascua que sí acierta
+	ui.use(1)
+	ui.banner("Ascua", "izq", Color("#e8501e"))
+	fI.busy = 0.5
+	cb.face(fI)
+	ign.play("disparar", true, 14.0)
+	await wait(0.15)
+	sfx("fuego", -4.0)
+	await atk.ascua(mouth(ign), body(bur), 0.35, 3.0, bur, Vector2(0, -20))
+	atk.estallido_fuego(body(bur) + Vector2(0, 6), 5, 0.7)
+	hit_actor(bur, 8, "der")
+	cb.knock(fB, fI, 170.0, 0.3)
+	await wait(1.3)
+	# 5. Chorro que acierta: muy eficaz contra Fuego
+	ui.banner("Chorro", "der", Color("#3a88d8"))
+	fB.busy = 1.5
+	cb.face(fB)
+	bur.play("disparar", true, 7.0)
+	await wait(0.3)
+	sfx("chorro", -5.0)
+	atk.chorro(mouth(bur), body(ign), 0.9, bur, mouth(bur) - bur.position, ign, Vector2(0, -20))
+	fI.busy = 1.0
+	await wait(0.2)
+	hit_actor(ign, 12, "izq")
+	await wait(0.3)
+	fx.pop_text(body(ign) + Vector2(0, -46), "¡Es muy eficaz!", Color("#ffd040"), true)
+	ign.flash = 1.0
+	shake = 4.0
+	await wait(0.45)
+	cb.knock(fI, fB, 200.0, 0.35)
+	await wait(1.0)
+	# 6. Ignito se enciende (Aura ígnea) y remata con Colmillo ígneo
+	ui.use(3)
+	ui.banner("Aura ígnea", "izq", Color("#f08a2c"))
+	fI.busy = 1.3
+	atk.aura(body(ign) + Vector2(0, 20), 1.4)
+	sfx("fuego", -6.0)
+	_hops(ign, 2, 12.0)
+	fx.pop_text(body(ign) + Vector2(0, -36), "¡Ataque sube!", Color("#ff9a2a"))
+	await wait(1.4)
+	ui.use(2)
+	ui.banner("Colmillo ígneo", "izq", Color("#c8402a"))
+	await cb.dash_to(fI, 24.0, 380.0)
+	ign.play("atacar", true, 16.0)
+	sfx("zarpazo", -3.0)
+	await wait(0.1)
+	atk.colmillo(body(bur))
+	await wait(0.2)
+	Engine.time_scale = 0.45
+	hit_actor(bur, 18, "der")
+	fx.pop_text(body(bur) + Vector2(0, -40), "¡Golpe crítico!", Color("#ff9a2a"))
+	cb.knock(fB, fI, 300.0, 3.0)
+	fI.busy = 0.8
+	await wait(0.25)
+	Engine.time_scale = 1.0
+	await wait(0.2)
+	fB.down = true
+	bur.play("caer", true, 7.0)
+	sfx("caer", -5.0)
+	await wait(0.9)
+	cb.on = false
+	var th := create_tween()
+	th.tween_property(ui, "moves_on", 0.0, 0.3)
+	ign.play("reposo")
+	ign.view = "lado" if bur.position.x > ign.position.x else "izq"
+	await ui.say("", "¡Burbujo se debilitó!", 0.6)
+	await ui.close_dialog()
+	cam_fight = false
+	cam_to(arena_c + Vector2(0, -0.6), 2.0)
+	# vuelve a su esfera
+	fx.sparkle(body(bur), 12, Color("#c8ecff"))
+	var fade := create_tween()
+	fade.tween_property(bur, "appear", 0.0, 0.4)
+	await wait(0.5)
+	bur.faded = true
+	# Ignito vuelve junto a su entrenador
+	await ign.walk([Vector2(10.6, 11.0)], 110.0, "correr")
+	ign.face("lado")
+	# victoria
+	play_music("victoria")
+	_hops(ign, 3, 16.0)
+	P.face("frente")
+	P.play("animar", false, 4.0)
+	A.nino.play("animar", false, 5.0)
+	fx.pop_text(body(ign) + Vector2(0, -36), "+62 EXP", Color("#a8f080"), false)
+	ui.show_big("¡VICTORIA!", Color("#a8f080"), 1.8)
+	await wait(2.0)
+	var t2 := create_tween()
+	t2.tween_property(ui, "hp_on", 0.0, 0.3)
+	t2.parallel().tween_property(ui, "moves_on", 0.0, 0.3)
+	ui.bars_target = 0.0
+	arena_visible = false
+	P.play("reposo")
+	P.face("lado")
+	A.nino.play("reposo")
+	await wait(0.4)
+	await tom.walk([Vector2(16.2, 10.8)], 60.0)
+	tom.face("izq")
+	await ui.say("Tomás", "¡Qué combate! Tu Ignito es increíble. ¡Hiedra te espera en el gimnasio!")
+	await ui.close_dialog()
+	# cierre
+	cam_to(Vector2(14.5, 6.5), 0.8)
+	await wait(1.6)
+	ui.title = {"t": 0.0, "dur": 4.6, "lines": ["ÁNIMA · REGIÓN ALBA", "Prueba de estilo 4 · Godot 4 + Blender", "Villa Musgo y un combate, sin intervención: todo guionado"]}
+	await wait(3.6)
+	var f2 := create_tween()
+	f2.tween_property(ui, "fade_a", 1.0, 1.0)
+	await wait(1.3)
+	get_tree().quit()
+
+func _spectate(a: Actor, pts: Array, v := "frente") -> void:
+	await wait(0.2)
+	await a.walk(pts, 55.0)
+	a.face(v)
+	a.set_meta("fan", true)
+
+func _release(a: Actor) -> void:
+	sfx("aparece", -5.0)
+	ui.flash(Color.WHITE, 0.35)
+	fx.ring(a.position + Vector2(0, -4), Color.WHITE, 2, 30, 0.4, 2.0)
+	fx.sparkle(a.position + Vector2(0, -16), 14)
+	a.faded = false
+	a.flash = 1.0
+	var tw := create_tween()
+	tw.tween_property(a, "appear", 1.0, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await wait(0.4)
+
+func _hops(a: Actor, n: int, h: float) -> void:
+	for i in n:
+		var tw := create_tween()
+		tw.tween_property(a, "hop", h, 0.16).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.tween_property(a, "hop", 0.0, 0.16).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		await tw.finished
+		await wait(0.08)
