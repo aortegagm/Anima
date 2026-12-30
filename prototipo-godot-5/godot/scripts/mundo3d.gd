@@ -1,0 +1,569 @@
+class_name Mundo3D
+extends Node3D
+## Villa Musgo en 3D real, al estilo HD-2D: casas con volumen y texturas de pixel art, bosque en
+## capas que sube por una colina, montañas al fondo, sol de tarde con sombras reales y faroles con
+## luz cálida. Personajes, ánimas, árboles y faroles son dibujos de pixel art parados en el mundo.
+## 1 unidad = 1 casilla. Un punto del juego en 2D (x, y en píxeles; casilla de 32×20) cae en (x/32, 0, y/20).
+
+const T := Vector2(32, 20)
+const HILL := 9.0          # pendiente de la colina del norte
+const PITCH_JUEGO := 38.68   # inclinación con la que el dibujo 2D y el 3D coinciden (sen = 20/32)
+
+var sol: DirectionalLight3D
+var L: Dictionary
+var W := 30.0
+var Hh := 24.0
+var meta: Dictionary
+var cam3: Camera3D
+var pitch := PITCH_JUEGO
+var dist := 22.5
+var lift := 0.0     # sube el punto que mira la cámara (para la toma inicial del horizonte)
+var target := Vector3.ZERO
+var actores: Array = []      # {a: Actor, piv: Node3D, quad: MeshInstance3D, mat: ShaderMaterial, blob: MeshInstance3D}
+var sprite_sh: Shader
+var _tex := {}
+var _mats := {}
+var rng := RandomNumberGenerator.new()
+
+# ---------------------------------------------------------------- carga
+func tex3(name: String) -> Texture2D:
+	if not _tex.has(name):
+		# se usa la textura importada (también existe en la versión web) y se le agregan mipmaps
+		var img: Image = (load("res://arte/tex3d/%s.png" % name) as Texture2D).get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.generate_mipmaps()
+		_tex[name] = ImageTexture.create_from_image(img)
+	return _tex[name]
+
+func mat(name: String, cut := false) -> StandardMaterial3D:
+	var k := name + ("_c" if cut else "")
+	if not _mats.has(k):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = tex3(name)
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+		m.roughness = 1.0
+		m.metallic_specular = 0.1
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		if cut:
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			m.alpha_scissor_threshold = 0.5
+		_mats[k] = m
+	return _mats[k]
+
+func color_mat(c: Color, emit := 0.0) -> StandardMaterial3D:
+	var k := "col_" + c.to_html() + str(emit)
+	if not _mats.has(k):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c
+		m.roughness = 1.0
+		m.metallic_specular = 0.1
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		if emit > 0.0:
+			m.emission_enabled = true
+			m.emission = c
+			m.emission_energy_multiplier = emit
+		_mats[k] = m
+	return _mats[k]
+
+func sprite_mat(t: Texture2D, tint := Color.WHITE, flip := false) -> ShaderMaterial:
+	var k := "spr_%d_%s_%s" % [t.get_instance_id(), tint.to_html(), flip]
+	if not _mats.has(k):
+		var m := ShaderMaterial.new()
+		m.shader = sprite_sh
+		m.set_shader_parameter("tex", t)
+		m.set_shader_parameter("tint", tint)
+		m.set_shader_parameter("flip", flip)
+		_mats[k] = m
+	return _mats[k]
+
+# ---------------------------------------------------------------- mallas
+class Malla:
+	var st := {}   # material -> SurfaceTool
+
+	func _st(m: Material) -> SurfaceTool:
+		if not st.has(m):
+			var s := SurfaceTool.new()
+			s.begin(Mesh.PRIMITIVE_TRIANGLES)
+			st[m] = s
+		return st[m]
+
+	func tri(m: Material, a: Vector3, b: Vector3, c: Vector3, ua: Vector2, ub: Vector2, uc: Vector2, n: Vector3) -> void:
+		# Godot toma como cara de frente la que gira en sentido horario vista desde afuera
+		if (b - a).cross(c - a).dot(n) > 0.0:
+			var t := b; b = c; c = t
+			var tu := ub; ub = uc; uc = tu
+		var s := _st(m)
+		s.set_normal(n); s.set_uv(ua); s.add_vertex(a)
+		s.set_normal(n); s.set_uv(ub); s.add_vertex(b)
+		s.set_normal(n); s.set_uv(uc); s.add_vertex(c)
+
+	# p0 abajo-izq, p1 abajo-der, p2 arriba-der, p3 arriba-izq; uv en unidades de la textura
+	func quad(m: Material, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, uv0: Vector2, uv2: Vector2, n := Vector3.ZERO) -> void:
+		if n == Vector3.ZERO:
+			n = (p1 - p0).cross(p3 - p0).normalized()
+		var u0 := Vector2(uv0.x, uv0.y)
+		var u1 := Vector2(uv2.x, uv0.y)
+		var u2 := Vector2(uv2.x, uv2.y)
+		var u3 := Vector2(uv0.x, uv2.y)
+		tri(m, p0, p1, p2, u0, u1, u2, n)
+		tri(m, p0, p2, p3, u0, u2, u3, n)
+
+	# caja con textura pegada al mundo (tile = unidades que cubre la textura a lo ancho y alto)
+	func box(m: Material, a: Vector3, b: Vector3, tile := Vector2(2, 2), bottom := false) -> void:
+		var x0 := a.x; var x1 := b.x; var y0 := a.y; var y1 := b.y; var z0 := a.z; var z1 := b.z
+		var tu := tile.x; var tv := tile.y
+		quad(m, Vector3(x0, y0, z1), Vector3(x1, y0, z1), Vector3(x1, y1, z1), Vector3(x0, y1, z1), Vector2(x0 / tu, -y0 / tv), Vector2(x1 / tu, -y1 / tv), Vector3(0, 0, 1))
+		quad(m, Vector3(x1, y0, z0), Vector3(x0, y0, z0), Vector3(x0, y1, z0), Vector3(x1, y1, z0), Vector2(-x1 / tu, -y0 / tv), Vector2(-x0 / tu, -y1 / tv), Vector3(0, 0, -1))
+		quad(m, Vector3(x0, y0, z0), Vector3(x0, y0, z1), Vector3(x0, y1, z1), Vector3(x0, y1, z0), Vector2(z0 / tu, -y0 / tv), Vector2(z1 / tu, -y1 / tv), Vector3(-1, 0, 0))
+		quad(m, Vector3(x1, y0, z1), Vector3(x1, y0, z0), Vector3(x1, y1, z0), Vector3(x1, y1, z1), Vector2(-z1 / tu, -y0 / tv), Vector2(-z0 / tu, -y1 / tv), Vector3(1, 0, 0))
+		quad(m, Vector3(x0, y1, z1), Vector3(x1, y1, z1), Vector3(x1, y1, z0), Vector3(x0, y1, z0), Vector2(x0 / tu, z1 / tv), Vector2(x1 / tu, z0 / tv), Vector3(0, 1, 0))
+		if bottom:
+			quad(m, Vector3(x0, y0, z0), Vector3(x1, y0, z0), Vector3(x1, y0, z1), Vector3(x0, y0, z1), Vector2(x0 / tu, z0 / tv), Vector2(x1 / tu, z1 / tv), Vector3(0, -1, 0))
+
+	# lámina vertical mirando a la cámara (+z), con su textura entera
+	func plate(m: Material, c: Vector3, w: float, h: float) -> void:
+		quad(m, c + Vector3(-w / 2, 0, 0), c + Vector3(w / 2, 0, 0), c + Vector3(w / 2, h, 0), c + Vector3(-w / 2, h, 0), Vector2(0, 1), Vector2(1, 0), Vector3(0, 0, 1))
+
+	func build(parent: Node3D, shadows := true) -> MeshInstance3D:
+		var mesh := ArrayMesh.new()
+		for m in st:
+			var s: SurfaceTool = st[m]
+			s.commit(mesh)
+			mesh.surface_set_material(mesh.get_surface_count() - 1, m)
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(mi)
+		return mi
+
+# ---------------------------------------------------------------- armado
+func build(lay: Dictionary, props_meta: Dictionary) -> void:
+	L = lay
+	W = float(L.w)
+	Hh = float(L.h)
+	meta = props_meta
+	rng.seed = 17
+	sprite_sh = load("res://shaders/sprite3d.gdshader")
+	_ambiente()
+	_suelo()
+	var m := Malla.new()
+	for b in L.buildings:
+		_casa(m, b)
+	m.build(self)
+	_deco()
+	_bosque()
+	_fondo()
+	cam3 = Camera3D.new()
+	cam3.fov = 26.0
+	cam3.near = 0.5
+	cam3.far = 160.0
+	add_child(cam3)
+	cam3.make_current()
+
+func _ambiente() -> void:
+	var we := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color("#7fb2e2")
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color("#9fb0d8")      # sombras frías, azuladas
+	e.ambient_light_energy = 0.56
+	e.fog_enabled = true
+	e.fog_mode = Environment.FOG_MODE_DEPTH
+	e.fog_light_color = Color("#bcd2ea")
+	e.fog_density = 0.85
+	e.fog_depth_begin = 26.0
+	e.fog_depth_end = 75.0
+	e.fog_depth_curve = 1.2
+	we.environment = e
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sol = sun
+	sun.light_color = Color("#ffe2bc")             # sol de tarde, cálido
+	sun.light_energy = 0.95
+	sun.shadow_enabled = true
+	sun.shadow_bias = 0.04
+	sun.shadow_normal_bias = 1.2
+	sun.shadow_blur = 1.4
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 48.0
+	sun.transform = Transform3D(Basis.looking_at(Vector3(0.5, -0.76, -0.42).normalized(), Vector3.UP), Vector3.ZERO)
+	add_child(sun)
+
+func _plano(texname: String, c: Vector3, size: Vector2, uv_scale: Vector2, shadows := false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = size
+	mi.mesh = pm
+	var m: StandardMaterial3D = mat(texname).duplicate()
+	m.albedo_color = Color(0.86, 0.88, 0.86)
+	m.uv1_scale = Vector3(uv_scale.x, uv_scale.y, 1)
+	mi.material_override = m
+	mi.position = c
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
+
+func _suelo() -> void:
+	_plano("suelo_villa", Vector3(W / 2.0, 0, Hh / 2.0), Vector2(W, Hh), Vector2.ONE)
+	# pasto de afuera (alrededor del pueblo, bajo el bosque)
+	_plano("pasto", Vector3(15, -0.02, 14), Vector2(90, 44), Vector2(45, 22))
+	# la colina del norte: sube detrás del pueblo
+	var hill := _plano("pasto_bosque", Vector3(15, 0, -14), Vector2(90, 30), Vector2(45, 15))
+	hill.rotation.x = deg_to_rad(HILL)
+	hill.position = Vector3(15, 15.0 * sin(deg_to_rad(HILL)) - 0.05, -1.0 - 15.0 * cos(deg_to_rad(HILL)))
+
+func _sprite(t: Texture2D, p: Vector3, anchor: Vector2, sx := 1.0, sy := 1.25, tint := Color.WHITE, flip := false, shadows := true) -> Node3D:
+	var piv := Node3D.new()
+	piv.position = p
+	piv.scale = Vector3(sx, sy, sx)
+	var q := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	var sz := t.get_size()
+	qm.size = sz / 32.0
+	q.mesh = qm
+	q.position = Vector3((sz.x / 2 - anchor.x) / 32.0, (anchor.y - sz.y / 2) / 32.0, 0)
+	if flip:
+		q.position.x = -q.position.x
+	q.material_override = sprite_mat(t, tint, flip)
+	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	piv.add_child(q)
+	add_child(piv)
+	return piv
+
+func prop_tex(k: String) -> Texture2D:
+	return Arte.tex("res://arte/props/%s.png" % k)
+
+func _prop(k: String, p: Vector3, s := 1.0, tint := Color.WHITE, flip := false, shadows := true) -> Node3D:
+	var an: Array = meta[k].anchor
+	return _sprite(prop_tex(k), p, Vector2(an[0], an[1]), s, 1.25 * s, tint, flip, shadows)
+
+func _luz(p: Vector3, energy := 1.3, rango := 3.6) -> void:
+	var o := OmniLight3D.new()
+	o.position = p
+	o.light_color = Color("#ffb874")
+	o.light_energy = energy
+	o.omni_range = rango
+	o.omni_attenuation = 1.4
+	add_child(o)
+	# halo que brilla (se suma a lo que hay detrás)
+	var h := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(1.3, 1.3)
+	h.mesh = qm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.albedo_texture = tex3("brillo")
+	m.albedo_color = Color(1.0, 0.75, 0.45, 0.55)
+	m.no_depth_test = false
+	h.material_override = m
+	h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	h.position = p
+	add_child(h)
+
+func _deco() -> void:
+	for d in L.deco:
+		var k: String = d.k
+		var p := Vector3(d.x, 0, d.y)
+		if (k.begins_with("arbol") or k.begins_with("pino")) and p.z > 21.8 and p.x > 2.5 and p.x < W - 2.5:
+			if rng.randf() < 0.5:
+				_prop("arbusto", p + Vector3(rng.randf_range(-0.3, 0.3), 0, 0.3), rng.randf_range(1.0, 1.4), Color(1, 1, 1).darkened(0.08), rng.randf() < 0.5)
+			elif rng.randf() < 0.5:
+				_prop(k, p + Vector3(0, 0, 0.6), rng.randf_range(0.55, 0.7), Color(1, 1, 1).darkened(0.1), rng.randf() < 0.5)
+			continue
+		if k.begins_with("arbol") or k.begins_with("pino"):
+			_prop(k, p, rng.randf_range(0.95, 1.15), Color(1, 1, 1).darkened(rng.randf_range(0.0, 0.12)), rng.randf() < 0.5)
+		else:
+			_prop(k, p)
+		if k == "farol":
+			_luz(p + Vector3(0, (meta.farol.anchor[1] - 9) / 32.0 * 1.25, 0.15), 1.5, 4.0)
+
+func _bosque() -> void:
+	var kinds := ["arbol1", "arbol2", "arbol3", "arbol1", "pino1", "pino2", "pino1"]
+	var pts: Array = []
+	# colina del norte: capas de árboles que suben
+	var z := -0.6
+	while z > -15.0:
+		var x := -16.0 + rng.randf() * 1.2
+		while x < 46.0:
+			pts.append(Vector3(x + rng.randf_range(-0.4, 0.4), 0, z + rng.randf_range(-0.3, 0.3)))
+			x += rng.randf_range(1.2, 1.9)
+		z -= rng.randf_range(1.0, 1.5)
+	# costados y abajo
+	for i in 420:
+		var p := Vector3(rng.randf_range(-16, 46), 0, rng.randf_range(-0.5, 30))
+		var inside: bool = p.x > -0.3 and p.x < W + 0.3 and p.z < Hh + 0.4
+		if inside:
+			continue
+		if p.x > W and absf(p.z - 12.6) < 1.4:      # salida del camino al este
+			continue
+		if p.z > Hh and absf(p.x - 15.0) < 1.6:      # salida del camino al sur
+			continue
+		if p.z > Hh - 2.5 and p.x > 1.0 and p.x < W - 1.0:
+			continue
+		if p.z > Hh + 4.5:
+			continue
+		pts.append(p)
+	# flores y matas sueltas en el borde sur
+	for i in 40:
+		var fp := Vector3(rng.randf_range(0, W), 0, rng.randf_range(Hh - 0.6, Hh + 4.5))
+		if absf(fp.x - 15.0) < 1.4:
+			continue
+		_prop("flores" if rng.randf() < 0.6 else "arbusto", fp, rng.randf_range(0.8, 1.2), Color.WHITE, rng.randf() < 0.5, false)
+	pts.sort_custom(func(a, b): return a.z < b.z)
+	for p in pts:
+		var y := 0.0
+		if p.z < -1.0:
+			y = (-1.0 - p.z) * tan(deg_to_rad(HILL))
+		var far := clampf(-p.z / 20.0, 0.0, 1.0)
+		var tint := Color(1, 1, 1).darkened(rng.randf_range(0.02, 0.16) + far * 0.18)
+		var k: String = kinds[rng.randi() % kinds.size()]
+		_prop(k, Vector3(p.x, y, p.z), rng.randf_range(0.95, 1.3), tint, rng.randf() < 0.5, p.z > -7.0)
+
+func _fondo() -> void:
+	var mi := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(190, 59.4)
+	mi.mesh = qm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_texture = tex3("fondo")
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	m.disable_fog = true
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = Vector3(15, 17, -46)
+	add_child(mi)
+
+# ---------------------------------------------------------------- casas
+const ESTILO := {
+	"centro": {"muro": "yeso", "techo": "tejas_rojo", "puerta": "puerta_doble", "ventana": "ventana", "toldo": "toldo_rojo", "borde": "#c8423a", "chimenea": false},
+	"tienda": {"muro": "yeso", "techo": "tejas_azul", "puerta": "puerta_doble", "ventana": "ventana", "toldo": "toldo_azul", "borde": "#3462c0", "chimenea": false, "barriles": true},
+	"casa_a": {"muro": "tablas_cafe", "techo": "tejas_cafe", "puerta": "puerta", "ventana": "ventana_verde", "porche": true, "borde": "#6a4428", "chimenea": true, "barriles": true},
+	"casa_b": {"muro": "tablas_verde", "techo": "tejas_verde", "puerta": "puerta", "ventana": "ventana_roja", "borde": "#5a4a3a", "chimenea": true, "ventanas": 3},
+	"gimnasio": {"muro": "tablas_gym", "techo": "tejas_gym", "puerta": "puerta_gym", "ventana": "ventana", "borde": "#6a5a44", "gym": true},
+}
+
+func _casa(m: Malla, b: Dictionary) -> void:
+	var e: Dictionary = ESTILO[b.sprite]
+	var gym: bool = e.get("gym", false)
+	var x0: float = b.x + 0.15
+	var x1: float = b.x + b.w - 0.15
+	var z1: float = b.y + b.h - 0.12
+	var z0: float = b.y + 1.0
+	var base := 0.5 if gym else 0.0
+	var hw := 3.5 if gym else 2.75
+	var hr := 2.3 if gym else 1.85
+	var dx: float = b.x + b.door + 0.5
+	var muro := mat(e.muro)
+	var borde := color_mat(Color(e.borde))
+	var piedra := mat("piedra")
+	if gym:
+		# base de piedra con escalones
+		m.box(mat("piedra_clara"), Vector3(x0 - 0.45, 0, z0 - 0.3), Vector3(x1 + 0.45, base, z1 + 0.35), Vector2(2, 1))
+		m.box(mat("piedra_clara"), Vector3(dx - 1.5, 0, z1 + 0.35), Vector3(dx + 1.5, base * 0.5, z1 + 0.75), Vector2(2, 1))
+	else:
+		m.box(piedra, Vector3(x0 - 0.06, 0, z0 - 0.06), Vector3(x1 + 0.06, 0.38, z1 + 0.06), Vector2(2, 1))
+	var y0 := base + (0.0 if gym else 0.38)
+	var yt := base + hw
+	# muros (con las puntas triangulares a los costados)
+	var zm := (z0 + z1) / 2.0
+	m.box(muro, Vector3(x0, y0, z0), Vector3(x1, yt, z1))
+	for sx in [x0, x1]:
+		var n := Vector3(-1 if sx == x0 else 1, 0, 0)
+		m.tri(muro, Vector3(sx, yt, z0), Vector3(sx, yt, z1), Vector3(sx, yt + hr, zm), Vector2(z0 / 2, -yt / 2), Vector2(z1 / 2, -yt / 2), Vector2(zm / 2, -(yt + hr) / 2), n)
+	# esquineros y franja bajo el alero
+	for cx in [x0, x1]:
+		for cz in [z0, z1]:
+			m.box(borde, Vector3(cx - 0.09, y0, cz - 0.09), Vector3(cx + 0.09, yt, cz + 0.09))
+	m.box(borde, Vector3(x0 - 0.05, yt - 0.16, z1 - 0.02), Vector3(x1 + 0.05, yt, z1 + 0.07))
+	# techo a dos aguas con alero
+	var oz := 0.45
+	var ox := 0.3
+	var techo := mat(e.techo)
+	var ye := yt - 0.28
+	var slope := Vector2(z1 + oz - zm, hr + 0.28).length()
+	var nf := Vector3(0, z1 + oz - zm, hr + 0.28).normalized()
+	m.quad(techo, Vector3(x0 - ox, ye, z1 + oz), Vector3(x1 + ox, ye, z1 + oz), Vector3(x1 + ox, yt + hr, zm), Vector3(x0 - ox, yt + hr, zm), Vector2((x0 - ox) / 2, slope / 2), Vector2((x1 + ox) / 2, 0), nf)
+	m.quad(techo, Vector3(x1 + ox, ye, z0 - oz), Vector3(x0 - ox, ye, z0 - oz), Vector3(x0 - ox, yt + hr, zm), Vector3(x1 + ox, yt + hr, zm), Vector2((x1 + ox) / 2, slope / 2), Vector2((x0 - ox) / 2, 0), Vector3(0, nf.y, -nf.z))
+	# canto del techo (grosor) y cumbrera
+	var canto := color_mat(Color(e.borde).darkened(0.25))
+	m.box(canto, Vector3(x0 - ox, ye - 0.14, z1 + oz - 0.04), Vector3(x1 + ox, ye + 0.02, z1 + oz + 0.04))
+	m.box(canto, Vector3(x0 - ox - 0.02, yt + hr - 0.06, zm - 0.12), Vector3(x1 + ox + 0.02, yt + hr + 0.12, zm + 0.12))
+	for sx in [x0 - ox, x1 + ox]:
+		var s := -1.0 if sx < x0 else 1.0
+		m.box(canto, Vector3(sx - 0.04 * s, ye, z1 + oz - 0.05), Vector3(sx + 0.06 * s, ye + 0.12, z1 + oz + 0.05))
+	if e.get("chimenea", false):
+		var cx := x1 - 1.0
+		m.box(piedra, Vector3(cx - 0.3, yt + hr * 0.35, zm - 1.0), Vector3(cx + 0.3, yt + hr + 0.7, zm - 0.4), Vector2(2, 1))
+		m.box(canto, Vector3(cx - 0.36, yt + hr + 0.62, zm - 1.06), Vector3(cx + 0.36, yt + hr + 0.78, zm - 0.34))
+	# puerta con escalón
+	var pt := tex3(e.puerta)
+	var pw := pt.get_width() / 32.0
+	var ph := pt.get_height() / 32.0
+	m.plate(mat(e.puerta), Vector3(dx, y0 - (0.04 if not gym else 0.0), z1 + 0.03), pw, ph)
+	m.box(borde, Vector3(dx - pw / 2 - 0.1, y0, z1), Vector3(dx - pw / 2, y0 + ph + 0.1, z1 + 0.08))
+	m.box(borde, Vector3(dx + pw / 2, y0, z1), Vector3(dx + pw / 2 + 0.1, y0 + ph + 0.1, z1 + 0.08))
+	m.box(borde, Vector3(dx - pw / 2 - 0.1, y0 + ph, z1), Vector3(dx + pw / 2 + 0.1, y0 + ph + 0.12, z1 + 0.1))
+	if not gym:
+		m.box(mat("piedra_clara"), Vector3(dx - pw / 2 - 0.2, 0, z1), Vector3(dx + pw / 2 + 0.2, 0.16, z1 + 0.45), Vector2(2, 1))
+	# ventanas repartidas a los lados de la puerta
+	var vt := mat(e.ventana, true)
+	var nv: int = e.get("ventanas", 2)
+	var xs: Array = []
+	if nv == 3:
+		xs = [x0 + 0.95, x0 + 2.0, x1 - 0.95]
+	else:
+		xs = [x0 + 0.9 + (0.25 if gym else 0.0), x1 - 0.9 - (0.25 if gym else 0.0)]
+	for wx0 in xs:
+		var wx: float = wx0
+		if absf(wx - dx) < pw / 2 + 0.7:
+			wx = dx + signf(wx - dx + 0.01) * (pw / 2 + 0.75)
+		if wx < x0 + 0.55 or wx > x1 - 0.55:
+			continue
+		var wy := y0 + 0.75
+		m.plate(vt, Vector3(wx, wy, z1 + 0.04), 1.0, 1.19)
+		if e.has("toldo"):
+			_toldo(m, e.toldo, wx, wy + 1.32, z1, 1.25)
+	if e.has("toldo"):
+		_toldo(m, e.toldo, dx, y0 + ph + 0.5, z1, pw + 0.6)
+	if e.get("porche", false):
+		var pm := mat("madera")
+		for px in [dx - 0.9, dx + 0.9]:
+			m.box(pm, Vector3(px - 0.07, 0, z1 + 1.0), Vector3(px + 0.07, y0 + ph + 0.35, z1 + 1.14), Vector2(1, 2))
+		m.quad(mat(e.techo), Vector3(dx - 1.15, y0 + ph + 0.3, z1 + 1.25), Vector3(dx + 1.15, y0 + ph + 0.3, z1 + 1.25), Vector3(dx + 1.15, y0 + ph + 0.85, z1), Vector3(dx - 1.15, y0 + ph + 0.85, z1), Vector2(0, 0.7), Vector2(1.15, 0))
+		m.box(canto, Vector3(dx - 1.15, y0 + ph + 0.2, z1 + 1.18), Vector3(dx + 1.15, y0 + ph + 0.32, z1 + 1.28))
+	if gym:
+		# pórtico con columnas, losa y letrero
+		var colm := color_mat(Color("#f2ece0"))
+		for cx in [dx - 1.95, dx - 0.95, dx + 0.95, dx + 1.95]:
+			m.box(colm, Vector3(cx - 0.16, base, z1 + 0.95), Vector3(cx + 0.16, yt - 0.05, z1 + 1.27))
+			m.box(color_mat(Color("#d8d0c0")), Vector3(cx - 0.22, base, z1 + 0.89), Vector3(cx + 0.22, base + 0.18, z1 + 1.33))
+		m.box(color_mat(Color("#3e7a3e")), Vector3(dx - 2.5, yt - 0.05, z1), Vector3(dx + 2.5, yt + 0.3, z1 + 1.45))
+		m.box(colm, Vector3(dx - 2.55, yt + 0.3, z1), Vector3(dx + 2.55, yt + 0.42, z1 + 1.5))
+		m.plate(mat("letrero_gym"), Vector3(dx, yt + 0.45, z1 + 0.6), 3.0, 1.0)
+		m.box(color_mat(Color("#7a6a50")), Vector3(dx - 1.55, yt + 0.42, z1 + 0.52), Vector3(dx + 1.55, yt + 0.48, z1 + 0.62))
+		_prop("arbusto", Vector3(dx - 2.95, base, z1 + 1.3))
+		_prop("arbusto", Vector3(dx + 2.95, base, z1 + 1.3))
+	else:
+		# farolito junto a la puerta
+		var lx := dx + pw / 2 + 0.35
+		m.box(color_mat(Color("#2a2a34")), Vector3(lx - 0.1, y0 + 1.55, z1), Vector3(lx + 0.1, y0 + 1.95, z1 + 0.18))
+		m.box(color_mat(Color("#ffd890"), 2.5), Vector3(lx - 0.07, y0 + 1.6, z1 + 0.05), Vector3(lx + 0.07, y0 + 1.88, z1 + 0.2))
+		_luz(Vector3(lx, y0 + 1.75, z1 + 0.45), 1.1, 3.2)
+	if e.get("barriles", false):
+		var bm := mat("madera_clara")
+		var bx := x1 - 0.35
+		_barril(m, bm, Vector3(bx, 0, z1 + 0.45))
+		_barril(m, bm, Vector3(bx - 0.62, 0, z1 + 0.55))
+		m.box(mat("madera"), Vector3(bx - 0.3, 0, z1 + 0.95), Vector3(bx + 0.25, 0.5, z1 + 1.45), Vector2(1, 1))
+	if not gym:
+		_prop("arbusto", Vector3(x0 + 0.25, 0, z1 + 0.5), 0.9)
+
+func _barril(m: Malla, bm: Material, c: Vector3) -> void:
+	var n := 10
+	var r := 0.26
+	var h := 0.72
+	for i in n:
+		var a0 := TAU * i / n
+		var a1 := TAU * (i + 1) / n
+		var p0 := c + Vector3(cos(a0) * r, 0, sin(a0) * r)
+		var p1 := c + Vector3(cos(a1) * r, 0, sin(a1) * r)
+		var nn := Vector3(cos((a0 + a1) / 2), 0, sin((a0 + a1) / 2))
+		m.quad(bm, p0, p1, p1 + Vector3(0, h, 0), p0 + Vector3(0, h, 0), Vector2(float(i) / n, 0.7), Vector2(float(i + 1) / n, 0), nn)
+	var top := color_mat(Color("#8a6038"))
+	for i in n:
+		var a0 := TAU * i / n
+		var a1 := TAU * (i + 1) / n
+		m.tri(top, c + Vector3(0, h, 0), c + Vector3(cos(a0) * r, h, sin(a0) * r), c + Vector3(cos(a1) * r, h, sin(a1) * r), Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector3.UP)
+	var aro := color_mat(Color("#3a3a40"))
+	for hy in [0.12, 0.58]:
+		for i in n:
+			var a0 := TAU * i / n
+			var a1 := TAU * (i + 1) / n
+			var q0 := c + Vector3(cos(a0) * (r + 0.015), hy, sin(a0) * (r + 0.015))
+			var q1 := c + Vector3(cos(a1) * (r + 0.015), hy, sin(a1) * (r + 0.015))
+			m.quad(aro, q0, q1, q1 + Vector3(0, 0.05, 0), q0 + Vector3(0, 0.05, 0), Vector2.ZERO, Vector2.ONE, Vector3(cos((a0 + a1) / 2), 0, sin((a0 + a1) / 2)))
+
+func _toldo(m: Malla, name: String, cx: float, y: float, z: float, w: float) -> void:
+	var tm := mat(name, true)
+	var d := 0.55
+	var h := 0.75
+	m.quad(tm, Vector3(cx - w / 2, y - h * 0.6, z + d), Vector3(cx + w / 2, y - h * 0.6, z + d), Vector3(cx + w / 2, y, z), Vector3(cx - w / 2, y, z), Vector2(0, 1), Vector2(w / 2.0, 0))
+
+# ---------------------------------------------------------------- personajes
+func add_actor(a: Actor) -> void:
+	a.in3d = true
+	var piv := Node3D.new()
+	var q := MeshInstance3D.new()
+	q.mesh = QuadMesh.new()
+	var m := ShaderMaterial.new()
+	m.shader = sprite_sh
+	q.material_override = m
+	piv.add_child(q)
+	add_child(piv)
+	var blob := MeshInstance3D.new()
+	var bm := QuadMesh.new()
+	bm.size = Vector2(1, 1)
+	bm.orientation = PlaneMesh.FACE_Y
+	blob.mesh = bm
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.albedo_texture = tex3("sombra")
+	blob.material_override = sm
+	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(blob)
+	actores.append({"a": a, "piv": piv, "quad": q, "mat": m, "blob": blob, "tex": null})
+
+func to3(p: Vector2, h_px := 0.0) -> Vector3:
+	return Vector3(p.x / T.x, h_px / T.x / cos(deg_to_rad(pitch)), p.y / T.y)
+
+func _process(_dt: float) -> void:
+	var ky := 1.0 / cos(deg_to_rad(pitch))
+	for r in actores:
+		var a: Actor = r.a
+		var t: Texture2D = a.cur_tex
+		var on := t != null and not a.faded and a.is_visible_in_tree()
+		r.piv.visible = on
+		r.blob.visible = on and a.appear > 0.05
+		if not on:
+			continue
+		if t != r.tex:
+			r.tex = t
+			r.mat.set_shader_parameter("tex", t)
+			var sz := t.get_size()
+			(r.quad.mesh as QuadMesh).size = sz / 32.0
+			r.quad.position = Vector3((sz.x / 2 - a.anchor.x) / 32.0, (a.anchor.y - sz.y / 2) / 32.0, 0)
+		r.mat.set_shader_parameter("flash", a.flash)
+		var s := a.px_scale * clampf(a.appear, 0.0, 1.0)
+		r.piv.scale = Vector3(s, s * ky, s)
+		var ground := a.position + a.slide
+		r.piv.position = to3(ground, a.hop)
+		var bw := a.shadow_w / 10.0 * clampf(1.0 - a.hop / 80.0, 0.3, 1.0) * clampf(a.appear, 0.0, 1.0)
+		r.blob.position = to3(ground) + Vector3(0, 0.02, 0)
+		r.blob.scale = Vector3(bw * 0.75, 1, bw * 0.5)
+
+# ---------------------------------------------------------------- cámara
+func aim(t2: Vector2, off := Vector2.ZERO) -> void:
+	target = Vector3(t2.x / T.x, 0, t2.y / T.y)
+	var p := deg_to_rad(pitch)
+	var look := target + Vector3(0, lift, 0)
+	cam3.position = look + Vector3(0, sin(p), cos(p)) * dist
+	cam3.look_at(look, Vector3.UP)
+	cam3.h_offset = off.x / T.x * 0.6
+	cam3.v_offset = -off.y / T.x * 0.6
+
+## Transformación para dibujar efectos 2D encima, alineados con el mundo 3D cerca del punto que mira la cámara.
+func overlay() -> Transform2D:
+	var sa := cam3.unproject_position(target)
+	var sx := cam3.unproject_position(target + Vector3(1, 0, 0))
+	var sz := cam3.unproject_position(target + Vector3(0, 0, 1))
+	var ax := (sx - sa) / T.x
+	var az := (sz - sa) / T.y
+	var o := sa - ax * (target.x * T.x) - az * (target.z * T.y)
+	return Transform2D(ax, az, o)

@@ -1,0 +1,114 @@
+class_name Medidor
+extends Control
+## Medidor de rendimiento: FPS en la esquina y, al final, un resumen (promedio, peores momentos).
+
+var tiempos: PackedFloat32Array = []
+var ultimo := 0
+var lbl: Label
+var acum := 0.0
+var cuadros := 0
+var midiendo := true
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl = Label.new()
+	lbl.position = Vector2(18, 14)
+	lbl.add_theme_font_size_override("font_size", 30)
+	lbl.add_theme_color_override("font_color", Color(1, 1, 0.75))
+	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	lbl.add_theme_constant_override("outline_size", 8)
+	add_child(lbl)
+	ultimo = Time.get_ticks_usec()
+
+func _process(_dt: float) -> void:
+	var ahora := Time.get_ticks_usec()
+	var d := (ahora - ultimo) / 1000.0   # milisegundos reales de este cuadro
+	ultimo = ahora
+	if midiendo and d < 1000.0:
+		tiempos.append(d)
+	acum += d
+	cuadros += 1
+	if acum >= 500.0:
+		lbl.text = "%d FPS · calidad %s" % [roundi(cuadros * 1000.0 / acum), Config.calidad]
+		acum = 0.0
+		cuadros = 0
+
+func resumen() -> Dictionary:
+	var t := tiempos.duplicate()
+	if t.size() > 30:
+		t = t.slice(30)    # se descarta el arranque
+	if t.is_empty():
+		return {}
+	var total := 0.0
+	for x in t:
+		total += x
+	var orden := t.duplicate()
+	orden.sort()
+	var n := orden.size()
+	var peor1 := 0.0
+	var k := maxi(1, n / 100)
+	for i in k:
+		peor1 += orden[n - 1 - i]
+	peor1 /= k
+	var lentos := 0
+	for x in t:
+		if x > 33.4:
+			lentos += 1
+	return {"prom": 1000.0 * n / total, "peor1": 1000.0 / peor1, "lentos": 100.0 * lentos / n, "cuadros": n}
+
+## Muestra el resumen con botones para repetir o cambiar la calidad.
+func mostrar_resumen() -> void:
+	midiendo = false
+	var r := resumen()
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.07, 0.09, 0.14, 0.92)
+	sb.set_corner_radius_all(24)
+	sb.set_content_margin_all(40)
+	sb.border_color = Color(1, 0.85, 0.5)
+	sb.set_border_width_all(3)
+	panel.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 18)
+	panel.add_child(v)
+	var titulo := _texto("Rendimiento en este equipo", 46, Color(1, 0.88, 0.55))
+	v.add_child(titulo)
+	if r.is_empty():
+		v.add_child(_texto("No hubo cuadros suficientes para medir.", 32))
+	else:
+		v.add_child(_texto("Promedio: %d FPS" % roundi(r.prom), 38))
+		v.add_child(_texto("En los peores momentos: %d FPS" % roundi(r.peor1), 38))
+		v.add_child(_texto("Cuadros lentos (bajo 30 FPS): %d %%" % roundi(r.lentos), 38))
+		v.add_child(_texto("Calidad: %s" % Config.calidad, 32, Color(0.8, 0.85, 0.95)))
+		var nota := "Va fluido." if r.prom >= 50 else ("Se puede jugar, con algo de tirones." if r.prom >= 28 else "Va lento en este equipo.")
+		v.add_child(_texto(nota, 34, Color(0.7, 1, 0.7) if r.prom >= 50 else Color(1, 0.8, 0.5)))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 24)
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(h)
+	var b1 := _boton("Ver de nuevo")
+	b1.pressed.connect(func(): get_tree().reload_current_scene())
+	h.add_child(b1)
+	var b2 := _boton("Cambiar calidad")
+	b2.pressed.connect(func(): Config.iniciado = false; get_tree().change_scene_to_file("res://escenas/inicio.tscn"))
+	h.add_child(b2)
+	add_child(panel)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.reset_size()
+	panel.position = (Vector2(1920, 1080) - panel.size) * 0.5
+
+func _texto(s: String, size: int, col := Color.WHITE) -> Label:
+	var l := Label.new()
+	l.text = s
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	return l
+
+static func _boton(s: String) -> Button:
+	var b := Button.new()
+	b.text = s
+	b.custom_minimum_size = Vector2(380, 96)
+	b.add_theme_font_size_override("font_size", 34)
+	return b

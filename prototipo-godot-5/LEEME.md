@@ -1,0 +1,122 @@
+# Prueba de estilo 5: ataques nuevos en 3D, más ritmo y versión para celular (Godot 4 + Blender)
+
+Quinta prueba. Base: la prueba 4 (pueblo en 3D real al estilo HD-2D).
+Video: `video/anima_godot_prueba5.mp4` (1080p, con música y sonidos).
+
+## Qué cambió respecto de la prueba 4
+
+- **Más velocidad**: toda la escena corre un 20 % más rápido (`VEL = 1.2` en `main.gd`) y el
+  combate tiene menos esperas entre golpes.
+- **Ataques hechos de nuevo, dentro del mundo 3D** (`godot/scripts/efectos3d.gd`), con partículas
+  que brillan, luz real que ilumina el suelo y a los personajes, humo, gotas con gravedad y ondas en
+  el suelo. Texturas de los efectos: `fx_textures()` en `blender/texturas.py`.
+  - Ascua: carga en la boca, bola de fuego con estela de llamas, chispas y humo, y explosión.
+    Si falla, revienta en el suelo.
+  - Burbuja: pompas que se bambolean y revientan en gotas.
+  - Chorro: rayo de agua que corre, con espuma, rocío y salpicón (o charco si falla).
+  - Zarpazo: tres tajos de luz que barren al rival, chispas y golpe seco.
+  - Colmillo ígneo: dos mandíbulas de fuego que se cierran y una gran explosión.
+  - Aura ígnea: anillo de fuego en el suelo, llamas que suben y luz que late.
+  - Además: polvo al esquivar y correr, destello al salir de la esfera, brasas en la cola de Ignito.
+- **Golpe con peso**: el juego se congela una fracción de segundo en cada impacto (`hitstop`) y la
+  cámara da un tirón en el crítico (`kick`).
+- **Versión web para medir el celular**: pantalla de inicio con «Calidad alta» y «Calidad baja»,
+  FPS en la esquina y un resumen al final (promedio, peores momentos y cuadros lentos).
+  Calidad baja: menos resolución 3D, sombras simples y filtro de cámara liviano.
+  Para exportarla: `godot/exportar_web.sh` (necesita las plantillas web de Godot 4.8).
+- Atajos para revisar: `SALTAR=combate` empieza en el combate; `MEDIR=1` muestra el medidor en la
+  computadora e imprime el resumen al salir.
+
+---
+
+# Prueba de estilo 4: mundo en 3D real al estilo HD-2D (Godot 4 + Blender)
+
+Cuarta prueba. Base: la prueba 3 (combate en tiempo real, ánimas a 3/4, filtro HD-2D).
+Video: `video/anima_godot_prueba4.mp4` (1080p, con música y sonidos).
+
+## Qué cambió respecto de la prueba 3
+
+- **El pueblo ahora es 3D de verdad** (`godot/scripts/mundo3d.gd`), como Octopath Traveler:
+  casas con volumen (muros, techos a dos aguas con alero, puertas, ventanas con flores, toldos,
+  chimeneas, barriles, pórtico con columnas en el gimnasio), cámara con perspectiva, sol de tarde
+  con sombras reales que proyectan casas, árboles, faroles y personajes, luz ambiente azulada en la
+  sombra y faroles con luz cálida.
+- **Profundidad**: bosque en capas que sube por una colina detrás del pueblo, montañas y cielo al
+  fondo con bruma, y una toma inicial que mira al horizonte y baja hasta el pueblo.
+- **Texturas en pixel art** pintadas por código (`blender/texturas.py`, 32 píxeles por casilla, como
+  los personajes): yeso, tablas, tejas con musgo, piedra, puertas, ventanas, toldos, pasto y el
+  panorama del fondo. El suelo del pueblo es el mismo dibujo de la prueba 3, sin sombras pintadas.
+- **Personajes, ánimas, árboles y faroles** siguen siendo los dibujos de PixelLab y de Blender,
+  parados dentro del mundo 3D (`godot/shaders/sprite3d.gdshader`: píxel nítido y parejo, sombra
+  con su silueta).
+- **Ataques y textos** se dibujan encima en 2D, alineados con la cámara 3D (`Mundo3D.overlay()`).
+- Atajo para revisar: `SALTAR=combate godot --path godot` empieza directo en el combate.
+
+---
+
+# Prueba de estilo 3: aspecto HD-2D y combate en tiempo real (Godot 4 + Blender)
+
+Tercera prueba. Base: la prueba 2 (personajes de PixelLab, pueblo de Blender, ataques por código).
+Video: `video/anima_godot_prueba3.mp4` (1080p, 1 min 26 s, con música y sonidos).
+
+## Qué cambió respecto de la prueba 2
+
+- **Aspecto tipo Octopath Traveler (HD-2D)**: el juego se dibuja en 1080p con el pixel art ×4 y
+  un filtro de pantalla (`godot/shaders/hd2d.gdshader`) con los valores del juego original
+  (`js/world3d.js`): desenfoque tipo maqueta (más arriba que abajo), brillo en lo claro, curva
+  ACES, sombras frías y luces cálidas, bruma a lo lejos, rayos de sol suaves y viñeta. Se ajustó
+  a colores algo más apagados y cálidos, más cerca de Octopath. Halos en faroles y puertas y
+  motas de luz flotando (`godot/scripts/luces.gd`).
+- **Combate en tiempo real** (`godot/scripts/combate.gd`): las ánimas se mueven libres dentro del
+  anillo (se rodean, buscan su distancia), los disparos persiguen al rival, hay esquivas (una
+  esquiva perfecta en cámara lenta), empujones al recibir golpes y una barra de ataques con recarga
+  abajo, como en el juego. El guion elige qué ataque sale y cuándo; el movimiento es simulado.
+- **Ánimas a 3/4 de tamaño**: con la cámara ×4 cada píxel del dibujo mide 3×3 en pantalla (los de
+  las personas, 4×4), así se achican sin deformarse.
+
+## Grabación a 1080p
+
+```
+xvfb-run -a -s "-screen 0 1920x1080x24" godot --path godot --write-movie v.avi --fixed-fps 30
+ffmpeg -i v.avi -c:v libx264 -crf 21 -preset slow -pix_fmt yuv420p -c:a aac video.mp4
+```
+
+---
+
+# Prueba de estilo 2: Villa Musgo y un combate (Godot 4 + Blender)
+
+Segunda prueba, más pulida, para decidir si conviene mudar Ánima a Godot. Es una escena
+guionada que se graba sola en video, no el juego.
+Video: `video/anima_godot_prueba2.mp4` (1080p, 1 min 23 s, con música y sonidos).
+La prueba 1 está en `../prototipo-godot/`.
+
+## Qué cambió respecto de la prueba 1
+
+- **Personajes y ánimas: los dibujos de PixelLab de Ánima, tal cual.** Se usan todas sus
+  animaciones (caminar, correr, respirar, parpadear, lanzar, atacar, disparar, golpe, caer).
+- **Poses que PixelLab no tenía** (hablar y celebrar) se hicieron en Blender con un modelo de
+  cubitos armado desde los propios dibujos de frente, lado y espalda (`blender/vox.py`,
+  `blender/poses.py`). Quieto, ese modelo reproduce el dibujo original píxel por píxel; luego se
+  mueven la cabeza y los brazos. De lado solo se mueve la cabeza (los brazos se deformaban).
+  Tomás (manos en los bolsillos) y la chica (pelo sobre los brazos) celebran saltando.
+- **Ataques rehechos desde cero, sin PixelLab** (`godot/scripts/atk.gd`), dibujados por código
+  con borde oscuro y 4–5 tonos: zarpazo, burbuja, ascua, chorro, colmillo ígneo y aura.
+- **Pueblo con más detalle**: borde casi negro como los personajes, texturas (tablas, piedra,
+  ladrillo, toldos a rayas), barriles, cajas, farolitos, puertas y paredes más altas para que
+  estén en proporción con los personajes, y luz sin manchas (solo sol, sombras definidas).
+
+## Regenerar
+
+```
+python3 blender/pl_export.py                      # copia los dibujos de PixelLab
+/opt/tools/bpyenv/bin/python blender/poses.py     # poses nuevas (Blender)
+/opt/tools/bpyenv/bin/python blender/props.py     # edificios y objetos (Blender)
+/opt/tools/bpyenv/bin/python blender/suelo.py     # suelo y mapa
+/opt/tools/bpyenv/bin/python blender/sonido.py    # música y efectos
+cd godot && godot --headless --editor --quit --path .
+xvfb-run -a godot --path godot --write-movie /tmp/mov/f.png --fixed-fps 30
+ffmpeg -framerate 30 -i /tmp/mov/f%08d.png -i /tmp/mov/f.wav -vf "scale=1920:1080:flags=neighbor,format=yuv420p" -c:v libx264 -crf 16 -tune animation -c:a aac video.mp4
+```
+
+`pl_export.py` y `vox.py` leen los dibujos de `assets/` de Ánima (ruta al inicio de cada archivo).
+Herramientas: Godot 4.8 y Blender 5.3 como módulo de Python (`bpy`).

@@ -1,0 +1,19 @@
+#!/bin/sh
+# Exporta la versión web (sin hilos, para poder abrirla en cualquier hosting) en ../web.
+# El paquete del juego se renombra a juego.wasm porque el hosting de claude.ai no sirve la extensión .pck.
+set -e
+cd "$(dirname "$0")"
+godot --headless --editor --quit --path .
+mkdir -p ../web
+godot --headless --path . --export-release "Web" ../web/index.html
+cd ../web
+mv index.pck juego.wasm
+python3 - <<'PY'
+import re
+p = 'index.html'; s = open(p).read()
+s = re.sub(r'"fileSizes":\{"index\.pck"', '"fileSizes":{"juego.wasm"', s)
+s = s.replace('GODOT_CONFIG = {', 'GODOT_CONFIG = {"mainPack":"juego.wasm",', 1)
+s = re.sub(r'<title>.*?</title>', '<title>Ánima prueba 5</title>', s, 1)
+open(p, 'w').write(s)
+PY
+echo "listo: web/"
