@@ -1,0 +1,226 @@
+class_name Actor
+extends Node2D
+## Personaje o ánima: cuadros de Blender, sombra en el suelo, reposo con parpadeo y
+## gestos lentos, caminata hacia puntos y acciones de una sola vez (lanzar, atacar…).
+
+signal arrived
+signal action_done
+
+const T := Vector2(32, 20)   # casilla en pantalla
+
+var folder := "gente"
+var key := "player"
+var anchor := Vector2(28, 67)
+var view := "frente"
+var action := "reposo"
+var once := false
+var fps := 8.0
+var t := 0.0
+var idle_t := 0.0
+var next_blink := 3.0
+var next_look := 8.0
+var looking := 0.0
+var look_side := 0
+var speed := 58.0
+var path: Array = []
+var run_action := "caminar"
+var hop := 0.0        # salto (px, hacia arriba)
+var slide := Vector2.ZERO
+var flash := 0.0
+var shadow_w := 11.0
+var appear := 1.0     # 0..1 al salir de la esfera
+var faded := false
+var _frames := {}
+var fx_ref: Node = null   # para las chispas de la cola de Ignito
+var _ember := 0.0
+const TAIL := {"lado": Vector2(-22, -50), "izq": Vector2(22, -50), "frente": Vector2(9, -48), "espalda": Vector2(4, -42)}
+var rng := RandomNumberGenerator.new()
+static var flash_mat: ShaderMaterial
+
+func setup(f: String, k: String) -> Actor:
+	folder = f
+	key = k
+	# cuadros de PixelLab: personas 64×64 (pies en la fila 62), ánimas 80×80
+	anchor = Vector2(32, 62) if f == "gente" else (Vector2(40, 70) if k == "ignito" else Vector2(40, 66))
+	shadow_w = 10.0 if f == "gente" else (17.0 if k == "ignito" else 18.0)
+	rng.seed = hash(k)
+	next_blink = rng.randf_range(1.5, 4.0)
+	next_look = rng.randf_range(5.0, 9.0)
+	if flash_mat == null:
+		var sh := Shader.new()
+		sh.code = "shader_type canvas_item; uniform float flash = 0.0; void fragment(){ vec4 c = texture(TEXTURE, UV) * COLOR; COLOR = vec4(mix(c.rgb, vec3(1.0), flash), c.a); }"
+		flash_mat = ShaderMaterial.new()
+		flash_mat.shader = sh
+	return self
+
+func tile(p: Vector2) -> Vector2:
+	return p * T
+
+func at(p: Vector2) -> Actor:
+	position = tile(p)
+	return self
+
+func frames(act: String, v: String) -> Array:
+	var k := act + "_" + v
+	if not _frames.has(k):
+		_frames[k] = Arte.frames(folder, key, act, v)
+	return _frames[k]
+
+func play(act: String, play_once := false, f := 8.0) -> void:
+	action = act
+	once = play_once
+	fps = f
+	t = 0.0
+
+func play_wait(act: String, f := 10.0) -> void:
+	play(act, true, f)
+	await action_done
+
+func face(v: String) -> void:
+	view = v
+
+func face_to(p: Vector2) -> void:
+	var d := p - position
+	if abs(d.x) > abs(d.y):
+		view = "lado" if d.x > 0 else "izq"
+	else:
+		view = "frente" if d.y > 0 else "espalda"
+
+func walk(points: Array, spd := 58.0, act := "caminar") -> void:
+	path = []
+	for p in points:
+		path.append(tile(p))
+	speed = spd
+	run_action = act
+	if path.size() > 0:
+		await arrived
+
+func _process(delta: float) -> void:
+	t += delta
+	if path.size() > 0:
+		var target: Vector2 = path[0]
+		var d := target - position
+		var step := speed * delta
+		if d.length() <= step:
+			position = target
+			path.pop_front()
+			if path.is_empty():
+				action = "reposo"
+				t = 0.0
+				arrived.emit()
+		else:
+			position += d.normalized() * step
+			if abs(d.x) > abs(d.y) * 0.8:
+				view = "lado" if d.x > 0 else "izq"
+			else:
+				view = "frente" if d.y > 0 else "espalda"
+			if action != run_action:
+				action = run_action
+				t = 0.0
+			fps = speed / 6.5
+	if flash > 0.0:
+		flash = max(0.0, flash - delta * 4.0)
+	if fx_ref and not faded and appear >= 1.0 and action != "caer":
+		_ember -= delta
+		if _ember <= 0.0:
+			_ember = 0.07
+			var tip: Vector2 = position + TAIL.get(view, Vector2(0, -60)) + Vector2(0, -hop) + slide
+			fx_ref.p_add(tip + Vector2(rng.randf_range(-3, 3), 0), Vector2(rng.randf_range(-6, 6), rng.randf_range(-34, -18)), rng.randf_range(0.25, 0.5), Fx.FIRE[rng.randi() % 3], rng.randf_range(1, 2), -10, "fuego")
+	if action == "reposo":
+		idle_t += delta
+	queue_redraw()
+
+func current_texture() -> Texture2D:
+	var act := action
+	var v := view
+	var fr := frames(act, v)
+	if fr.is_empty():
+		fr = frames("reposo", v)
+		if fr.is_empty():
+			return null
+	var n := fr.size()
+	var i := int(t * fps)
+	if once:
+		if i >= n:
+			once = false
+			action_done.emit()
+			if act != "caer":
+				action = "reposo"
+				t = 0.0
+			i = n - 1
+			return fr[i]
+		return fr[i]
+	if act == "reposo":
+		# quieto: cuadro 0; parpadeo cada pocos segundos; de vez en cuando mira a un lado
+		if folder == "gente":
+			if idle_t > next_look and idle_t < next_look + 1.6:
+				var lf := frames("mirar", v)
+				if lf.size() == 2 and v == "frente":
+					return lf[look_side]
+			elif idle_t >= next_look + 1.6:
+				next_look = idle_t + rng.randf_range(7.0, 11.0)
+				look_side = 1 - look_side
+			if fmod(idle_t, 100.0) > next_blink and fmod(idle_t, 100.0) < next_blink + 0.12:
+				var bf := frames("parpadeo", v)
+				if bf.size() > 0:
+					return bf[0]
+			elif idle_t > next_blink + 0.12:
+				next_blink = idle_t + rng.randf_range(2.8, 4.8)
+			return fr[0]
+		else:
+			# ánimas: los 5 cuadros de respiración de PixelLab, lentos
+			var rf := frames("respirar", v)
+			if rf.size() > 0:
+				return rf[int(t * 6.0) % rf.size()]
+			return fr[0]
+	return fr[i % n]
+
+var emote := ""
+var emote_t := 0.0
+
+func show_emote(s: String, dur := 1.2) -> void:
+	emote = s
+	emote_t = dur
+
+func _draw_emote() -> void:
+	if emote == "" or emote_t <= 0.0:
+		return
+	var top := -anchor.y + 6.0 - hop
+	var pop := minf(1.0, (1.4 - emote_t) * 8.0) if emote_t > 1.0 else 1.0
+	var r := Rect2(-6, top - 18 - 3 * pop, 13, 14)
+	draw_rect(r, Color("#282030"))
+	draw_rect(r.grow(-1), Color.WHITE)
+	draw_rect(Rect2(-1, r.end.y - 1, 3, 3), Color("#282030"))
+	draw_rect(Rect2(0, r.end.y - 1, 1, 2), Color.WHITE)
+	BitFont.draw(self, emote, r.position + Vector2(5 if emote == "!" else 3, 3), Color("#e83a3a") if emote == "!" else Color("#282030"))
+
+func _draw() -> void:
+	if emote_t > 0.0:
+		emote_t -= get_process_delta_time()
+	if faded:
+		return
+	var tex := current_texture()
+	var a := clampf(appear, 0.0, 1.0)
+	# sombra ovalada en el suelo
+	var sw := shadow_w * (1.0 - hop / 80.0) * a
+	if sw > 0.5:
+		var pts := PackedVector2Array()
+		for k in 16:
+			var ang := TAU * k / 16.0
+			pts.append(Vector2(cos(ang) * sw, sin(ang) * sw * 0.42) + slide)
+		draw_colored_polygon(pts, Color(0.08, 0.12, 0.1, 0.32))
+	if tex == null:
+		return
+	material = flash_mat if flash > 0.0 else null
+	if flash > 0.0:
+		flash_mat.set_shader_parameter("flash", flash)
+	var sz := tex.get_size()
+	var off := -anchor + Vector2(0, -roundf(hop)) + slide.round()
+	if a < 1.0:
+		var sc := a
+		draw_set_transform(Vector2(0, -roundf(hop)), 0.0, Vector2(sc, sc))
+		draw_texture(tex, -anchor, Color(1, 1, 1, a))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		draw_texture(tex, off)
+	_draw_emote()
