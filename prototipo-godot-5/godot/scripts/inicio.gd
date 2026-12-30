@@ -14,20 +14,20 @@ func _ready() -> void:
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(v)
 	v.add_child(_t("ÁNIMA · REGIÓN ALBA", 72, Color(1, 0.86, 0.5)))
-	v.add_child(_t("Prueba 5 · ataques nuevos y prueba de rendimiento", 38, Color(0.85, 0.9, 1)))
+	v.add_child(_t("Prueba 5b · ataques nuevos y prueba de rendimiento", 38, Color(0.85, 0.9, 1)))
 	v.add_child(_t("Pon el celular de lado y elige una calidad para empezar.\nArriba a la izquierda verás los FPS; al final, un resumen.", 30, Color(0.75, 0.78, 0.85)))
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 40)
 	v.add_child(h)
-	for c in [["Calidad alta", "alta"], ["Calidad baja", "baja"]]:
+	for c in [["Calidad alta", "alta"], ["Calidad media", "media"]]:
 		var b := Medidor._boton(c[0])
 		b.custom_minimum_size = Vector2(460, 130)
 		b.add_theme_font_size_override("font_size", 42)
 		var q: String = c[1]
 		b.pressed.connect(func(): _empezar(q))
 		h.add_child(b)
-	v.add_child(_t("Alta: sombras suaves y filtro de cámara completo.  Baja: menos resolución 3D, sombras simples, sin desenfoque.", 24, Color(0.6, 0.64, 0.72)))
+	v.add_child(_t("Alta: igual que el video (1920×1080).  Media: el 3D un poco menos nítido y sombras más simples, para equipos más lentos.", 24, Color(0.6, 0.64, 0.72)))
 
 func _empezar(q: String) -> void:
 	print("inicio: calidad ", q)

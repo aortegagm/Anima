@@ -529,6 +529,34 @@ func aura(a: Actor, dur := 1.3) -> void:
 	g.visible = false
 	get_tree().create_timer(1.0).timeout.connect(piv.queue_free)
 
+# ---------------------------------------------------------------- precalentado
+## El celular arma cada tipo de material la primera vez que se dibuja, y eso da un tirón.
+## Aquí se dibuja una vez cada combinación usada, casi transparente, delante de la cámara.
+func precalentar() -> void:
+	var cb := mundo.cam3.global_transform.basis
+	var p := mundo.cam3.global_position - cb.z * 12.0
+	var nada := grad([Color(1, 1, 1, 0.004), Color(1, 1, 1, 0.0)])
+	for o in [{"tex": "fx_glow"}, {"tex": "fx_chispa"}, {"tex": "fx_impacto"}, {"tex": "fx_llama", "frames": 8},
+			{"tex": "fx_humo", "add": false}, {"tex": "fx_gota", "add": false}, {"tex": "fx_glow", "ring": 0.5}]:
+		var q: Dictionary = o.duplicate()
+		q.merge({"n": 2, "life": 0.5, "v": Vector2(0, 0.1), "s": Vector2(0.2, 0.2), "grad": nada})
+		burst(p, q)
+	for t in ["fx_glow", "fx_anillo"]:
+		glow(p, Color(1, 1, 1, 0.004), 0.3, 0.5, 1.0, t)
+	var b := _bill("fx_burbuja", Color(1, 1, 1, 0.004), 0.3, false, false)
+	b.position = p
+	add_child(b)
+	onda(p, Color(1, 1, 1, 0.004), 0.2, 0.3, 0.5)
+	var cins := [_cinta("fx_tajo"), _cinta("fx_agua")]
+	for c in cins:
+		c.trazar([p, p + cb.x * 0.3], [0.1, 0.1], [0.0, 1.0], Color(1, 1, 1, 0.004), -cb.z)
+	# una luz puntual que alcanza todo el pueblo: prepara la versión «con luz» de casas, suelo y personajes
+	luz(mundo.cam3.global_position - cb.z * 20.0, Color.WHITE, 0.001, 60.0, 0.6)
+	await get_tree().create_timer(0.6).timeout
+	b.queue_free()
+	for c in cins:
+		c.queue_free()
+
 # ---------------------------------------------------------------- cola de Ignito
 const TAIL := {"lado": Vector2(-22, -50), "izq": Vector2(22, -50), "frente": Vector2(9, -48), "espalda": Vector2(4, -42)}
 

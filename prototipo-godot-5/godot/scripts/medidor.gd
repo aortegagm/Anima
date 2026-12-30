@@ -52,10 +52,13 @@ func resumen() -> Dictionary:
 		peor1 += orden[n - 1 - i]
 	peor1 /= k
 	var lentos := 0
+	var tirones := 0
 	for x in t:
 		if x > 33.4:
 			lentos += 1
-	return {"prom": 1000.0 * n / total, "peor1": 1000.0 / peor1, "lentos": 100.0 * lentos / n, "cuadros": n}
+		if x > 70.0:
+			tirones += 1
+	return {"prom": 1000.0 * n / total, "peor1": 1000.0 / peor1, "lentos": 100.0 * lentos / n, "tirones": tirones, "cuadros": n}
 
 ## Muestra el resumen con botones para repetir o cambiar la calidad.
 func mostrar_resumen() -> void:
@@ -80,6 +83,7 @@ func mostrar_resumen() -> void:
 		v.add_child(_texto("Promedio: %d FPS" % roundi(r.prom), 38))
 		v.add_child(_texto("En los peores momentos: %d FPS" % roundi(r.peor1), 38))
 		v.add_child(_texto("Cuadros lentos (bajo 30 FPS): %d %%" % roundi(r.lentos), 38))
+		v.add_child(_texto("Tirones (pausas notorias): %d" % r.tirones, 38))
 		v.add_child(_texto("Calidad: %s" % Config.calidad, 32, Color(0.8, 0.85, 0.95)))
 		var nota := "Va fluido." if r.prom >= 50 else ("Se puede jugar, con algo de tirones." if r.prom >= 28 else "Va lento en este equipo.")
 		v.add_child(_texto(nota, 34, Color(0.7, 1, 0.7) if r.prom >= 50 else Color(1, 0.8, 0.5)))

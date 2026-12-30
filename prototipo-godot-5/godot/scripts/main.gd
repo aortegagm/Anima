@@ -230,6 +230,7 @@ func director() -> void:
 	ui.fade_a = 1.0
 	var tw := create_tween()
 	tw.tween_property(ui, "fade_a", 0.0, 1.2)
+	fx3.precalentar()   # prepara cada efecto una vez (casi invisible) para que no den tirones la primera vez
 	ui.title = {"t": 0.0, "dur": 4.2, "lines": ["VILLA MUSGO", "Prueba de estilo 5 · Godot 4 + Blender", "Ataques nuevos en 3D · más ritmo"]}
 	# los vecinos se mueven mientras tanto
 	_wander(nin, [Vector2(11.5, 8.7), Vector2(9.5, 8.7), Vector2(9.5, 7.6), Vector2(12.5, 7.6), Vector2(12.5, 8.7)], 40.0)

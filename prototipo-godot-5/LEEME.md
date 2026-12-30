@@ -22,7 +22,12 @@ Video: `video/anima_godot_prueba5.mp4` (1080p, con música y sonidos).
   cámara da un tirón en el crítico (`kick`).
 - **Versión web para medir el celular**: pantalla de inicio con «Calidad alta» y «Calidad baja»,
   FPS en la esquina y un resumen al final (promedio, peores momentos y cuadros lentos).
-  Calidad baja: menos resolución 3D, sombras simples y filtro de cámara liviano.
+  Versión 5b, tras la primera prueba en un Galaxy S25+ (alta: 63 FPS de promedio, con algunos
+  tirones; se veía más borroso que el video): ahora todo se dibuja a 1920×1080 y se ajusta a la
+  pantalla, igual que el video. «Calidad media» reemplaza a la baja: conserva el filtro de cámara y
+  solo baja un poco la nitidez del 3D y las sombras. Al empezar se dibuja una vez cada efecto, casi
+  transparente, para que el celular no se trabe la primera vez que aparece. El resumen ahora también
+  cuenta los tirones.
   Para exportarla: `godot/exportar_web.sh` (necesita las plantillas web de Godot 4.8).
 - Atajos para revisar: `SALTAR=combate` empieza en el combate; `MEDIR=1` muestra el medidor en la
   computadora e imprime el resumen al salir.
