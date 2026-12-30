@@ -2,7 +2,8 @@ class_name Efectos3D
 extends Node3D
 ## Ataques hechos de nuevo para el mundo 3D (prueba 5): partículas con brillo, luz que ilumina el suelo
 ## y a los personajes, humo, gotas con gravedad, tajos que barren el aire, ondas en el suelo.
-## Todo con nodos propios de Godot (CPUParticles3D, OmniLight3D) para que también ande en el celular.
+## Todo con nodos propios de Godot (CPUParticles3D) para que también ande en el celular. La luz de los
+## ataques va pintada (LuzFalsa): una luz real nueva daba un tirón en el celular cada vez que aparecía.
 
 var mundo: Mundo3D
 var main: Node
@@ -149,8 +150,54 @@ func glow(pos: Vector3, col: Color, size: float, life: float, grow := 1.6, tex :
 	tw.chain().tween_callback(mi.queue_free)
 	return mi
 
-func luz(pos: Vector3, col: Color, energy: float, rango: float, life: float) -> OmniLight3D:
-	var o := OmniLight3D.new()
+## Luz pintada: un brillo cálido sobre el suelo, debajo del punto, que se suma a lo que hay.
+## Tiene los mismos nombres que una luz real (light_energy, light_color, omni_range) para usarla igual.
+class LuzFalsa:
+	extends Node3D
+	var mat := StandardMaterial3D.new()
+	var pool := MeshInstance3D.new()
+	var light_color := Color.WHITE:
+		set(v):
+			light_color = v
+			_upd()
+	var light_energy := 1.0:
+		set(v):
+			light_energy = v
+			_upd()
+	var omni_range := 3.0:
+		set(v):
+			omni_range = v
+			_upd()
+	var shadow_enabled := false
+	func _init(tex: Texture2D) -> void:
+		var q := QuadMesh.new()
+		q.size = Vector2(1, 1)
+		q.orientation = PlaneMesh.FACE_Y
+		pool.mesh = q
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mat.albedo_texture = tex
+		pool.material_override = mat
+		pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pool.top_level = true
+		add_child(pool)
+		_upd()
+	func _upd() -> void:
+		mat.albedo_color = Color(light_color.r, light_color.g, light_color.b, clampf(light_energy * 0.11, 0.0, 0.65))
+		pool.scale = Vector3.ONE * omni_range * 1.2
+	func _ready() -> void:
+		_process(0.0)
+	func _process(_dt: float) -> void:
+		var g := global_position
+		pool.global_position = Vector3(g.x, 0.035, g.z + 0.2)
+		pool.visible = is_visible_in_tree()
+
+func _luz_nueva() -> LuzFalsa:
+	return LuzFalsa.new(mundo.tex3("brillo"))
+
+func luz(pos: Vector3, col: Color, energy: float, rango: float, life: float) -> LuzFalsa:
+	var o := _luz_nueva()
 	o.position = pos
 	o.light_color = col
 	o.light_energy = energy
@@ -291,7 +338,7 @@ func ascua(src: Actor, dst: Actor, dur := 0.42, miss := Vector3.ZERO) -> void:
 	var t_fire := trail(b, {"tex": "fx_llama", "frames": 8, "n": 50, "life": 0.4, "r": 0.14, "v": Vector2(0.2, 0.7), "g": Vector3(0, 2.2, 0), "s": Vector2(0.45, 0.8), "grad": grad(FUEGO)})
 	var t_spark := trail(b, {"tex": "fx_glow", "n": 18, "life": 0.6, "v": Vector2(0.4, 1.4), "g": Vector3(0, -3, 0), "s": Vector2(0.05, 0.1), "grad": grad([Color(1, 0.9, 0.5, 1), Color(1, 0.4, 0.1, 0)])})
 	var t_smoke := trail(b, {"tex": "fx_humo", "add": false, "n": 8, "life": 0.7, "v": Vector2(0.1, 0.4), "g": Vector3(0, 0.8, 0), "s": Vector2(0.25, 0.45), "curve": curva([Vector2(0, 0.6), Vector2(1, 1.3)]), "grad": grad([Color(0.65, 0.6, 0.56, 0.0), Color(0.65, 0.6, 0.56, 0.22), Color(0.8, 0.78, 0.78, 0.0)], [0.0, 0.25, 1.0])})
-	var l := OmniLight3D.new()
+	var l := _luz_nueva()
 	l.light_color = Color(1, 0.6, 0.25)
 	l.light_energy = 2.6
 	l.omni_range = 3.4
@@ -355,7 +402,7 @@ func chorro(src: Actor, dst: Actor, dur := 1.0, miss := Vector3.ZERO) -> void:
 	add_child(hit)
 	var spray := trail(hit, {"tex": "fx_gota", "add": false, "n": 40, "life": 0.6, "r": 0.15, "dir": Vector3(0, 1, 0.4), "spread": 70.0, "v": Vector2(2.0, 4.0), "g": Vector3(0, -9, 0), "s": Vector2(0.08, 0.15), "grad": grad([Color(1, 1, 1, 1), Color(1, 1, 1, 0)], [0.7, 1.0])})
 	var mist := trail(hit, {"tex": "fx_glow", "n": 10, "life": 0.35, "r": 0.15, "v": Vector2(0.4, 1.0), "s": Vector2(0.25, 0.42), "curve": curva([Vector2(0, 0.6), Vector2(1, 1.4)]), "grad": grad([Color(0.5, 0.75, 1, 0.22), Color(0.5, 0.8, 1, 0)])})
-	var l := OmniLight3D.new()
+	var l := _luz_nueva()
 	l.light_color = Color(0.5, 0.8, 1)
 	l.light_energy = 1.6
 	l.omni_range = 3.0
@@ -504,7 +551,7 @@ func aura(a: Actor, dur := 1.3) -> void:
 	ring.material_override = m
 	ring.position = Vector3(0, 0.05, 0)
 	piv.add_child(ring)
-	var l := OmniLight3D.new()
+	var l := _luz_nueva()
 	l.light_color = Color(1, 0.55, 0.2)
 	l.omni_range = 4.0
 	l.position = Vector3(0, 0.9, 0.4)
@@ -550,8 +597,7 @@ func precalentar() -> void:
 	var cins := [_cinta("fx_tajo"), _cinta("fx_agua")]
 	for c in cins:
 		c.trazar([p, p + cb.x * 0.3], [0.1, 0.1], [0.0, 1.0], Color(1, 1, 1, 0.004), -cb.z)
-	# una luz puntual que alcanza todo el pueblo: prepara la versión «con luz» de casas, suelo y personajes
-	luz(mundo.cam3.global_position - cb.z * 20.0, Color.WHITE, 0.001, 60.0, 0.6)
+	luz(p, Color.WHITE, 0.03, 1.0, 0.5)
 	await get_tree().create_timer(0.6).timeout
 	b.queue_free()
 	for c in cins:

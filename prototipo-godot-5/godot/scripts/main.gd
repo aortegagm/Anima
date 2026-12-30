@@ -160,7 +160,37 @@ func play_music(name: String) -> void:
 	music.play()
 
 # ---------------------------------------------------------------- cámara
+var _obst: Array = []   # para CHOQUES=1: rectángulos sólidos (x0, z0, x1, z1) en casillas
+var _choques := {}
+func _revisar_choques() -> void:
+	if _obst.is_empty():
+		for d in L.deco:
+			if d.get("solid", false):
+				_obst.append([d.k, d.x - 0.3, d.y - 0.25, d.x + 0.3, d.y + 0.25])
+		for b in L.buildings:
+			_obst.append([b.sprite, b.x, b.y, b.x + b.w, b.y + b.h])
+			if b.sprite == "gimnasio":
+				var dx: float = b.x + b.w / 2.0
+				var z1: float = b.y + b.h
+				for cx in [dx - 1.95, dx - 0.95, dx + 0.95, dx + 1.95]:
+					_obst.append(["columna", cx - 0.25, z1 + 0.85, cx + 0.25, z1 + 1.35])
+				for bx in [dx - 2.95, dx + 2.95]:
+					_obst.append(["arbusto", bx - 0.35, z1 + 1.1, bx + 0.35, z1 + 1.5])
+	for k in A:
+		var a: Actor = A[k]
+		if a.faded or not a.visible:
+			continue
+		var p := a.position / T
+		for o in _obst:
+			if p.x > o[1] and p.x < o[3] and p.y > o[2] and p.y < o[4]:
+				var key := "%s en %s (%.1f, %.1f)" % [k, o[0], o[1], o[2]]
+				if not _choques.has(key):
+					_choques[key] = true
+					print("CHOQUE t=%.1f %s pos=(%.2f, %.2f)" % [Time.get_ticks_msec() / 1000.0, key, p.x, p.y])
+
 func _process(dt: float) -> void:
+	if OS.get_environment("CHOQUES") != "":
+		_revisar_choques()
 	if cam_fight and ign and bur:
 		cam_target = (ign.position + bur.position) * 0.5 + Vector2(0, -14)
 	elif cam_follow:
@@ -216,7 +246,7 @@ func director() -> void:
 	var tom: Actor = A.tomas
 	play_music("pueblo")
 	if OS.get_environment("SALTAR") == "combate":   # atajo para revisar: directo al combate
-		P.at(Vector2(14.5, 9.2)); tom.at(Vector2(16.0, 9.3)); nin.at(Vector2(13.1, 8.8))
+		P.at(Vector2(14.5, 9.2)); tom.at(Vector2(16.0, 9.3)); nin.at(Vector2(13.1, 9.0))
 		cam.position = (arena_c + Vector2(0, -0.6)) * T
 		cam_to(arena_c + Vector2(0, -0.6))
 		await battle()
@@ -239,7 +269,7 @@ func director() -> void:
 	fx3.precalentar()   # prepara cada efecto una vez (casi invisible) para que no den tirones la primera vez
 	ui.title = {"t": 0.0, "dur": 4.2, "lines": ["VILLA MUSGO", "Prueba de estilo 5 · Godot 4 + Blender", "Ataques nuevos en 3D · más ritmo"]}
 	# los vecinos se mueven mientras tanto
-	_wander(nin, [Vector2(11.5, 8.7), Vector2(9.5, 8.7), Vector2(9.5, 7.6), Vector2(12.5, 7.6), Vector2(12.5, 8.7)], 40.0)
+	_wander(nin, [Vector2(11.5, 8.8), Vector2(9.6, 8.8), Vector2(9.6, 8.3), Vector2(10.9, 8.3), Vector2(10.9, 8.8)], 40.0)   # por delante del farol y de las columnas
 	_wander(chi, [Vector2(23.0, 14.5), Vector2(26.0, 14.5), Vector2(26.0, 13.6), Vector2(22.0, 13.6)], 34.0)
 	await wait(2.4)
 	cam_to(Vector2(14.5, 11.5), 0.9)
@@ -251,7 +281,7 @@ func director() -> void:
 	P.view = "frente"
 	cam_follow = P
 	cam_speed = 2.2
-	await P.walk([Vector2(24.5, 20.7), Vector2(14.6, 20.7), Vector2(14.6, 15.9)])
+	await P.walk([Vector2(24.5, 20.7), Vector2(18.4, 20.7), Vector2(18.0, 20.15), Vector2(14.6, 20.15), Vector2(14.6, 15.9)])   # rodea el letrero
 	await P.walk([Vector2(10.9, 15.9)])
 	P.face("izq")
 	abu.face("lado")
@@ -267,7 +297,7 @@ func director() -> void:
 	await P.walk([Vector2(14.5, 15.9), Vector2(14.5, 9.2)])
 	_stop_wander(nin)
 	await wait(0.1)
-	await nin.walk([Vector2(13.1, 8.8)], 60.0, "caminar")
+	await nin.walk([Vector2(13.1, 9.0)], 60.0, "caminar")
 	nin.face("lado")
 	P.face("izq")
 	await wait(0.2)
@@ -277,7 +307,7 @@ func director() -> void:
 	nin.play("reposo")
 	nin.face("lado")
 	await ui.close_dialog()
-	_wander(nin, [Vector2(13.1, 8.8), Vector2(10.5, 8.8), Vector2(10.5, 7.6), Vector2(12.0, 7.6)], 40.0)
+	_wander(nin, [Vector2(13.1, 9.0), Vector2(10.0, 9.0), Vector2(10.0, 8.3), Vector2(10.9, 8.3), Vector2(10.9, 9.0)], 40.0)
 	# Tomás lo ve y lo reta
 	P.face("lado")
 	await wait(0.3)

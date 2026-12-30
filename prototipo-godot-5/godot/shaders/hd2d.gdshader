@@ -29,8 +29,7 @@ void fragment() {
 		for (int i = 1; i < 8; i++) {
 			float a = float(i) * 2.39996;
 			float r = sqrt(float(i)) / 2.65;
-			vec3 s = texture(screen_tex, uv + vec2(cos(a), sin(a)) * r * blur / res).rgb;
-			col += s * s;   // aproximación barata de pasar a lineal
+			col += to_lin(texture(screen_tex, uv + vec2(cos(a), sin(a)) * r * blur / res).rgb);
 			w += 1.0;
 		}
 		col /= w;

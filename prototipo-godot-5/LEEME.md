@@ -37,6 +37,15 @@ Video: `video/anima_godot_prueba5.mp4` (1080p, con música y sonidos).
   - El filtro de cámara lee la imagen 12 veces por píxel en vez de 22, con el mismo aspecto.
   - El resumen muestra los FPS del pueblo y del combate por separado, y los 3 peores tirones con
     el segundo y lo que acababa de pasar.
+  Versión 5d, tras la tercera medición (61–65 FPS de promedio, pero 12–14 tirones, todos en el
+  combate justo al empezar un ataque, y dos líneas tenues en la pantalla):
+  - La luz de los ataques va pintada (`LuzFalsa` en `efectos3d.gd`): cada luz real nueva hacía que el
+    celular recalculara cómo dibujar el suelo y las casas.
+  - Se quitaron las dos líneas: las causaba el filtro de cámara aligerado en la 5c (el borde entre
+    la zona nítida y la desenfocada quedaba con un brillo apenas distinto).
+  - Rutas corregidas: Leo ya no atraviesa el farol ni la columna del gimnasio, y el protagonista
+    rodea el letrero de la entrada. `CHOQUES=1` recorre la escena y avisa si alguien atraviesa un
+    objeto (faroles, árboles, casas, columnas, arbustos).
   Para exportarla: `godot/exportar_web.sh` (necesita las plantillas web de Godot 4.8).
 - Atajos para revisar: `SALTAR=combate` empieza en el combate; `MEDIR=1` muestra el medidor en la
   computadora e imprime el resumen al salir.
