@@ -26,21 +26,23 @@ void fragment() {
 	vec3 col = to_lin(texture(screen_tex, uv).rgb);
 	if (blur > 0.05 && !lite) {
 		float w = 1.0;
-		for (int i = 1; i < 14; i++) {
+		for (int i = 1; i < 8; i++) {
 			float a = float(i) * 2.39996;
-			float r = sqrt(float(i)) / 3.6;
-			col += to_lin(texture(screen_tex, uv + vec2(cos(a), sin(a)) * r * blur / res).rgb);
+			float r = sqrt(float(i)) / 2.65;
+			vec3 s = texture(screen_tex, uv + vec2(cos(a), sin(a)) * r * blur / res).rgb;
+			col += s * s;   // aproximación barata de pasar a lineal
 			w += 1.0;
 		}
 		col /= w;
 	}
 	// brillo: lo muy claro se derrama un poco alrededor
 	vec3 bl = vec3(0.0);
-	for (int i = 0; i < (lite ? 0 : 8); i++) {
-		float a = float(i) * 0.785;
-		bl += max(to_lin(texture(screen_tex, uv + vec2(cos(a), sin(a)) * 9.0 / res).rgb) - 0.8, 0.0);
+	for (int i = 0; i < (lite ? 0 : 4); i++) {
+		float a = float(i) * 1.5708 + 0.785;
+		vec3 s = texture(screen_tex, uv + vec2(cos(a), sin(a)) * 9.0 / res).rgb;
+		bl += max(s * s - 0.8, 0.0);
 	}
-	col += bl * 0.22;
+	col += bl * 0.44;
 	// rayos de sol diagonales, muy suaves, más fuertes arriba
 	float ray = pow(max(0.0, sin((uv.x * 1.3 + uv.y * 0.75) * 9.0 + TIME * 0.15)), 10.0);
 	ray += 0.6 * pow(max(0.0, sin((uv.x * 1.3 + uv.y * 0.75) * 15.0 - TIME * 0.1 + 1.7)), 14.0);

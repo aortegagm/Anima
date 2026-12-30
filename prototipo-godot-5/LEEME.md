@@ -28,6 +28,15 @@ Video: `video/anima_godot_prueba5.mp4` (1080p, con música y sonidos).
   solo baja un poco la nitidez del 3D y las sombras. Al empezar se dibuja una vez cada efecto, casi
   transparente, para que el celular no se trabe la primera vez que aparece. El resumen ahora también
   cuenta los tirones.
+  Versión 5c, tras la segunda medición (alta 45–54 FPS, media 43–48, 12–15 tirones por vuelta;
+  que la media no rindiera más mostró que el costo no estaba en la nitidez del 3D):
+  - Los 8 faroles ya no son luces reales (cada una obligaba a pintar de nuevo todo el suelo): la
+    luz va pintada, con halo y una mancha cálida en el suelo.
+  - Los 16 sonidos se cargan al empezar (antes, cada sonido nuevo daba un tirón: 13 sonidos
+    distintos para 12–15 tirones).
+  - El filtro de cámara lee la imagen 12 veces por píxel en vez de 22, con el mismo aspecto.
+  - El resumen muestra los FPS del pueblo y del combate por separado, y los 3 peores tirones con
+    el segundo y lo que acababa de pasar.
   Para exportarla: `godot/exportar_web.sh` (necesita las plantillas web de Godot 4.8).
 - Atajos para revisar: `SALTAR=combate` empieza en el combate; `MEDIR=1` muestra el medidor en la
   computadora e imprime el resumen al salir.

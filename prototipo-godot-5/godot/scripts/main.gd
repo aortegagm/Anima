@@ -97,6 +97,10 @@ func _ready() -> void:
 		add_child(p)
 		sfx_players.append(p)
 	_cast()
+	for f in DirAccess.get_files_at("res://sonido"):   # todos los sonidos listos desde el principio (antes daban tirones)
+		var nombre := f.trim_suffix(".import").trim_suffix(".wav")
+		if ResourceLoader.exists("res://sonido/%s.wav" % nombre):
+			_wav("res://sonido/%s.wav" % nombre)
 	print("main: lista")
 	director()
 
@@ -127,6 +131,8 @@ func _cast() -> void:
 
 # ---------------------------------------------------------------- sonido
 func sfx(name: String, db := -6.0) -> void:
+	if medidor:
+		medidor.evento = "sonido «%s»" % name
 	var path := "res://sonido/%s.wav" % name
 	if not ResourceLoader.exists(path):
 		return
@@ -349,6 +355,8 @@ func _hit_later(a: Actor, f: Dictionary, by: Dictionary, dmg: int, side: String,
 	cb.knock(f, by, 90.0, 0.2)
 
 func battle() -> void:
+	if medidor:
+		medidor.fase = "combate"
 	var P: Actor = A.player
 	var tom: Actor = A.tomas
 	# los vecinos se acercan a mirar

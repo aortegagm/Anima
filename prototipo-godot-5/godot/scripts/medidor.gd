@@ -8,6 +8,11 @@ var lbl: Label
 var acum := 0.0
 var cuadros := 0
 var midiendo := true
+var fase := "pueblo"          # main.gd la cambia a "combate"
+var evento := "inicio"        # lo último que pasó (lo anota main.gd), para saber qué causa cada tirón
+var por_fase := {}            # fase -> [suma de ms, cuadros]
+var tirones_lista: Array = [] # {ms, fase, evento, t}
+var t0 := 0
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -20,6 +25,7 @@ func _ready() -> void:
 	lbl.add_theme_constant_override("outline_size", 8)
 	add_child(lbl)
 	ultimo = Time.get_ticks_usec()
+	t0 = ultimo
 
 func _process(_dt: float) -> void:
 	var ahora := Time.get_ticks_usec()
@@ -27,6 +33,11 @@ func _process(_dt: float) -> void:
 	ultimo = ahora
 	if midiendo and d < 1000.0:
 		tiempos.append(d)
+		if tiempos.size() > 30:
+			var pf: Array = por_fase.get(fase, [0.0, 0])
+			por_fase[fase] = [pf[0] + d, pf[1] + 1]
+			if d > 70.0:
+				tirones_lista.append({"ms": d, "fase": fase, "evento": evento, "t": (ahora - t0) / 1e6})
 	acum += d
 	cuadros += 1
 	if acum >= 500.0:
@@ -84,6 +95,17 @@ func mostrar_resumen() -> void:
 		v.add_child(_texto("En los peores momentos: %d FPS" % roundi(r.peor1), 38))
 		v.add_child(_texto("Cuadros lentos (bajo 30 FPS): %d %%" % roundi(r.lentos), 38))
 		v.add_child(_texto("Tirones (pausas notorias): %d" % r.tirones, 38))
+		var fases := []
+		for f in por_fase:
+			fases.append("%s %d FPS" % [f, roundi(1000.0 * por_fase[f][1] / por_fase[f][0])])
+		v.add_child(_texto("Por parte: " + " · ".join(fases), 30, Color(0.8, 0.85, 0.95)))
+		var peores := tirones_lista.duplicate()
+		peores.sort_custom(func(a, b): return a.ms > b.ms)
+		var txt := []
+		for x in peores.slice(0, 3):
+			txt.append("%.0f ms en %s (s %.0f, tras %s)" % [x.ms, x.fase, x.t, x.evento])
+		if txt:
+			v.add_child(_texto("Peores tirones:\n" + "\n".join(txt), 24, Color(0.7, 0.74, 0.82)))
 		v.add_child(_texto("Calidad: %s" % Config.calidad, 32, Color(0.8, 0.85, 0.95)))
 		var nota := "Va fluido." if r.prom >= 50 else ("Se puede jugar, con algo de tirones." if r.prom >= 28 else "Va lento en este equipo.")
 		v.add_child(_texto(nota, 34, Color(0.7, 1, 0.7) if r.prom >= 50 else Color(1, 0.8, 0.5)))

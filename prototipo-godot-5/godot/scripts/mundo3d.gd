@@ -240,13 +240,23 @@ func _prop(k: String, p: Vector3, s := 1.0, tint := Color.WHITE, flip := false, 
 	return _sprite(prop_tex(k), p, Vector2(an[0], an[1]), s, 1.25 * s, tint, flip, shadows)
 
 func _luz(p: Vector3, energy := 1.3, rango := 3.6) -> void:
-	var o := OmniLight3D.new()
-	o.position = p
-	o.light_color = Color("#ffb874")
-	o.light_energy = energy
-	o.omni_range = rango
-	o.omni_attenuation = 1.4
-	add_child(o)
+	# Antes cada farol tenía una luz real; en el celular cada luz obliga a volver a pintar todo el suelo,
+	# así que ahora la luz va pintada: una mancha cálida en el suelo que se suma a lo que hay debajo.
+	var pool := MeshInstance3D.new()
+	var pq := QuadMesh.new()
+	pq.size = Vector2(rango * 0.9, rango * 0.9)
+	pq.orientation = PlaneMesh.FACE_Y
+	pool.mesh = pq
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pm.albedo_texture = tex3("brillo")
+	pm.albedo_color = Color(1.0, 0.72, 0.42, 0.16 * energy)
+	pool.material_override = pm
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pool.position = Vector3(p.x, 0.03, p.z)
+	add_child(pool)
 	# halo que brilla (se suma a lo que hay detrás)
 	var h := MeshInstance3D.new()
 	var qm := QuadMesh.new()
@@ -258,7 +268,7 @@ func _luz(p: Vector3, energy := 1.3, rango := 3.6) -> void:
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.albedo_texture = tex3("brillo")
-	m.albedo_color = Color(1.0, 0.75, 0.45, 0.55)
+	m.albedo_color = Color(1.0, 0.78, 0.5, 0.85)
 	m.no_depth_test = false
 	h.material_override = m
 	h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
