@@ -20,6 +20,7 @@ var nivel_yo := 8             # nivel de tu ánima (sube con la EXP de los comba
 var exp_yo := 0
 var mochila := {"pocion": 3, "superpocion": 1, "esfera": 5}
 var _menu: Menu = null
+var tableros := {}            # especie -> nodos activos de su Constelación
 var equipo: Array = []        # [{k, nivel, exp, hp}] el primero es el que te sigue y pelea
 var _salvaje_ahora := false
 var _atrapando := false
@@ -385,6 +386,9 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	yo = _luchador(comp, inicial, nivel_yo, "izq")
 	if _hp_yo > 0:
 		yo.hp = _hp_yo
+	var bo := Constelacion.bonos(inicial, tableros.get(inicial, []))
+	yo.atk *= 1.0 + bo.atk + bo.esp
+	yo.def *= 1.0 + bo.def
 	ri = _luchador(_rival_actor, k, nivel, "der")
 	ri.strafe = -1.0
 	m.ign = comp
@@ -850,6 +854,33 @@ func _pelear_bot() -> void:
 
 func _bot() -> void:
 	await m.wait(3.0)
+	if OS.get_environment("BOT") == "constel":   # solo revisa la Constelación (capturas)
+		nivel_yo = 14
+		_abrir_menu()
+		await m.wait(1.0)
+		_menu.abrir_constelacion()
+		await m.wait(1.5)
+		var c: Constelacion = _menu._const
+		for vez in 4:
+			for n in c.B.nodes:
+				if c._estado(n) == "ok":
+					c.elegir(n.id)
+					break
+			await m.wait(1.0)
+			c.activar_elegido()
+			await m.wait(1.0)
+		for n in c.B.nodes:
+			if c._estado(n) == "etapa":
+				c.elegir(n.id)
+				break
+		await m.wait(1.5)
+		for n in c.B.nodes:
+			if n.ch == "K":
+				c.elegir(n.id)
+		await m.wait(1.5)
+		print("constel: bonos ", Constelacion.bonos(inicial, tableros[inicial]))
+		m.get_tree().quit()
+		return
 	if OS.get_environment("BOT") == "menu":   # solo revisa el menú (capturas)
 		_hp_yo = 31
 		_abrir_menu()

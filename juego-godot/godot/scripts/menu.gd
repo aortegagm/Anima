@@ -45,7 +45,7 @@ func abrir(jugar) -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 24)
 	v.add_child(h)
-	for t in [["Equipo", "equipo"], ["Mochila", "mochila"]]:
+	for t in [["Equipo", "equipo"], ["Mochila", "mochila"], ["Constelación", "constelacion"]]:
 		var b := _boton(t[0], Vector2(300, 90))
 		var k: String = t[1]
 		b.pressed.connect(func(): _mostrar(k))
@@ -85,6 +85,9 @@ func _cerrar() -> void:
 	queue_free()
 
 func _mostrar(k: String) -> void:
+	if k == "constelacion":
+		abrir_constelacion()
+		return
 	_pest = k
 	for t in _tabs:
 		_tabs[t].modulate = Color(1, 0.9, 0.55) if t == k else Color(0.7, 0.7, 0.75)
@@ -206,6 +209,19 @@ func _mochila() -> void:
 			b.pressed.connect(func(): _usar(kk))
 			fila.add_child(b)
 	lst.add_child(_t("Las pociones curan a tu ánima fuera del combate. El pozo de la plaza la cura entera.", 24, Color(0.6, 0.65, 0.75), false))
+
+var _const: Constelacion = null
+
+func abrir_constelacion() -> void:
+	j.guardar_lider()
+	_const = Constelacion.new()
+	get_parent().add_child(_const)
+	_const.abrir(j)
+	visible = false
+	await _const.cerrado
+	_const = null
+	visible = true
+	_mostrar(_pest)
 
 func _usar(k: String) -> void:
 	var mx: int = 26 + j.nivel_yo * 3

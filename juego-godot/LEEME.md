@@ -15,7 +15,8 @@ Se va pasando el juego actual pieza por pieza; la lista completa está en `MECAN
   - Atrapar: contra ánimas salvajes aparece «Atrapar» (o tecla C). Mientras más débil esté, más
     fácil. La atrapada entra a tu equipo (hasta 6).
   - Menú (botón arriba a la derecha o Esc): Equipo (todas tus ánimas, nivel, PS, EXP, ataques y
-    «Poner primero») y Mochila (pociones). Tu ánima sube de nivel con la EXP.
+    «Poner primero»), Mochila (pociones) y Constelación (el tablero de crecimiento: con la Esencia
+    de subir de nivel activas nodos; Ataque, Especial y Defensa ya cuentan en el combate).
 - **Galería de ataques** (`scripts/ataques.gd`): 21 ataques con formas distintas: bumerán de hojas,
   tornado de área, remolino que arrastra, rayo desde el cielo con marca de aviso, cadena eléctrica,
   lluvia de brasas sobre una zona, terremoto, meteoro con sombra que avisa, raíces que brotan,

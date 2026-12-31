@@ -50,7 +50,7 @@ Estados: ✅ hecho (se puede probar) · 🟡 empezado · ⬜ por hacer.
 |---|---|---|
 | 120 especies | Datos, tipos y ataques que aprenden (`data.js`) | 🟡 80 de 120 con dibujos (los que tienen tiras de PixelLab) |
 | Dibujos y animaciones | Reposo, caminar, correr, atacar, disparar, golpe, caer (`framesprites.js`) | ✅ 80 especies con tiras de PixelLab (prueba 6) |
-| Constelación | Tablero de crecimiento con nodos y llaves (`board.js`, `board_ui.js`) | ⬜ |
+| Constelación | Tablero de crecimiento con nodos y llaves (`board.js`, `board_ui.js`) | 🟡 tablero, Esencia y activar nodos; Ataque, Especial y Defensa ya cuentan (prueba 6) |
 | Altar de Quimeras | Fusiones de dos ánimas (`chimeras.js`) | ⬜ |
 | Códice | Libreta de campo con el ánima a tamaño real y su hábitat (`codice2.js`) | ⬜ |
 
