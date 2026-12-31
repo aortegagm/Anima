@@ -19,6 +19,7 @@ var _cerca: Dictionary = {}   # con qué se puede hablar ahora
 var nivel_yo := 8             # nivel de tu ánima (sube con la EXP de los combates)
 var exp_yo := 0
 var mochila := {"pocion": 3, "superpocion": 1, "esfera": 5}
+var dinero := 3000
 var _menu: Menu = null
 var tableros := {}            # especie -> nodos activos de su Constelación
 var equipo: Array = []        # [{k, nivel, exp, hp}] el primero es el que te sigue y pelea
@@ -364,6 +365,13 @@ func _luchador(a: Actor, k: String, nivel: int, lado: String) -> Dictionary:
 		"movs": movs, "lado": lado, "busy": 0.0, "esq": 0.0, "invul": 0.0, "esq_cd": 0.0, "dv": Vector2.ZERO,
 		"vel": Vector2.ZERO, "strafe": 1.0, "flip": 1.5, "pensar": 1.2, "def": 1.0, "atk": 1.0, "ult": "", "gh": 0.0, "caido": false}
 
+## las estadísticas de la especie (las mismas del juego, datos/especies.json) cambian el daño:
+## una especie de mucho Ataque o Especial pega más, una de mucha Defensa aguanta más
+func _por_especie(f: Dictionary) -> void:
+	var st := Menu.stats(f.k, 50)
+	f.atk *= clampf((st.atk + st.esp) / 120.0, 0.75, 1.35)
+	f.def *= clampf(st.def / 60.0, 0.75, 1.35)
+
 func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	_set_estado("trans")
 	_entrenador = entrenador
@@ -393,9 +401,6 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	yo = _luchador(comp, inicial, nivel_yo, "izq")
 	if _hp_yo > 0:
 		yo.hp = _hp_yo
-	if inicial in EVOLUCIONADAS:   # más fuerte después de evolucionar
-		yo.atk *= 1.15
-		yo.def *= 1.15
 	yo.tal = Constelacion.talentos(inicial, tableros.get(inicial, []))
 	yo.contra_t = 0.0
 	yo.regen = 0.0
@@ -405,6 +410,8 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	yo.atk *= 1.0 + bo.atk + bo.esp
 	yo.def *= 1.0 + bo.def
 	ri = _luchador(_rival_actor, k, nivel, "der")
+	_por_especie(yo)
+	_por_especie(ri)
 	ri.strafe = -1.0
 	m.ign = comp
 	m.bur = _rival_actor
@@ -993,16 +1000,36 @@ func _bot() -> void:
 		print("constel: bonos ", Constelacion.bonos(inicial, tableros[inicial]))
 		m.get_tree().quit()
 		return
-	if OS.get_environment("BOT") == "menu":   # solo revisa el menú (capturas)
+	if OS.get_environment("BOT") == "menu":   # recorre los menús (capturas)
 		_hp_yo = 31
+		equipo.append({"k": "burbujo", "nivel": 6, "exp": 20, "hp": 12})
+		equipo.append({"k": "pipio", "nivel": 5, "exp": 0, "hp": -1})
 		_abrir_menu()
-		await m.wait(2.0)
+		await m.wait(1.5)
 		_menu._mostrar("mochila")
 		await m.wait(1.0)
-		_menu._usar("pocion")
-		await m.wait(2.0)
+		_menu._tocar_objeto(0)
+		await m.wait(1.0)
+		_menu._elegir_anima("pocion")
+		await m.wait(1.0)
+		_menu._usar_en("pocion", 1)
+		await m.wait(1.0)
+		_menu._bolsillo = 1
+		await m.wait(1.0)
 		_menu._mostrar("equipo")
-		await m.wait(1.5)
+		await m.wait(1.0)
+		_menu._tocar_anima(1)
+		await m.wait(1.0)
+		_menu._popup = []
+		_menu._sel = 0
+		_menu._mostrar("ficha")
+		for p in 3:
+			_menu._pag = p
+			await m.wait(1.0)
+		_menu._mostrar("tarjeta")
+		await m.wait(1.0)
+		_menu._mostrar("pausa")
+		await m.wait(1.0)
 		m.get_tree().quit()
 		return
 	await _ir(Vector2(24.5, 21.35))

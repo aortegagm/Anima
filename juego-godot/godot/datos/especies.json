@@ -1,1 +1,322 @@
-[{"k": "abismar", "n": "Abismar", "t": ["Agua", "Sombra"], "c": ["#4486e4", "#6a4ea4"], "f": "data.js"}, {"k": "albora", "n": "Albora", "t": ["Normal", "Mente"], "c": ["#9c9484", "#e2508a"], "f": "data.js"}, {"k": "aleton", "n": "Aletón", "t": ["Agua"], "c": ["#4486e4"], "f": "data.js"}, {"k": "alondro", "n": "Alondro", "t": ["Normal", "Viento"], "c": ["#9c9484", "#62a8d0"], "f": "data.js"}, {"k": "arcanya", "n": "Arcanya", "t": ["Mente"], "c": ["#e2508a"], "f": "hand_iniciales.js"}, {"k": "arrecifor", "n": "Arrecifor", "t": ["Agua", "Roca"], "c": ["#4486e4", "#a4844c"], "f": "data.js"}, {"k": "aurelina", "n": "Aurelina", "t": ["Mente", "Viento"], "c": ["#e2508a", "#62a8d0"], "f": "hand_iniciales.js"}, {"k": "auroros", "n": "Auroros", "t": ["Fuego", "Mente"], "c": ["#ee6a2c", "#e2508a"], "f": "data.js"}, {"k": "basaltor", "n": "Basaltor", "t": ["Roca", "Fuego"], "c": ["#a4844c", "#ee6a2c"], "f": "data.js"}, {"k": "brisin", "n": "Brisín", "t": ["Viento"], "c": ["#62a8d0"], "f": "data.js"}, {"k": "buclon", "n": "Buclón", "t": ["Roca"], "c": ["#a4844c"], "f": "hand_iniciales.js"}, {"k": "buppa", "n": "Buppa", "t": ["Roca"], "c": ["#a4844c"], "f": "hand_iniciales.js"}, {"k": "burbujo", "n": "Burbujo", "t": ["Agua"], "c": ["#4486e4"], "f": "data.js"}, {"k": "cefireo", "n": "Cefireo", "t": ["Viento"], "c": ["#62a8d0"], "f": "data.js"}, {"k": "celestia", "n": "Celestia", "t": ["Planta", "Viento"], "c": ["#4eae44", "#62a8d0"], "f": "chimeras.js"}, {"k": "conejal", "n": "Conejal", "t": ["Normal"], "c": ["#9c9484"], "f": "data.js"}, {"k": "coralis", "n": "Coralis", "t": ["Agua", "Mente"], "c": ["#4486e4", "#e2508a"], "f": "data.js"}, {"k": "crisalix", "n": "Crisálix", "t": ["Bicho"], "c": ["#8eae20"], "f": "data.js"}, {"k": "dinamo", "n": "Dínamo", "t": ["Eléctrico"], "c": ["#e0ac10"], "f": "data.js"}, {"k": "eclipsor", "n": "Eclipsor", "t": ["Sombra", "Fuego"], "c": ["#6a4ea4", "#ee6a2c"], "f": "data.js"}, {"k": "escamin", "n": "Escamín", "t": ["Agua"], "c": ["#4486e4"], "f": "data.js"}, {"k": "escarabron", "n": "Escarabrón", "t": ["Bicho", "Roca"], "c": ["#8eae20", "#a4844c"], "f": "data.js"}, {"k": "esporal", "n": "Esporal", "t": ["Planta", "Bicho"], "c": ["#4eae44", "#8eae20"], "f": "data.js"}, {"k": "ferrovolt", "n": "Ferrovolt", "t": ["Eléctrico", "Roca"], "c": ["#e0ac10", "#a4844c"], "f": "data.js"}, {"k": "floraxia", "n": "Floraxia", "t": ["Planta", "Mente"], "c": ["#4eae44", "#e2508a"], "f": "data.js"}, {"k": "florizo", "n": "Florizo", "t": ["Roca", "Planta"], "c": ["#a4844c", "#4eae44"], "f": "hand_iniciales.js"}, {"k": "fogarzo", "n": "Fogarzo", "t": ["Fuego"], "c": ["#ee6a2c"], "f": "data.js"}, {"k": "forjador", "n": "Forjador", "t": ["Roca", "Eléctrico"], "c": ["#a4844c", "#e0ac10"], "f": "chimeras.js"}, {"k": "galerno", "n": "Galerno", "t": ["Normal", "Viento"], "c": ["#9c9484", "#62a8d0"], "f": "chimeras.js"}, {"k": "gatumbra", "n": "Gatumbra", "t": ["Sombra"], "c": ["#6a4ea4"], "f": "hand_iniciales.js"}, {"k": "geiseron", "n": "Géiseron", "t": ["Fuego", "Agua"], "c": ["#ee6a2c", "#4486e4"], "f": "chimeras.js"}, {"k": "granizor", "n": "Granizor", "t": ["Viento", "Roca"], "c": ["#62a8d0", "#a4844c"], "f": "data.js"}, {"k": "guijin", "n": "Guijín", "t": ["Roca"], "c": ["#a4844c"], "f": "data.js"}, {"k": "hojardo", "n": "Hojardo", "t": ["Planta"], "c": ["#4eae44"], "f": "data.js"}, {"k": "hongui", "n": "Hongui", "t": ["Planta"], "c": ["#4eae44"], "f": "data.js"}, {"k": "ignito", "n": "Ignito", "t": ["Fuego"], "c": ["#ee6a2c"], "f": "data.js"}, {"k": "kinesio", "n": "Kinesio", "t": ["Mente", "Roca"], "c": ["#e2508a", "#a4844c"], "f": "data.js"}, {"k": "larvita", "n": "Larvita", "t": ["Bicho"], "c": ["#8eae20"], "f": "data.js"}, {"k": "leviaton", "n": "Leviatón", "t": ["Agua", "Sombra"], "c": ["#4486e4", "#6a4ea4"], "f": "chimeras.js"}, {"k": "liebron", "n": "Liebrón", "t": ["Normal", "Viento"], "c": ["#9c9484", "#62a8d0"], "f": "data.js"}, {"k": "lunafalena", "n": "Lunafalena", "t": ["Bicho", "Mente"], "c": ["#8eae20", "#e2508a"], "f": "chimeras.js"}, {"k": "lunargo", "n": "Lunargo", "t": ["Sombra", "Mente"], "c": ["#6a4ea4", "#e2508a"], "f": "data.js"}, {"k": "lunavela", "n": "Lunavela", "t": ["Sombra", "Mente"], "c": ["#6a4ea4", "#e2508a"], "f": "data.js"}, {"k": "magmaurio", "n": "Magmaurio", "t": ["Fuego", "Roca"], "c": ["#ee6a2c", "#a4844c"], "f": "data.js"}, {"k": "marealis", "n": "Marealis", "t": ["Agua", "Viento"], "c": ["#4486e4", "#62a8d0"], "f": "data.js"}, {"k": "marolo", "n": "Marolo", "t": ["Agua"], "c": ["#4486e4"], "f": "data.js"}, {"k": "mentalis", "n": "Mentalis", "t": ["Mente"], "c": ["#e2508a"], "f": "data.js"}, {"k": "micelion", "n": "Micelión", "t": ["Planta", "Sombra"], "c": ["#4eae44", "#6a4ea4"], "f": "data.js"}, {"k": "mistofa", "n": "Mistofa", "t": ["Mente"], "c": ["#e2508a"], "f": "hand_iniciales.js"}, {"k": "monolito", "n": "Monolito", "t": ["Roca", "Mente"], "c": ["#a4844c", "#e2508a"], "f": "data.js"}, {"k": "monteriz", "n": "Monteriz", "t": ["Roca", "Normal"], "c": ["#a4844c", "#9c9484"], "f": "hand_iniciales.js"}, {"k": "murcin", "n": "Murcín", "t": ["Sombra", "Viento"], "c": ["#6a4ea4", "#62a8d0"], "f": "data.js"}, {"k": "nimbo", "n": "Nimbo", "t": ["Viento"], "c": ["#62a8d0"], "f": "data.js"}, {"k": "noctalar", "n": "Noctalar", "t": ["Sombra", "Viento"], "c": ["#6a4ea4", "#62a8d0"], "f": "data.js"}, {"k": "nocturo", "n": "Nocturo", "t": ["Normal", "Sombra"], "c": ["#9c9484", "#6a4ea4"], "f": "data.js"}, {"k": "nubaria", "n": "Nubaria", "t": ["Viento", "Mente"], "c": ["#62a8d0", "#e2508a"], "f": "data.js"}, {"k": "oniria", "n": "Oniria", "t": ["Mente", "Sombra"], "c": ["#e2508a", "#6a4ea4"], "f": "data.js"}, {"k": "parker", "n": "Parker", "t": ["Sombra"], "c": ["#6a4ea4"], "f": "hand_iniciales.js"}, {"k": "pedrusco", "n": "Pedrusco", "t": ["Roca"], "c": ["#a4844c"], "f": "data.js"}, {"k": "penumbro", "n": "Penumbro", "t": ["Sombra"], "c": ["#6a4ea4"], "f": "data.js"}, {"k": "pipio", "n": "Pipío", "t": ["Normal", "Viento"], "c": ["#9c9484", "#62a8d0"], "f": "data.js"}, {"k": "polillux", "n": "Polillux", "t": ["Bicho", "Mente"], "c": ["#8eae20", "#e2508a"], "f": "data.js"}, {"k": "psiqui", "n": "Psiqui", "t": ["Mente"], "c": ["#e2508a"], "f": "data.js"}, {"k": "rabin", "n": "Rabín", "t": ["Normal"], "c": ["#9c9484"], "f": "data.js"}, {"k": "robledor", "n": "Robledor", "t": ["Planta", "Roca"], "c": ["#4eae44", "#a4844c"], "f": "data.js"}, {"k": "semillin", "n": "Semillín", "t": ["Planta"], "c": ["#4eae44"], "f": "data.js"}, {"k": "setalon", "n": "Setalón", "t": ["Planta"], "c": ["#4eae44"], "f": "data.js"}, {"k": "silvaneo", "n": "Silvaneo", "t": ["Planta", "Roca"], "c": ["#4eae44", "#a4844c"], "f": "data.js"}, {"k": "solarix", "n": "Solarix", "t": ["Fuego", "Viento"], "c": ["#ee6a2c", "#62a8d0"], "f": "data.js"}, {"k": "tempestron", "n": "Tempestrón", "t": ["Eléctrico", "Viento"], "c": ["#e0ac10", "#62a8d0"], "f": "chimeras.js"}, {"k": "tesloria", "n": "Tesloria", "t": ["Eléctrico", "Mente"], "c": ["#e0ac10", "#e2508a"], "f": "data.js"}, {"k": "tifonar", "n": "Tifonar", "t": ["Agua", "Viento"], "c": ["#4486e4", "#62a8d0"], "f": "data.js"}, {"k": "tofu", "n": "Tofu", "t": ["Mente"], "c": ["#e2508a"], "f": "hand_iniciales.js"}, {"k": "tormentor", "n": "Tormentor", "t": ["Viento", "Eléctrico"], "c": ["#62a8d0", "#e0ac10"], "f": "data.js"}, {"k": "trueno_umbrio", "n": "Truenumbra", "t": ["Sombra", "Eléctrico"], "c": ["#6a4ea4", "#e0ac10"], "f": "hand_iniciales.js"}, {"k": "umbrapanter", "n": "Umbrapánter", "t": ["Sombra"], "c": ["#6a4ea4"], "f": "hand_iniciales.js"}, {"k": "umbrarbol", "n": "Umbrárbol", "t": ["Planta", "Sombra"], "c": ["#4eae44", "#6a4ea4"], "f": "chimeras.js"}, {"k": "umbrin", "n": "Umbrín", "t": ["Sombra"], "c": ["#6a4ea4"], "f": "data.js"}, {"k": "vampirax", "n": "Vampirax", "t": ["Sombra", "Bicho"], "c": ["#6a4ea4", "#8eae20"], "f": "data.js"}, {"k": "voltin", "n": "Voltín", "t": ["Eléctrico"], "c": ["#e0ac10"], "f": "data.js"}]
+{
+ "tofu": {
+  "id": 69,
+  "stats": {
+   "hp": 42,
+   "atk": 45,
+   "def": 45,
+   "esp": 65,
+   "vel": 62
+  },
+  "desc": "Una gatita blanca y curiosa. Cuando ronronea, a su alrededor brillan chispitas de luz.",
+  "evo": {
+   "lv": 16,
+   "to": "mistofa"
+  },
+  "hab": null
+ },
+ "buppa": {
+  "id": 72,
+  "stats": {
+   "hp": 50,
+   "atk": 58,
+   "def": 58,
+   "esp": 40,
+   "vel": 50
+  },
+  "desc": "Un perrito de pelo rizado, blanco y chocolate. Entre sus rizos se le quedan piedritas que usa para defenderse.",
+  "evo": {
+   "lv": 16,
+   "to": "buclon"
+  },
+  "hab": null
+ },
+ "parker": {
+  "id": 75,
+  "stats": {
+   "hp": 42,
+   "atk": 62,
+   "def": 40,
+   "esp": 50,
+   "vel": 66
+  },
+  "desc": "Un gatito gris oscuro de mirada desafiante. Se esconde en las sombras y salta cuando menos te lo esperas.",
+  "evo": {
+   "lv": 16,
+   "to": "gatumbra"
+  },
+  "hab": null
+ },
+ "burbujo": {
+  "id": 5,
+  "stats": {
+   "hp": 44,
+   "atk": 48,
+   "def": 60,
+   "esp": 58,
+   "vel": 48
+  },
+  "desc": "Respira por las branquias rosadas de su cabeza. Le encanta soplar burbujas para jugar.",
+  "evo": {
+   "lv": 13,
+   "to": "marolo"
+  },
+  "hab": null
+ },
+ "ignito": {
+  "id": 1,
+  "stats": {
+   "hp": 39,
+   "atk": 52,
+   "def": 43,
+   "esp": 60,
+   "vel": 65
+  },
+  "desc": "Un zorrito cuya cola arde con más fuerza cuando está contento. Su llama nunca se apaga mientras viva.",
+  "evo": {
+   "lv": 13,
+   "to": "fogarzo"
+  },
+  "hab": null
+ },
+ "rabin": {
+  "id": 13,
+  "stats": {
+   "hp": 35,
+   "atk": 50,
+   "def": 35,
+   "esp": 30,
+   "vel": 66
+  },
+  "desc": "Muy común en praderas. Sus largas orejas detectan el peligro a gran distancia.",
+  "evo": {
+   "lv": 9,
+   "to": "conejal"
+  },
+  "hab": null
+ },
+ "pipio": {
+  "id": 17,
+  "stats": {
+   "hp": 40,
+   "atk": 45,
+   "def": 40,
+   "esp": 35,
+   "vel": 56
+  },
+  "desc": "Canta al amanecer. Su trino es tan agudo que despierta a todo el pueblo.",
+  "evo": {
+   "lv": 10,
+   "to": "alondro"
+  },
+  "hab": null
+ },
+ "larvita": {
+  "id": 21,
+  "stats": {
+   "hp": 45,
+   "atk": 30,
+   "def": 35,
+   "esp": 20,
+   "vel": 45
+  },
+  "desc": "Devora hojas sin parar. Teje hilos de seda para protegerse de los depredadores.",
+  "evo": {
+   "lv": 7,
+   "to": "crisalix"
+  },
+  "hab": null
+ },
+ "hongui": {
+  "id": 45,
+  "stats": {
+   "hp": 45,
+   "atk": 50,
+   "def": 55,
+   "esp": 50,
+   "vel": 35
+  },
+  "desc": "Vive en la humedad del bosque. Si lo sacudes, suelta esporas que dan mucho sueño.",
+  "evo": {
+   "lv": 14,
+   "to": "setalon"
+  },
+  "hab": null
+ },
+ "semillin": {
+  "id": 9,
+  "stats": {
+   "hp": 45,
+   "atk": 49,
+   "def": 52,
+   "esp": 60,
+   "vel": 45
+  },
+  "desc": "Toma el sol durante horas. El brote de su cabeza crece un poco cada vez que gana un combate.",
+  "evo": {
+   "lv": 13,
+   "to": "hojardo"
+  },
+  "hab": null
+ },
+ "voltin": {
+  "id": 25,
+  "stats": {
+   "hp": 40,
+   "atk": 45,
+   "def": 40,
+   "esp": 60,
+   "vel": 75
+  },
+  "desc": "Acumula electricidad estática rodando por el suelo. Sus antenas chisporrotean al estar nervioso.",
+  "evo": {
+   "lv": 18,
+   "to": "dinamo"
+  },
+  "hab": null
+ },
+ "brisin": {
+  "id": 49,
+  "stats": {
+   "hp": 40,
+   "atk": 40,
+   "def": 40,
+   "esp": 60,
+   "vel": 75
+  },
+  "desc": "Una nubecita viva que se deja llevar por la brisa. Cuando está triste, llovizna.",
+  "evo": {
+   "lv": 18,
+   "to": "nimbo"
+  },
+  "hab": null
+ },
+ "guijin": {
+  "id": 29,
+  "stats": {
+   "hp": 40,
+   "atk": 70,
+   "def": 80,
+   "esp": 30,
+   "vel": 20
+  },
+  "desc": "Se confunde con las piedras del camino. Muchos viajeros tropiezan con él sin querer.",
+  "evo": {
+   "lv": 16,
+   "to": "pedrusco"
+  },
+  "hab": null
+ },
+ "umbrin": {
+  "id": 33,
+  "stats": {
+   "hp": 40,
+   "atk": 45,
+   "def": 35,
+   "esp": 70,
+   "vel": 60
+  },
+  "desc": "Vive en cuevas oscuras. Se esconde en las sombras de los viajeros para gastarles bromas.",
+  "evo": {
+   "lv": 17,
+   "to": "penumbro"
+  },
+  "hab": null
+ },
+ "murcin": {
+  "id": 53,
+  "stats": {
+   "hp": 40,
+   "atk": 50,
+   "def": 35,
+   "esp": 45,
+   "vel": 70
+  },
+  "desc": "Duerme colgado del techo de las cuevas. Se orienta con chillidos que nadie más puede oír.",
+  "evo": {
+   "lv": 17,
+   "to": "noctalar"
+  },
+  "hab": null
+ },
+ "psiqui": {
+  "id": 41,
+  "stats": {
+   "hp": 40,
+   "atk": 35,
+   "def": 40,
+   "esp": 70,
+   "vel": 60
+  },
+  "desc": "Flota a pocos centímetros del suelo. La gema de su frente brilla cuando lee los pensamientos de alguien.",
+  "evo": {
+   "lv": 16,
+   "to": "mentalis"
+  },
+  "hab": null
+ },
+ "escamin": {
+  "id": 37,
+  "stats": {
+   "hp": 38,
+   "atk": 45,
+   "def": 40,
+   "esp": 40,
+   "vel": 70
+  },
+  "desc": "Nada en bancos de cientos de ejemplares. Sus escamas reflejan el sol como espejos.",
+  "evo": {
+   "lv": 18,
+   "to": "aleton"
+  },
+  "hab": null
+ },
+ "mistofa": {
+  "id": 70,
+  "stats": {
+   "hp": 60,
+   "atk": 55,
+   "def": 60,
+   "esp": 85,
+   "vel": 80
+  },
+  "desc": "La gema de su frente guarda sus sueños. Dicen que puede ver unos segundos del futuro.",
+  "evo": {
+   "lv": 34,
+   "to": "arcanya"
+  },
+  "hab": null
+ },
+ "buclon": {
+  "id": 73,
+  "stats": {
+   "hp": 68,
+   "atk": 78,
+   "def": 80,
+   "esp": 50,
+   "vel": 62
+  },
+  "desc": "Sus rizos se endurecieron como piedra pómez. Es leal hasta el final y nunca se rinde.",
+  "evo": {
+   "lv": 34,
+   "to": "monteriz"
+  },
+  "hab": null
+ },
+ "gatumbra": {
+  "id": 76,
+  "stats": {
+   "hp": 58,
+   "atk": 84,
+   "def": 55,
+   "esp": 62,
+   "vel": 86
+  },
+  "desc": "De su cola salen volutas de sombra. Pelea solo y no le tiene miedo a nada.",
+  "evo": {
+   "lv": 34,
+   "to": "umbrapanter"
+  },
+  "hab": null
+ }
+}

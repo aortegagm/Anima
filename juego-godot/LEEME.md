@@ -14,9 +14,11 @@ Se va pasando el juego actual pieza por pieza; la lista completa está en `MECAN
     Si pierdes, despiertas junto al pozo.
   - Atrapar: contra ánimas salvajes aparece «Atrapar» (o tecla C). Mientras más débil esté, más
     fácil. La atrapada entra a tu equipo (hasta 6).
-  - Menú (botón arriba a la derecha o Esc): Equipo (todas tus ánimas, nivel, PS, EXP, ataques y
-    «Poner primero»), Mochila (pociones) y Constelación (el tablero de crecimiento: con la Esencia
-    de subir de nivel activas nodos; estadísticas, talentos y nodo clave ya cuentan en el combate).
+  - Menú (botón arriba a la derecha o Esc), con el mismo diseño y letra del juego en JavaScript:
+    Ánimas (vitrina y lista; al tocar una: Datos, Poner primero, Constelación), ficha con
+    Datos / Ataques / Evolución, Mochila (cuero, bolsillos, «Usar» y en qué ánima), Constelación
+    (con la Esencia de subir de nivel activas nodos; estadísticas, talentos y nodo clave cuentan en
+    el combate) y Ficha de entrenador. Las estadísticas de cada especie (las del juego) cambian el daño.
   - Evolución: Tofu, Buppa y Parker evolucionan (Mistofa, Buclón, Gatumbra) con escena propia.
     En esta prueba al nivel 10 para verla pronto; en el juego es al 16. Video `video/evolucion.mp4`.
 - **Galería de ataques** (`scripts/ataques.gd`): 21 ataques con formas distintas: bumerán de hojas,
