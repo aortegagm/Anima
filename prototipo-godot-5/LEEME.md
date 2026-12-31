@@ -88,6 +88,11 @@ Video: `video/anima_godot_prueba5.mp4` (1080p, con música y sonidos).
   - El laboratorio hace el precalentado, como la escena normal.
   - Cada pista de música tiene su propio reproductor, preparado al cargar. El último tirón
     (83 ms a los 69 s) coincidía con el comienzo de la música de victoria.
+  Resultado de la 5i en el S25+, en frío, calidad alta: promedio 60 FPS (pueblo 61, combate 59),
+  0 % de cuadros bajo 30 FPS y 1 solo tirón (99 ms a los 3 s, durante el título inicial, mientras se
+  precalientan los efectos). En el laboratorio ninguna prueba marca tirón. Meta cumplida en ese equipo.
+  Pendiente posible para equipos más modestos: ~790 llamadas de dibujo en el pueblo; juntar casas,
+  árboles y adornos en menos piezas daría más margen.
   Para exportarla: `godot/exportar_web.sh` (necesita las plantillas web de Godot 4.8).
 - Atajos para revisar: `SALTAR=combate` empieza en el combate; `MEDIR=1` muestra el medidor en la
   computadora e imprime el resumen al salir.
