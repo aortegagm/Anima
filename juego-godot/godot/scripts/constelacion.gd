@@ -25,7 +25,9 @@ static var NODO := {
 	"@": ["start", "", "Origen", 0, "#ffffff"],
 }
 ## los iniciales nuevos todavía no tienen tablero propio en el juego: usan el de un ánima de su tipo
-const PRESTADO := {"tofu": "psiqui", "buppa": "guijin", "parker": "umbrin"}
+const PRESTADO := {"tofu": "psiqui", "buppa": "guijin", "parker": "umbrin", "mistofa": "psiqui", "buclon": "guijin", "gatumbra": "umbrin"}
+## etapa de evolución: los anillos de afuera del tablero se abren al evolucionar
+const ETAPA := {"mistofa": 2, "buclon": 2, "gatumbra": 2}
 
 static var _datos: Dictionary = {}
 static var _cache: Dictionary = {}
@@ -240,7 +242,7 @@ func _estado(n: Dictionary) -> String:
 	var own := _own()
 	if n.id in own:
 		return "activo"
-	if n.stage > 1:
+	if n.stage > ETAPA.get(k, 1):
 		return "etapa"
 	var vecino := false
 	for l in n.links:

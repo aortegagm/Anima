@@ -94,7 +94,14 @@ const ANIMA := {
 	"murcin": ["Murcín", ["sombra", "viento"], ["sombra", "tornado"]],
 	"psiqui": ["Psiqui", ["mente"], ["runa", "zarpazo"]],
 	"escamin": ["Escamín", ["agua"], ["burbuja", "remolino"]],
+	"mistofa": ["Mistofa", ["mente"], ["zarpazo", "runa", "carga", "tornado"]],
+	"buclon": ["Buclón", ["roca"], ["carga", "terremoto", "meteoro", "coraza"]],
+	"gatumbra": ["Gatumbra", ["sombra"], ["zarpazo", "sombra", "enjambre", "carga"]],
 }
+## evoluciones de los iniciales: [en qué se convierte, nivel]. En el juego es al nivel 16;
+## en esta prueba al 10, para poder verla sin jugar tanto.
+const EVO := {"tofu": ["mistofa", 10], "buppa": ["buclon", 10], "parker": ["gatumbra", 10]}
+const EVOLUCIONADAS := ["mistofa", "buclon", "gatumbra"]
 const SALVAJES := ["rabin", "pipio", "larvita", "hongui", "semillin", "voltin", "brisin", "guijin", "umbrin", "murcin", "psiqui", "escamin"]
 
 # ---------------------------------------------------------------- arranque
@@ -386,6 +393,9 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	yo = _luchador(comp, inicial, nivel_yo, "izq")
 	if _hp_yo > 0:
 		yo.hp = _hp_yo
+	if inicial in EVOLUCIONADAS:   # más fuerte después de evolucionar
+		yo.atk *= 1.15
+		yo.def *= 1.15
 	var bo := Constelacion.bonos(inicial, tableros.get(inicial, []))
 	yo.atk *= 1.0 + bo.atk + bo.esp
 	yo.def *= 1.0 + bo.def
@@ -752,6 +762,7 @@ func _fin(gana: Dictionary, pierde: Dictionary) -> void:
 			m.ui.show_big("¡%s sube al nivel %d!" % [yo.nombre, nivel_yo], Color("#ffe080"), 1.8)
 			comp.flash = 1.0
 			await m.wait(1.9)
+		await _evolucionar()
 	else:
 		m.ui.show_big("%s no puede más…" % yo.nombre, Color("#ffb0a0"), 1.8)
 		await m.wait(2.0)
@@ -768,6 +779,48 @@ func _fin(gana: Dictionary, pierde: Dictionary) -> void:
 		await m.ui.close_dialog()
 	_entrenador = null
 	_set_estado("mundo")
+
+## Escena de evolución: el ánima brilla, alterna entre su forma vieja y la nueva cada vez más
+## rápido y aparece convertida.
+func _evolucionar() -> void:
+	var e: Array = EVO.get(inicial, [])
+	if e.is_empty() or nivel_yo < e[1]:
+		return
+	var viejo: String = inicial
+	var nuevo: String = e[0]
+	var nv: String = ANIMA[viejo][0]
+	var nn: String = ANIMA[nuevo][0]
+	comp.view = "frente"
+	comp.play("reposo")
+	m.ui.show_big("¿Eh? ¡%s está evolucionando!" % nv, Color.WHITE, 2.2)
+	m.sfx("alerta", -6.0)
+	await m.wait(1.6)
+	for i in 14:
+		var intervalo := lerpf(0.4, 0.05, float(i) / 13.0)
+		comp.setup("animas", nuevo if i % 2 == 0 else viejo)
+		comp.play("reposo")
+		comp.flash = 0.85
+		if i % 3 == 0:
+			m.fx3.liberar(comp)
+		await m.wait(intervalo)
+	comp.setup("animas", nuevo)
+	comp.play("reposo")
+	m.ui.flash(Color.WHITE, 0.9)
+	m.fx3.liberar(comp)
+	m.fx3.glow(m.fx3.cuerpo(comp, 14), Color(1, 0.95, 0.7, 1), 3.0, 0.6, 2.5)
+	m.shake = 8.0
+	m.sfx("aparece", -4.0)
+	comp.flash = 1.0
+	m.play_music("victoria")
+	tableros[nuevo] = tableros.get(viejo, [])
+	inicial = nuevo
+	if yo:
+		yo.nombre = nn
+		yo.k = nuevo
+	await m.wait(0.6)
+	m.ui.show_big("¡%s evolucionó en %s!" % [nv, nn], Color("#ffe080"), 2.6)
+	m._hops(comp, 2, 18.0)
+	await m.wait(2.8)
 
 ## vuelta al pueblo después del combate
 func _volver(gana: Dictionary, pierde: Dictionary) -> void:
@@ -854,6 +907,24 @@ func _pelear_bot() -> void:
 
 func _bot() -> void:
 	await m.wait(3.0)
+	if OS.get_environment("BOT") == "evo":   # solo la escena de evolución (video)
+		await m.wait(1.0)
+		_set_estado("dialogo")
+		nivel_yo = 10
+		m.cam_follow = comp
+		m.mundo.dist = 15.0
+		await _evolucionar()
+		m.mundo.dist = 20.0
+		m.cam_follow = P
+		_set_estado("mundo")
+		m.play_music("pueblo")
+		_abrir_menu()
+		await m.wait(2.5)
+		_menu._cerrar()
+		await m.wait(0.8)
+		print("evo: ahora es ", inicial)
+		m.get_tree().quit()
+		return
 	if OS.get_environment("BOT") == "constel":   # solo revisa la Constelación (capturas)
 		nivel_yo = 14
 		_abrir_menu()

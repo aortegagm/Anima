@@ -42,7 +42,7 @@ Estados: ✅ hecho (se puede probar) · 🟡 empezado · ⬜ por hacer.
 | Captura | Controlas al entrenador y lanzas esferas en arco (`capture.js`) | 🟡 esfera desde el combate salvaje; falta el lanzamiento en arco controlado (prueba 6) |
 | Combate en el mapa | Pelear en el mismo lugar del mapa, sin cambiar de escena (`fieldbattle.js`) | ⬜ |
 | Entrenadores y jefes | Combates contra personas y líderes de gimnasio (`world.js`, `story.js`) | ⬜ |
-| Experiencia, nivel y evolución | Subir de nivel, aprender ataques, evolucionar (`game.js`) | 🟡 EXP y niveles; faltan ataques nuevos y evolución (prueba 6) |
+| Experiencia, nivel y evolución | Subir de nivel, aprender ataques, evolucionar (`game.js`) | 🟡 EXP, niveles y evolución de los iniciales (en esta prueba al nivel 10); faltan ataques nuevos (prueba 6) |
 
 ## Ánimas
 
