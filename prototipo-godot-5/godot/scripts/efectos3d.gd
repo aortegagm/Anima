@@ -407,19 +407,23 @@ func burbuja(src: Actor, dst: Actor, dur := 0.55, arc := 0.6, size := 0.5) -> vo
 	luz(end, Color(0.5, 0.8, 1), 1.6, 2.5, 0.3)
 
 ## Chorro: rayo de agua que va de la boca al blanco (o al suelo si falla), con espuma, rocío y salpicón.
-func chorro(src: Actor, dst: Actor, dur := 1.0, miss := Vector3.ZERO) -> void:
+## partes: para el laboratorio de tirones; normalmente van todas.
+func chorro(src: Actor, dst: Actor, dur := 1.0, miss := Vector3.ZERO, partes := ["cinta", "gotas", "brillo", "luz"]) -> void:
 	var outer := _cinta("fx_agua", true)
 	var inner := _cinta("fx_agua", true)
 	var foam := _bill("fx_glow", Color(0.7, 0.9, 1, 0.7), 0.6)
 	add_child(foam)
 	var hit := Node3D.new()
 	add_child(hit)
-	var spray := trail(hit, {"tex": "fx_gota", "add": false, "n": 40, "life": 0.6, "r": 0.15, "dir": Vector3(0, 1, 0.4), "spread": 70.0, "v": Vector2(2.0, 4.0), "g": Vector3(0, -9, 0), "s": Vector2(0.08, 0.15), "grad": grad([Color(1, 1, 1, 1), Color(1, 1, 1, 0)], [0.7, 1.0])})
-	var mist := trail(hit, {"tex": "fx_glow", "n": 10, "life": 0.35, "r": 0.15, "v": Vector2(0.4, 1.0), "s": Vector2(0.25, 0.42), "curve": curva([Vector2(0, 0.6), Vector2(1, 1.4)]), "grad": grad([Color(0.5, 0.75, 1, 0.22), Color(0.5, 0.8, 1, 0)])})
-	var l := _luz_nueva()
-	l.light_color = Color(0.5, 0.8, 1)
-	l.light_energy = 1.6
-	l.omni_range = 3.0
+	var con_cinta: bool = "cinta" in partes
+	var con_brillo: bool = "brillo" in partes
+	foam.visible = con_brillo
+	var spray := CPUParticles3D.new() if not "gotas" in partes else trail(hit, {"tex": "fx_gota", "add": false, "n": 40, "life": 0.6, "r": 0.15, "dir": Vector3(0, 1, 0.4), "spread": 70.0, "v": Vector2(2.0, 4.0), "g": Vector3(0, -9, 0), "s": Vector2(0.08, 0.15), "grad": grad([Color(1, 1, 1, 1), Color(1, 1, 1, 0)], [0.7, 1.0])})
+	var mist := CPUParticles3D.new() if not "gotas" in partes else trail(hit, {"tex": "fx_glow", "n": 10, "life": 0.35, "r": 0.15, "v": Vector2(0.4, 1.0), "s": Vector2(0.25, 0.42), "curve": curva([Vector2(0, 0.6), Vector2(1, 1.4)]), "grad": grad([Color(0.5, 0.75, 1, 0.22), Color(0.5, 0.8, 1, 0)])})
+	var l: Node3D = _luz_nueva() if "luz" in partes else Node3D.new()
+	l.set("light_color", Color(0.5, 0.8, 1))
+	l.set("light_energy", 1.6)
+	l.set("omni_range", 3.0)
 	hit.add_child(l)
 	var t := 0.0
 	var n := 14
@@ -445,13 +449,14 @@ func chorro(src: Actor, dst: Actor, dur := 1.0, miss := Vector3.ZERO) -> void:
 			w1.append(0.55 * env * taper * (1.0 + 0.08 * sin(k * 20.0 - t * 40.0)))
 			w2.append(0.22 * env * taper)
 			u.append(k * axis.length() * 0.7 - t * 7.0)
-		outer.trazar(pts, w1, u, Color(0.45, 0.72, 1, 0.6), fwd)
-		inner.trazar(pts, w2, u.map(func(x): return x * 1.3), Color(0.85, 0.95, 1, 0.7), fwd)
+		if con_cinta:
+			outer.trazar(pts, w1, u, Color(0.45, 0.72, 1, 0.6), fwd)
+			inner.trazar(pts, w2, u.map(func(x): return x * 1.3), Color(0.85, 0.95, 1, 0.7), fwd)
 		foam.position = a
 		foam.scale = Vector3.ONE * (0.55 + 0.12 * sin(t * 50.0)) * env
 		hit.position = b
 		ring_t -= dt
-		if ring_t <= 0.0:
+		if ring_t <= 0.0 and con_brillo:
 			ring_t = 0.12
 			glow(b, Color(0.7, 0.9, 1, 0.4 * env), 0.4, 0.18, 2.0, "fx_anillo")
 			if not dst:

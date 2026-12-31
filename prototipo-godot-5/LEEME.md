@@ -58,6 +58,14 @@ Video: `video/anima_godot_prueba5.mp4` (1080p, con música y sonidos).
   - Godot borra el programa de dibujo de un tipo de material cuando no queda ningún material de ese
     tipo, y lo vuelve a armar en el siguiente uso (100–150 ms en el celular). `Efectos3D.vivo()`
     guarda una copia de cada tipo para siempre, así solo se arma una vez, en el precalentado.
+  Resultado de la 5f: no cambió nada (los tirones siguen 16 ms después de «chorro», 140–150 ms).
+  Esa explicación estaba equivocada; el código queda porque no estorba.
+  Versión 5g: «Laboratorio de tirones» en la pantalla de inicio (o `SALTAR=laboratorio`). Lanza cada
+  parte por separado, 3 veces cada una: el sonido, la pose, el chorro entero y cada pieza del chorro
+  (estela, gotas, brillos, luz, nada visible), la cámara lenta, el destello, el texto, el golpe,
+  zarpazo, ascua y polvo. Muestra en pantalla el cuadro más lento tras cada una. Sin tarjeta de video
+  aquí no se nota ningún tirón (todo da 7 ms en la versión sin pantalla), así que el tirón viene del
+  dibujo en el celular y no de la lógica del juego.
   Para exportarla: `godot/exportar_web.sh` (necesita las plantillas web de Godot 4.8).
 - Atajos para revisar: `SALTAR=combate` empieza en el combate; `MEDIR=1` muestra el medidor en la
   computadora e imprime el resumen al salir.

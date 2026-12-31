@@ -253,6 +253,9 @@ func director() -> void:
 	var chi: Actor = A.chica
 	var tom: Actor = A.tomas
 	play_music("pueblo")
+	if Config.laboratorio or OS.get_environment("SALTAR") == "laboratorio":
+		await laboratorio()
+		return
 	if OS.get_environment("SALTAR") == "combate":   # atajo para revisar: directo al combate
 		P.at(Vector2(14.5, 9.2)); tom.at(Vector2(16.0, 9.3)); nin.at(Vector2(13.1, 9.0))
 		cam.position = (arena_c + Vector2(0, -0.6)) * T
@@ -671,3 +674,92 @@ func _hops(a: Actor, n: int, h: float) -> void:
 		tw.tween_property(a, "hop", 0.0, 0.16).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 		await tw.finished
 		await wait(0.08)
+
+
+# ---------------------------------------------------------------- laboratorio de tirones
+## Lanza cada parte de los ataques por separado, 3 veces cada una, y mide el cuadro más lento
+## que viene después. Así se ve en el celular qué parte exacta da el tirón.
+func _medir(f: Callable) -> float:
+	await get_tree().process_frame
+	var ult := Time.get_ticks_usec()
+	f.call()
+	var peor := 0.0
+	for i in 25:
+		await get_tree().process_frame
+		var ahora := Time.get_ticks_usec()
+		peor = maxf(peor, (ahora - ult) / 1000.0)
+		ult = ahora
+	return peor
+
+func laboratorio() -> void:
+	if medidor:
+		medidor.fase = "laboratorio"
+	var P: Actor = A.player
+	var tom: Actor = A.tomas
+	_stop_wander(A.nino)
+	_stop_wander(A.chica)
+	P.at(Vector2(9.3, 10.8)); P.face("lado")
+	tom.at(Vector2(19.7, 10.8)); tom.face("izq")
+	cam.position = (arena_c + Vector2(0, -0.6)) * T
+	cam_to(arena_c + Vector2(0, -0.6))
+	arena_visible = true
+	ign = actor("ignito", "animas", "ignito", Vector2(12.4, 11.0), "lado")
+	fx3.cola(ign)
+	bur = actor("burbujo", "animas", "burbujo", Vector2(16.6, 11.0), "izq")
+	play_music("combate")
+	ui.set_hp("izq", "IGNITO", 7, 26, 26, Color("#f08a2c"))
+	ui.set_hp("der", "BURBUJO", 6, 25, 25, Color("#5a9ee0"))
+	var lbl := Label.new()
+	lbl.position = Vector2(40, 90)
+	lbl.add_theme_font_size_override("font_size", 30)
+	lbl.add_theme_color_override("font_color", Color.WHITE)
+	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	lbl.add_theme_constant_override("outline_size", 8)
+	var caja := StyleBoxFlat.new()
+	caja.bg_color = Color(0.04, 0.06, 0.1, 0.82)
+	caja.set_content_margin_all(18)
+	caja.set_corner_radius_all(10)
+	lbl.add_theme_stylebox_override("normal", caja)
+	var capa := CanvasLayer.new()
+	capa.layer = 11
+	capa.add_child(lbl)
+	add_child(capa)
+	await wait(2.0)
+	var miss := mundo.to3(ign.position + Vector2(-30, 30)) + Vector3(0, 0.1, 0)
+	var pruebas := [
+		["nada (referencia)", func(): pass],
+		["sonido «chorro»", func(): sfx("chorro", -5.0)],
+		["Burbujo: pose de disparo", func(): bur.play("disparar", true, 7.0)],
+		["chorro completo", func(): fx3.chorro(bur, ign, 0.9)],
+		["chorro: solo la estela", func(): fx3.chorro(bur, ign, 0.9, Vector3.ZERO, ["cinta"])],
+		["chorro: solo las gotas", func(): fx3.chorro(bur, ign, 0.9, Vector3.ZERO, ["gotas"])],
+		["chorro: solo los brillos", func(): fx3.chorro(bur, ign, 0.9, Vector3.ZERO, ["brillo"])],
+		["chorro: solo la luz", func(): fx3.chorro(bur, ign, 0.9, Vector3.ZERO, ["luz"])],
+		["chorro: nada visible", func(): fx3.chorro(bur, ign, 0.9, Vector3.ZERO, [])],
+		["chorro que falla (al suelo)", func(): fx3.chorro(bur, null, 0.9, miss)],
+		["cámara lenta", func():
+			Engine.time_scale = 0.3 * VEL
+			get_tree().create_timer(0.17, true, false, true).timeout.connect(func(): Engine.time_scale = VEL)],
+		["destello de pantalla", func(): ui.flash(Color(0.75, 0.9, 1.0), 0.35)],
+		["texto «¡Esquiva perfecta!»", func(): fx.pop_text(body(ign) + Vector2(0, -36), "¡Esquiva perfecta!", Color("#c8ecff"), true)],
+		["golpe a Ignito", func(): hit_actor(ign, 0, "izq")],
+		["zarpazo", func(): fx3.zarpazo(ign, bur)],
+		["ascua", func(): fx3.ascua(ign, bur, 0.32)],
+		["polvo", func(): fx3.polvo(bur, 6)],
+	]
+	var lineas := ["LABORATORIO DE TIRONES · cuadro más lento tras cada prueba (ms)", "(normal: 16-17 ms; un tirón: más de 70)", ""]
+	for pr in pruebas:
+		var vals := []
+		for k in 3:
+			lbl.text = "\n".join(lineas + ["Probando: %s (%d de 3)…" % [pr[0], k + 1]])
+			var ms: float = await _medir(pr[1])
+			vals.append(ms)
+			await wait(1.3)
+		var marca := "   ⟵ TIRÓN" if vals.max() > 60.0 else ""
+		lineas.append("%s:  %s%s" % [pr[0], "  ".join(vals.map(func(v): return "%.0f" % v)), marca])
+		print("LAB ", lineas[-1])
+	lineas.append("")
+	lineas.append("Listo. Mándame una foto de esta pantalla.")
+	lbl.text = "\n".join(lineas)
+	if OS.get_environment("SALTAR") == "laboratorio":
+		get_tree().quit()

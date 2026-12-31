@@ -3,6 +3,7 @@ class_name Config
 
 static var calidad := "alta"      # "alta" (como el video) o "media"
 static var iniciado := false     # ya se pasó por la pantalla de inicio
+static var laboratorio := false  # en vez del video, prueba cada parte de los ataques por separado
 
 static func es_web() -> bool:
 	return OS.has_feature("web")
