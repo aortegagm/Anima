@@ -21,8 +21,11 @@ todo con depósito y precalentado; luces pintadas).
 5. [x] Villa Musgo jugable: joystick, hablar, pasto con ánimas salvajes y combate real controlado por
        el jugador (mover, 4 ataques con recarga, esquivar), rival con táctica. Página para el celular.
 6. [x] Opción de calidad «baja» para celulares de gama media.
-7. [ ] Menús (pausa, equipo, mochila) en video.
-8. [ ] Informe de la mañana con enlaces.
+7. [x] Menús: pausa con Equipo, Mochila y Constelación (jugables, no solo video).
+9. [x] Extra: atrapar ánimas con esferas y equipo de hasta 6.
+10. [x] Extra: Constelación (tablero de crecimiento) con Esencia y nodos.
+11. [x] Extra: evolución de los iniciales con escena propia.
+8. [x] Informe de la mañana: `INFORME.md`.
 
 Probado: galería, desfile y modo jugable sin pantalla (sin errores de script); modo jugable completo
 con un jugador automático (`BOT=1`: habla con Tomás, combate, pasto alto, combate salvaje, pozo);
