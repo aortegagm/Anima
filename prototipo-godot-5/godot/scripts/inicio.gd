@@ -14,7 +14,7 @@ func _ready() -> void:
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(v)
 	v.add_child(_t("ÁNIMA · REGIÓN ALBA", 72, Color(1, 0.86, 0.5)))
-	v.add_child(_t("Prueba 5g · ataques nuevos y prueba de rendimiento", 38, Color(0.85, 0.9, 1)))
+	v.add_child(_t("Prueba 5h · ataques nuevos y prueba de rendimiento", 38, Color(0.85, 0.9, 1)))
 	v.add_child(_t("Pon el celular de lado y elige una calidad para empezar.\nArriba a la izquierda verás los FPS; al final, un resumen.", 30, Color(0.75, 0.78, 0.85)))
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER

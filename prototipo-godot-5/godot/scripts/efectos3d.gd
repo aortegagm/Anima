@@ -20,6 +20,39 @@ func _ready() -> void:
 	quad = QuadMesh.new()
 	quad.size = Vector2(1, 1)
 
+# ---------------------------------------------------------------- depósito de piezas
+## El laboratorio de tirones (prueba 5g) mostró que lo que daba tirón en el celular era crear piezas
+## de dibujo nuevas en cada ataque (estelas, brillos, anillos), no las partículas, que ya se
+## reutilizaban. Aquí cada pieza se crea una vez, se dibuja en el precalentado y después se reutiliza.
+var _pool := {}   # clave -> piezas libres
+
+func _sacar(clave: String, crear: Callable) -> Node3D:
+	var libres: Array = _pool.get(clave, [])
+	var n: Node3D = libres.pop_back() if libres.size() > 0 else crear.call()
+	n.set_meta("pool", clave)
+	n.visible = true
+	n.position = Vector3.ZERO
+	n.rotation = Vector3.ZERO
+	n.scale = Vector3.ONE
+	return n
+
+## Termina un efecto: las piezas reutilizables vuelven al depósito y lo demás se borra.
+func _fin(n: Node) -> void:
+	if not is_instance_valid(n):
+		return
+	if n.has_meta("pool"):
+		if n.get_parent():
+			n.get_parent().remove_child(n)
+		var clave: String = n.get_meta("pool")
+		if not _pool.has(clave):
+			_pool[clave] = []
+		if not n in _pool[clave]:
+			_pool[clave].append(n)
+		return
+	for c in n.get_children():
+		_fin(c)
+	n.queue_free()
+
 # ---------------------------------------------------------------- piezas
 ## Godot borra el programa de dibujo de un tipo de material cuando ya no queda ningún material de ese
 ## tipo, y lo vuelve a armar la próxima vez. En el celular armarlo tarda 100-150 ms: era el tirón al
@@ -130,6 +163,12 @@ func trail(parent: Node3D, o: Dictionary) -> CPUParticles3D:
 	return p
 
 func _bill(tex: String, col: Color, size: float, add := true, encima := true) -> MeshInstance3D:
+	var mi: MeshInstance3D = _sacar("bill %s %s %s" % [tex, add, encima], _bill_nuevo.bind(tex, add, encima))
+	(mi.material_override as StandardMaterial3D).albedo_color = col
+	mi.scale = Vector3.ONE * size
+	return mi
+
+func _bill_nuevo(tex: String, add: bool, encima: bool) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = quad
 	var m := StandardMaterial3D.new()
@@ -140,13 +179,11 @@ func _bill(tex: String, col: Color, size: float, add := true, encima := true) ->
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.billboard_keep_scale = true
 	m.albedo_texture = mundo.tex3(tex)
-	m.albedo_color = col
 	m.disable_receive_shadows = true
 	m.no_depth_test = encima
 	Efectos3D.vivo(m)
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.scale = Vector3.ONE * size
 	return mi
 
 ## destello que crece y se apaga
@@ -158,7 +195,7 @@ func glow(pos: Vector3, col: Color, size: float, life: float, grow := 1.6, tex :
 	var tw := create_tween().set_parallel()
 	tw.tween_property(mi, "scale", Vector3.ONE * size * grow, life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	tw.tween_property(m, "albedo_color:a", 0.0, life).set_ease(Tween.EASE_IN)
-	tw.chain().tween_callback(mi.queue_free)
+	tw.chain().tween_callback(_fin.bind(mi))
 	return mi
 
 ## Luz pintada: un brillo cálido sobre el suelo, debajo del punto, que se suma a lo que hay.
@@ -206,7 +243,9 @@ class LuzFalsa:
 		pool.visible = is_visible_in_tree()
 
 func _luz_nueva() -> LuzFalsa:
-	return LuzFalsa.new(mundo.tex3("brillo"))
+	var l: LuzFalsa = _sacar("luz", func(): return LuzFalsa.new(mundo.tex3("brillo")))
+	l.light_energy = 1.0
+	return l
 
 func luz(pos: Vector3, col: Color, energy: float, rango: float, life: float) -> LuzFalsa:
 	var o := _luz_nueva()
@@ -218,38 +257,134 @@ func luz(pos: Vector3, col: Color, energy: float, rango: float, life: float) -> 
 	add_child(o)
 	var tw := create_tween()
 	tw.tween_property(o, "light_energy", 0.0, life).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-	tw.tween_callback(o.queue_free)
+	tw.tween_callback(_fin.bind(o))
 	return o
 
 ## onda plana en el suelo
+## plano en el suelo (ondas, anillo del aura), del depósito
+func _plano(tex: String, col: Color, add := true) -> MeshInstance3D:
+	var mi: MeshInstance3D = _sacar("plano %s %s" % [tex, add], func():
+		var n := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(2, 2)
+		qm.orientation = PlaneMesh.FACE_Y
+		n.mesh = qm
+		var mt := StandardMaterial3D.new()
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		if add:
+			mt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mt.albedo_texture = mundo.tex3(tex)
+		Efectos3D.vivo(mt)
+		n.material_override = mt
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		return n)
+	(mi.material_override as StandardMaterial3D).albedo_color = col
+	return mi
+
 func onda(pos: Vector3, col: Color, r0: float, r1: float, life: float, tex := "fx_anillo", add := true) -> void:
-	var mi := MeshInstance3D.new()
-	var qm := QuadMesh.new()
-	qm.size = Vector2(2, 2)
-	qm.orientation = PlaneMesh.FACE_Y
-	mi.mesh = qm
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	if add:
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.albedo_texture = mundo.tex3(tex)
-	m.albedo_color = col
-	Efectos3D.vivo(m)
-	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mi := _plano(tex, col, add)
+	var m: StandardMaterial3D = mi.material_override
 	mi.position = Vector3(pos.x, 0.04, pos.z)
 	mi.scale = Vector3(r0, 1, r0 * 0.9)
 	add_child(mi)
 	var tw := create_tween().set_parallel()
 	tw.tween_property(mi, "scale", Vector3(r1, 1, r1 * 0.9), life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tw.tween_property(m, "albedo_color:a", 0.0, life).set_ease(Tween.EASE_IN)
-	tw.chain().tween_callback(mi.queue_free)
+	tw.chain().tween_callback(_fin.bind(mi))
 
-## cinta que mira a la cámara (tajos, chorro): se redibuja cada cuadro
+## Cinta que mira a la cámara (tajos, chorro). Antes se rehacía la figura en cada cuadro; ahora es
+## una tira fija de 24 columnas y el programa de dibujo la acomoda a los puntos que se le pasan.
+const CINTA_N := 24
+const CINTA_SH := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_test_disabled, shadows_disabled, MEZCLA;
+uniform sampler2D tex : source_color, filter_linear, repeat_enable;
+uniform vec4 col = vec4(1.0);
+uniform vec4 pw[24];   // xyz: punto, w: ancho (todo en vec4: las listas de vec3 o float se leen mal en algunos equipos)
+uniform vec4 uu[6];    // coordenada a lo largo, 4 por casilla
+uniform vec3 fwd = vec3(0.0, 0.0, -1.0);
+uniform int n = 0;
+void vertex() {
+	int last = max(n - 1, 0);
+	int i = min(int(round(UV.x * 23.0)), last);
+	vec3 a = pw[max(i - 1, 0)].xyz;
+	vec3 b = pw[min(i + 1, last)].xyz;
+	vec3 d = cross(b - a, fwd);
+	float l = length(d);
+	vec3 side = (l > 0.00001 ? d / l : vec3(0.0)) * pw[i].w * 0.5;
+	VERTEX = pw[i].xyz + side * (UV.y < 0.5 ? 1.0 : -1.0);
+	UV = vec2(uu[i / 4][i % 4], UV.y);
+}
+void fragment() {
+	vec4 t = texture(tex, UV);
+	ALBEDO = t.rgb * col.rgb;
+	ALPHA = t.a * col.a;
+}
+"""
+static var _cinta_sh := {}
+static var _cinta_malla: ArrayMesh
+
 class Cinta:
 	extends MeshInstance3D
+	var mat := ShaderMaterial.new()
+	func _init(tex: Texture2D, add := true) -> void:
+		if Efectos3D._cinta_malla == null:
+			var v := PackedVector3Array()
+			var uv := PackedVector2Array()
+			var idx := PackedInt32Array()
+			for c in CINTA_N:
+				for r in 2:
+					v.append(Vector3(c, r, 0))
+					uv.append(Vector2(float(c) / (CINTA_N - 1), r))
+			for c in CINTA_N - 1:
+				var k := c * 2
+				idx.append_array([k, k + 1, k + 2, k + 1, k + 3, k + 2])
+			var arr := []
+			arr.resize(Mesh.ARRAY_MAX)
+			arr[Mesh.ARRAY_VERTEX] = v
+			arr[Mesh.ARRAY_TEX_UV] = uv
+			arr[Mesh.ARRAY_INDEX] = idx
+			Efectos3D._cinta_malla = ArrayMesh.new()
+			Efectos3D._cinta_malla.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var modo := "blend_add" if add else "blend_mix"
+		if not Efectos3D._cinta_sh.has(modo):
+			var sh := Shader.new()
+			sh.code = CINTA_SH.replace("MEZCLA", modo)
+			Efectos3D._cinta_sh[modo] = sh
+		mat.shader = Efectos3D._cinta_sh[modo]
+		mat.set_shader_parameter("tex", tex)
+		mesh = Efectos3D._cinta_malla
+		material_override = mat
+		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		custom_aabb = AABB(Vector3(-200, -200, -200), Vector3(400, 400, 400))
+	# pts: puntos centrales; w: ancho en cada uno; u: coordenada a lo largo; fwd: hacia dónde mira la cámara
+	func trazar(pts: Array, w: Array, u: Array, col: Color, fwd: Vector3) -> void:
+		var n := mini(pts.size(), CINTA_N)
+		var pw := PackedVector4Array()
+		pw.resize(CINTA_N)
+		var uf := PackedFloat32Array()
+		uf.resize(CINTA_N)
+		for i in n:
+			var q: Vector3 = pts[i]
+			pw[i] = Vector4(q.x, q.y, q.z, float(w[i]))
+			uf[i] = u[i]
+		var uv4 := PackedVector4Array()
+		uv4.resize(CINTA_N / 4)
+		for k in CINTA_N / 4:
+			uv4[k] = Vector4(uf[k * 4], uf[k * 4 + 1], uf[k * 4 + 2], uf[k * 4 + 3])
+		mat.set_shader_parameter("pw", pw)
+		mat.set_shader_parameter("uu", uv4)
+		mat.set_shader_parameter("col", col)
+		mat.set_shader_parameter("fwd", fwd)
+		mat.set_shader_parameter("n", n if n >= 2 else 0)
+
+
+## Versión anterior de la cinta (figura nueva en cada cuadro). Solo para comparar: CINTA_VIEJA=1.
+class CintaVieja:
+	extends MeshInstance3D
 	var im := ImmediateMesh.new()
+	var mat := ShaderMaterial.new()   # sin uso; está para que _cinta trate igual a las dos
 	func _init(tex: Texture2D, add := true) -> void:
 		mesh = im
 		var m := StandardMaterial3D.new()
@@ -262,10 +397,8 @@ class Cinta:
 		m.vertex_color_use_as_albedo = true
 		m.albedo_texture = tex
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-		Efectos3D.vivo(m)
 		material_override = m
 		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# pts: puntos centrales; w: ancho en cada uno; u: coordenada a lo largo; side: hacia dónde se abre
 	func trazar(pts: Array, w: Array, u: Array, col: Color, fwd: Vector3) -> void:
 		im.clear_surfaces()
 		if pts.size() < 2:
@@ -283,8 +416,13 @@ class Cinta:
 			im.surface_add_vertex(pts[i] - side)
 		im.surface_end()
 
-func _cinta(tex: String, add := true) -> Cinta:
-	var c := Cinta.new(mundo.tex3(tex), add)
+static var _vieja := OS.get_environment("CINTA_VIEJA") != ""
+func _cinta(tex: String, add := true) -> Node3D:
+	var c: Node3D = _sacar("cinta %s %s" % [tex, add], func(): return CintaVieja.new(mundo.tex3(tex), add) if _vieja else Cinta.new(mundo.tex3(tex), add))
+	if c is Cinta:
+		c.mat.set_shader_parameter("n", 0)
+	else:
+		c.im.clear_surfaces()
 	add_child(c)
 	return c
 
@@ -376,7 +514,7 @@ func ascua(src: Actor, dst: Actor, dur := 0.42, miss := Vector3.ZERO) -> void:
 	core.visible = false
 	core2.visible = false
 	l.visible = false
-	get_tree().create_timer(1.2).timeout.connect(b.queue_free)
+	get_tree().create_timer(1.2).timeout.connect(_fin.bind(b))
 	explosion(end, 1.0 if dst else 0.8)
 
 ## Burbuja: pompa translúcida que se bambolea en el aire y revienta en gotas.
@@ -400,7 +538,7 @@ func burbuja(src: Actor, dst: Actor, dur := 0.55, arc := 0.6, size := 0.5) -> vo
 		b.scale = Vector3(size * (1.0 + wob), size * (1.0 - wob), size)
 	tr.emitting = false
 	b.visible = false
-	get_tree().create_timer(0.5).timeout.connect(b.queue_free)
+	get_tree().create_timer(0.5).timeout.connect(_fin.bind(b))
 	glow(end, Color(0.85, 0.95, 1, 1), 0.6, 0.2, 2.2, "fx_anillo")
 	glow(end, Color(0.5, 0.8, 1, 0.8), 0.9, 0.25, 1.4)
 	burst(end, {"tex": "fx_gota", "add": false, "n": 14, "life": 0.55, "v": Vector2(1.5, 3.2), "g": Vector3(0, -9, 0), "s": Vector2(0.09, 0.15), "curve": curva([Vector2(0, 1), Vector2(1, 0.6)]), "grad": grad([Color(1, 1, 1, 1), Color(1, 1, 1, 0)], [0.7, 1.0])})
@@ -464,10 +602,10 @@ func chorro(src: Actor, dst: Actor, dur := 1.0, miss := Vector3.ZERO, partes := 
 	spray.emitting = false
 	mist.emitting = false
 	l.visible = false
-	outer.queue_free()
-	inner.queue_free()
-	foam.queue_free()
-	get_tree().create_timer(0.8).timeout.connect(hit.queue_free)
+	_fin(outer)
+	_fin(inner)
+	_fin(foam)
+	get_tree().create_timer(0.8).timeout.connect(_fin.bind(hit))
 
 ## Zarpazo: tres tajos de luz que barren al rival en diagonal, chispas y golpe seco.
 func zarpazo(src: Actor, dst: Actor) -> void:
@@ -505,8 +643,8 @@ func _tajo(c: Vector3, rgt: Vector3, up: Vector3, fwd: Vector3, col: Color, size
 			u.append(float(i) / (n - 1))
 		cin.trazar(pts, w, u, Color(col.r, col.g, col.b, col.a * fade), fwd)
 		core.trazar(pts, w.map(func(x): return x * 0.38), u, Color(1, 1, 1, fade), fwd)
-	cin.queue_free()
-	core.queue_free()
+	_fin(cin)
+	_fin(core)
 
 ## Colmillo ígneo: dos mandíbulas de fuego que se cierran sobre el rival y una gran explosión.
 func colmillo(src: Actor, dst: Actor) -> void:
@@ -545,8 +683,8 @@ func _mandibula(c: Vector3, rgt: Vector3, up: Vector3, fwd: Vector3, s: float) -
 			u.append(q)
 		cin.trazar(pts, w, u, Color(1, 0.5 + 0.3 * fade, 0.2, fade), fwd)
 		core.trazar(pts, w.map(func(x): return x * 0.35), u, Color(1, 0.95, 0.8, fade), fwd)
-	cin.queue_free()
-	core.queue_free()
+	_fin(cin)
+	_fin(core)
 
 ## Aura ígnea: anillo de fuego en el suelo, llamas que suben alrededor y luz que late.
 func aura(a: Actor, dur := 1.3) -> void:
@@ -556,19 +694,8 @@ func aura(a: Actor, dur := 1.3) -> void:
 	var fl := trail(piv, {"tex": "fx_llama", "frames": 8, "n": 36, "life": 0.55, "ring": 0.75, "dir": Vector3.UP, "spread": 12.0, "v": Vector2(1.5, 2.6), "g": Vector3(0, 1.0, 0), "s": Vector2(0.35, 0.6), "grad": grad(FUEGO)})
 	var em := trail(piv, {"tex": "fx_glow", "n": 20, "life": 1.0, "ring": 0.6, "dir": Vector3.UP, "spread": 25.0, "v": Vector2(1.0, 2.5), "s": Vector2(0.05, 0.1), "grad": grad([Color(1, 0.9, 0.5, 1), Color(1, 0.4, 0.1, 0)])})
 	onda(pies(a), Color(1, 0.55, 0.2, 1), 0.2, 1.6, 0.5)
-	var ring := MeshInstance3D.new()
-	var qm := QuadMesh.new()
-	qm.size = Vector2(2, 2)
-	qm.orientation = PlaneMesh.FACE_Y
-	ring.mesh = qm
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.albedo_texture = mundo.tex3("fx_anillo")
-	m.albedo_color = Color(1, 0.5, 0.15, 0.75)
-	Efectos3D.vivo(m)
-	ring.material_override = m
+	var ring := _plano("fx_anillo", Color(1, 0.5, 0.15, 0.75))
+	var m: StandardMaterial3D = ring.material_override
 	ring.position = Vector3(0, 0.05, 0)
 	piv.add_child(ring)
 	var l := _luz_nueva()
@@ -594,7 +721,7 @@ func aura(a: Actor, dur := 1.3) -> void:
 	l.visible = false
 	ring.visible = false
 	g.visible = false
-	get_tree().create_timer(1.0).timeout.connect(piv.queue_free)
+	get_tree().create_timer(1.0).timeout.connect(_fin.bind(piv))
 
 # ---------------------------------------------------------------- precalentado
 ## El celular arma cada tipo de material la primera vez que se dibuja, y eso da un tirón.
@@ -608,20 +735,39 @@ func precalentar() -> void:
 		var q: Dictionary = o.duplicate()
 		q.merge({"n": 2, "life": 0.5, "v": Vector2(0, 0.1), "s": Vector2(0.2, 0.2), "grad": nada})
 		burst(p, q)
-	for t in ["fx_glow", "fx_anillo"]:
-		glow(p, Color(1, 1, 1, 0.004), 0.3, 0.5, 1.0, t)
-	var b := _bill("fx_burbuja", Color(1, 1, 1, 0.004), 0.3, false, false)
-	b.position = p
-	add_child(b)
-	onda(p, Color(1, 1, 1, 0.004), 0.2, 0.3, 0.5)
-	var cins := [_cinta("fx_tajo"), _cinta("fx_agua")]
-	for c in cins:
-		c.trazar([p, p + cb.x * 0.3], [0.1, 0.1], [0.0, 1.0], Color(1, 1, 1, 0.004), -cb.z)
-	luz(p, Color.WHITE, 0.03, 1.0, 0.5)
+	# llena el depósito: cada pieza se crea ahora y se dibuja una vez, casi transparente
+	var piezas: Array = []
+	var casi := Color(1, 1, 1, 0.004)
+	for k in 14:
+		piezas.append(_bill("fx_glow", casi, 0.3))
+	for k in 6:
+		piezas.append(_bill("fx_anillo", casi, 0.3))
+	for k in 3:
+		piezas.append(_bill("fx_burbuja", casi, 0.3, false, false))
+	for k in 8:
+		piezas.append(_plano("fx_anillo", casi))
+	for k in 10:
+		piezas.append(_luz_nueva())
+	for pz in piezas:
+		pz.position = p
+		add_child(pz)
+	for pz in piezas:
+		if pz is LuzFalsa:
+			pz.light_energy = 0.03
+	for k in 8:
+		var c := _cinta("fx_tajo")
+		c.trazar([p, p + cb.x * 0.3], [0.1, 0.1], [0.0, 1.0], casi, -cb.z)
+		piezas.append(c)
+	for k in 4:
+		var c := _cinta("fx_agua")
+		c.trazar([p, p + cb.x * 0.3], [0.1, 0.1], [0.0, 1.0], casi, -cb.z)
+		piezas.append(c)
+	# el texto grande de combate también tarda la primera vez (se arman las letras)
+	if main.has_method("_precalentar_textos"):
+		main._precalentar_textos()
 	await get_tree().create_timer(0.6).timeout
-	b.queue_free()
-	for c in cins:
-		c.queue_free()
+	for pz in piezas:
+		_fin(pz)
 
 # ---------------------------------------------------------------- cola de Ignito
 const TAIL := {"lado": Vector2(-22, -50), "izq": Vector2(22, -50), "frente": Vector2(9, -48), "espalda": Vector2(4, -42)}

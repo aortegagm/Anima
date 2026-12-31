@@ -66,6 +66,19 @@ Video: `video/anima_godot_prueba5.mp4` (1080p, con música y sonidos).
   zarpazo, ascua y polvo. Muestra en pantalla el cuadro más lento tras cada una. Sin tarjeta de video
   aquí no se nota ningún tirón (todo da 7 ms en la versión sin pantalla), así que el tirón viene del
   dibujo en el celular y no de la lógica del juego.
+  Resultado del laboratorio en el S25+ (cuadro más lento, 3 veces): sin tirón el sonido, la pose,
+  las gotas, la luz, el chorro «sin nada visible», la cámara lenta, el destello, el golpe y el
+  polvo (15–36 ms). Con tirón: chorro completo 170/106/63, solo la estela 59–65, solo los brillos
+  64–103, chorro al suelo 111–127, zarpazo 86–113, ascua 76–102, y el texto «¡Esquiva perfecta!»
+  solo la primera vez (187). Lo común: crear piezas de dibujo nuevas (estelas, brillos, anillos);
+  las partículas, que ya reutilizaban su material, iban bien.
+  Versión 5h:
+  - Depósito de piezas (`_sacar`/`_fin` en `efectos3d.gd`): brillos, anillos del suelo, luces
+    pintadas y estelas se crean y dibujan una vez en el precalentado y después se reutilizan.
+  - La estela ya no rehace su figura en cada cuadro: es una tira fija de 24 columnas que un programa
+    de dibujo propio acomoda a los puntos (`CINTA_SH`). Los datos van en listas de vec4. Con
+    `CINTA_VIEJA=1` se usa la estela anterior; grabadas igual, se ven idénticas.
+  - Los textos de combate se dibujan una vez fuera de la pantalla al cargar.
   Para exportarla: `godot/exportar_web.sh` (necesita las plantillas web de Godot 4.8).
 - Atajos para revisar: `SALTAR=combate` empieza en el combate; `MEDIR=1` muestra el medidor en la
   computadora e imprime el resumen al salir.

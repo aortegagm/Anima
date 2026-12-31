@@ -763,3 +763,9 @@ func laboratorio() -> void:
 	lbl.text = "\n".join(lineas)
 	if OS.get_environment("SALTAR") == "laboratorio":
 		get_tree().quit()
+
+## Lo llama fx3.precalentar(): textos de combate dibujados una vez fuera de la pantalla, porque la
+## primera vez daban tirón (laboratorio 5g: 187 ms con «¡Esquiva perfecta!»).
+func _precalentar_textos() -> void:
+	fx.pop_text(Vector2(-400, -400), "¡Esquiva perfecta! ¡Esquivó! 0123456789", Color("#c8ecff"), true)
+	fx.pop_text(Vector2(-400, -300), "¡Ataque sube! ¡Muy eficaz! 0123456789", Color.WHITE)
