@@ -59,6 +59,8 @@ func abrir(jugar) -> void:
 	j = jugar
 	_cargar()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	position = Vector2.ZERO
+	size = Vector2(1920, 1080)   # su padre es una capa (no un Control): sin esto mide 0 y no recibe toques
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	j.guardar_lider()

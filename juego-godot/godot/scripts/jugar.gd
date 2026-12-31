@@ -1000,6 +1000,23 @@ func _bot() -> void:
 		print("constel: bonos ", Constelacion.bonos(inicial, tableros[inicial]))
 		m.get_tree().quit()
 		return
+	if OS.get_environment("BOT") == "clic":   # prueba de clics de verdad sobre el menú
+		_abrir_menu()
+		await m.wait(1.0)
+		for pt in [Vector2(1665, 351), Vector2(1100, 260), Vector2(1700, 1010), Vector2(1665, 275), Vector2(1200, 260), Vector2(1500, 280)]:
+			for down in [true, false]:
+				var ev := InputEventMouseButton.new()
+				ev.button_index = MOUSE_BUTTON_LEFT
+				ev.pressed = down
+				ev.position = pt
+				ev.global_position = pt
+				Input.parse_input_event(ev)
+				await m.wait(0.1)
+			await m.wait(0.5)
+			print("clic: ", pt, " -> pantalla ", _menu.pant, " bolsillo ", _menu._bolsillo, " popup ", _menu._popup.size(), " sel ", _menu._sel)
+			print("menu rect ", _menu.get_global_rect(), " vis ", _menu.is_visible_in_tree(), " ventana ", m.get_window().size, " hover ", m.get_viewport().gui_get_hovered_control())
+		m.get_tree().quit()
+		return
 	if OS.get_environment("BOT") == "menu":   # recorre los menús (capturas)
 		_hp_yo = 31
 		equipo.append({"k": "burbujo", "nivel": 6, "exp": 20, "hp": 12})

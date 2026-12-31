@@ -171,6 +171,8 @@ func abrir(jugar) -> void:
 	k = j.inicial
 	B = tablero(k)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	position = Vector2.ZERO
+	size = Vector2(1920, 1080)   # su padre es una capa (no un Control): sin esto mide 0 y no recibe toques
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	if B.is_empty():
 		queue_free()
