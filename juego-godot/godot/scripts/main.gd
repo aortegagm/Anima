@@ -37,7 +37,14 @@ func _ready() -> void:
 	print("main: armando escena")
 	rng.seed = 7
 	Engine.time_scale = VEL
-	L = Arte.json("res://datos/villa.json")
+	var jugando := Config.modo == "jugar" or OS.get_environment("SALTAR") == "jugar"
+	if OS.get_environment("MAPA") != "" and not Config.iniciado:
+		Config.mapa = OS.get_environment("MAPA")
+	if OS.get_environment("CONTINUAR") != "" and not Config.iniciado and Partida.existe():   # pruebas: seguir la partida guardada
+		Config.continuar = true
+		Config.mapa = Partida.cargar().get("mapa", "villa")
+		Config.iniciado = true
+	L = Arte.json("res://datos/%s.json" % (Config.mapa if jugando else "villa"))
 	var meta: Dictionary = Arte.json("res://arte/props.json")
 	# el pueblo en 3D real; lo 2D (efectos, círculo del combate, textos) se dibuja encima, alineado
 	mundo = Mundo3D.new()
@@ -143,6 +150,11 @@ func actor(name: String, folder: String, key: String, p: Vector2, v := "frente")
 	return a
 
 func _cast() -> void:
+	if Config.modo == "jugar" or OS.get_environment("SALTAR") == "jugar":   # la gente de cada mapa sale de sus datos
+		actor("player", "gente", "player", Vector2(24.5, 20.15), "frente")
+		for g in L.get("gente", []):
+			actor(g.id, "gente", g.look, Vector2(g.x, g.y), g.vista)
+		return
 	actor("player", "gente", "player", Vector2(24.5, 20.15), "frente")
 	actor("abuela", "gente", "abuela", Vector2(9.5, 15.9), "frente")
 	actor("nino", "gente", "nino", Vector2(11.5, 8.7), "lado")
@@ -254,6 +266,9 @@ func _draw_arena() -> void:
 	arena.draw_line((c + Vector2(0, -ry + 6)).round(), (c + Vector2(0, ry - 6)).round(), Color(1, 1, 1, 0.22 * arena_on), 1.0)
 
 func wait(s: float) -> void:
+	if not is_inside_tree():   # la escena ya se cambió (otro mapa): no hay a quién esperar
+		await Engine.get_main_loop().process_frame
+		return
 	await get_tree().create_timer(s).timeout
 
 func cam_to(p: Vector2, spd := 3.0) -> void:
@@ -264,10 +279,10 @@ func cam_to(p: Vector2, spd := 3.0) -> void:
 # ---------------------------------------------------------------- guion
 func director() -> void:
 	var P: Actor = A.player
-	var abu: Actor = A.abuela
-	var nin: Actor = A.nino
-	var chi: Actor = A.chica
-	var tom: Actor = A.tomas
+	var abu: Actor = A.get("abuela")
+	var nin: Actor = A.get("nino")
+	var chi: Actor = A.get("chica")
+	var tom: Actor = A.get("tomas")
 	play_music("pueblo")
 	if Config.laboratorio or OS.get_environment("SALTAR") == "laboratorio":
 		await laboratorio()
@@ -275,9 +290,6 @@ func director() -> void:
 	if Config.modo == "jugar" or OS.get_environment("SALTAR") == "jugar":
 		jugar = Jugar.new()
 		add_child(jugar)
-		_wander(A.nino, [Vector2(11.5, 8.8), Vector2(9.6, 8.8), Vector2(9.6, 8.3), Vector2(10.9, 8.3), Vector2(10.9, 8.8)], 40.0)
-		_wander(A.chica, [Vector2(23.0, 14.5), Vector2(26.0, 14.5), Vector2(26.0, 13.6), Vector2(22.0, 13.6)], 34.0)
-		A.tomas.at(Vector2(17.1, 9.3)); A.tomas.face("frente")
 		await jugar.empezar(self, OS.get_environment("INICIAL") if OS.get_environment("INICIAL") != "" else Config.inicial)
 		return
 	if Config.modo == "galeria" or OS.get_environment("SALTAR") == "galeria":

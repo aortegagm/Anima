@@ -422,7 +422,7 @@ func _pausa() -> void:
 	R(rx + 1, ry + 23, rw - 2, 1, "#6c8cd8")
 	T("Villa Musgo", rx + 6, ry + 3, "#ffffff")
 	T("$%d" % j.dinero, rx + 6, ry + 12, "#ffe080")
-	T("★0", rx + rw - 6, ry + 12, "#ffd048", 2)
+	T("★%d" % j.medallas(), rx + rw - 6, ry + 12, "#ffd048", 2)
 	for i in it.size():
 		var y := ry + 27 + i * 17
 		var sel: bool = i == _ip
@@ -440,7 +440,7 @@ func _pausa() -> void:
 			_ip = ii
 			_elegir_pausa(k))
 	# objetivo actual (abajo a la izquierda)
-	var obj: String = "Habla con Tomás en la plaza y gánale un combate." if not j._gano_tomas else "Busca ánimas en el pasto alto y atrápalas."
+	var obj: String = j.objetivo()
 	var lineas := partir(obj, 280)
 	var h := 18.0 + lineas.size() * 11
 	caja(4, 240 - h - 4, 300, h, "dark")
@@ -877,8 +877,9 @@ func _tarjeta() -> void:
 	var med := [["med_raiz", "Raíz"], ["med_pena", "Peña"], ["med_oleaje", "Oleaje"], ["med_ascua", "Ascua"], ["med_cefiro", "Céfiro"], ["med_aurora", "Aurora"]]
 	for k in med.size():
 		var x := 26.0 + k * 46
-		I(tex(med[k][0]), x + 4, 152, 32, 32, Color(0.5, 0.48, 0.62, 0.45))
-		T(med[k][1], x + 20, 190, "#a098b8", 1)
+		var tiene: bool = k < j.medallas()
+		I(tex(med[k][0]), x + 4, 152, 32, 32, Color.WHITE if tiene else Color(0.5, 0.48, 0.62, 0.45))
+		T(med[k][1], x + 20, 190, "#2a2236" if tiene else "#a098b8", 1)
 	boton("CERRAR", 128, 200, 64, 18, func(): _atras(), false)
 
 # ---------------------------------------------------------------- ventanita de opciones

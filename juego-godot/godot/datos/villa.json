@@ -38,7 +38,8 @@
    "sprite": "gimnasio",
    "door": 3,
    "wall_h": 2.4,
-   "roof_h": 1.5
+   "roof_h": 1.5,
+   "a": "gimnasio"
   },
   {
    "x": 4,
@@ -1279,6 +1280,274 @@
    "x": 7.0,
    "y": 20.75,
    "solid": true
+  }
+ ],
+ "id": "villa",
+ "nombre": "Villa Musgo",
+ "suelo": "suelo_villa",
+ "musica": "pueblo",
+ "inicio": [
+  24.5,
+  20.6,
+  "frente"
+ ],
+ "pozo": [
+  19.2,
+  16.6
+ ],
+ "pasto": [
+  [
+   16.0,
+   17.0,
+   4.2,
+   3.4
+  ]
+ ],
+ "centro_pasto": [
+  16.4,
+  18.9
+ ],
+ "centro_combate": [
+  14.5,
+  10.8
+ ],
+ "salvajes": [
+  [
+   "rabin",
+   4,
+   7,
+   1
+  ],
+  [
+   "pipio",
+   4,
+   7,
+   1
+  ],
+  [
+   "larvita",
+   4,
+   7,
+   1
+  ],
+  [
+   "hongui",
+   4,
+   7,
+   1
+  ],
+  [
+   "semillin",
+   4,
+   7,
+   1
+  ],
+  [
+   "voltin",
+   4,
+   7,
+   1
+  ],
+  [
+   "brisin",
+   4,
+   7,
+   1
+  ],
+  [
+   "guijin",
+   4,
+   7,
+   1
+  ],
+  [
+   "umbrin",
+   4,
+   7,
+   1
+  ],
+  [
+   "murcin",
+   4,
+   7,
+   1
+  ],
+  [
+   "psiqui",
+   4,
+   7,
+   1
+  ],
+  [
+   "escamin",
+   4,
+   7,
+   1
+  ]
+ ],
+ "salidas": [
+  {
+   "rect": [
+    13.6,
+    23.4,
+    2.8,
+    1.0
+   ],
+   "a": "ruta1",
+   "llegada": [
+    9.9,
+    2.4,
+    "frente"
+   ]
+  },
+  {
+   "rect": [
+    28.6,
+    11.6,
+    1.6,
+    1.8
+   ],
+   "aviso": "Un árbol caído bloquea la Ruta 2.",
+   "aviso_flag": "medalla_raiz",
+   "aviso_si": "El árbol de la Ruta 2 ya no está, pero el camino aún no está listo en esta prueba.",
+   "vuelve": [
+    27.6,
+    12.6,
+    "izq"
+   ]
+  }
+ ],
+ "carteles": [
+  {
+   "x": 17.5,
+   "y": 8.3,
+   "texto": "GIMNASIO DE VILLA MUSGO · Líder: Hiedra · «La paciencia de las raíces.»"
+  },
+  {
+   "x": 17.5,
+   "y": 21.3,
+   "texto": "VILLA MUSGO · Un rincón verde y tranquilo."
+  }
+ ],
+ "objetos": [],
+ "gente": [
+  {
+   "id": "abuela",
+   "look": "abuela",
+   "x": 9.5,
+   "y": 15.9,
+   "vista": "frente",
+   "nombre": "Abuela Rosa",
+   "dice": [
+    "¡Qué alegría verte! El pasto alto junto al pozo está lleno de ánimas salvajes.",
+    "Si tu ánima se cansa, el agua del pozo la deja como nueva.",
+    "Las ánimas de tipo Fuego derriten a las de Planta. Hiedra, la líder del gimnasio, usa ánimas de Planta."
+   ]
+  },
+  {
+   "id": "nino",
+   "look": "nino",
+   "x": 11.5,
+   "y": 8.7,
+   "vista": "lado",
+   "nombre": "Tito",
+   "ruta": [
+    [
+     11.5,
+     8.8
+    ],
+    [
+     9.6,
+     8.8
+    ],
+    [
+     9.6,
+     8.3
+    ],
+    [
+     10.9,
+     8.3
+    ],
+    [
+     10.9,
+     8.8
+    ]
+   ],
+   "vel": 40,
+   "dice": [
+    "¡Tomás dice que nadie le gana! Está frente al gimnasio.",
+    "¡Cuando sea mayor quiero ser líder de gimnasio!"
+   ]
+  },
+  {
+   "id": "chica",
+   "look": "chica",
+   "x": 23.0,
+   "y": 14.5,
+   "vista": "izq",
+   "nombre": "Clara",
+   "ruta": [
+    [
+     23.0,
+     14.5
+    ],
+    [
+     26.0,
+     14.5
+    ],
+    [
+     26.0,
+     13.6
+    ],
+    [
+     22.0,
+     13.6
+    ]
+   ],
+   "vel": 34,
+   "dice": [
+    "¿Sabías que puedes esquivar justo antes del golpe? Si lo haces a tiempo, todo va más lento.",
+    "Al sur está la Ruta 1. Dicen que hay entrenadores esperando en el camino."
+   ]
+  },
+  {
+   "id": "tomas",
+   "look": "tomas",
+   "x": 17.1,
+   "y": 9.3,
+   "vista": "frente",
+   "nombre": "Tomás",
+   "entrenador": {
+    "titulo": "Tomás",
+    "equipo": [
+     [
+      "burbujo",
+      8
+     ]
+    ],
+    "ve": 0,
+    "flag": "tomas",
+    "intro": [
+     "¿Tú también tienes un ánima? ¡Mi Burbujo y yo te retamos!"
+    ],
+    "pierde": "¡Qué combate! Tu ánima es increíble.",
+    "despues": "¡Hiedra te espera en el gimnasio! Si quieres entrenar antes, la Ruta 1 está al sur.",
+    "premio": 300,
+    "despues_medalla": "¡¿Le ganaste a Hiedra?! Mi Burbujo y yo vamos a entrenar el doble. ¡La próxima vez no te será tan fácil!"
+   }
+  },
+  {
+   "id": "obrero",
+   "look": "worker",
+   "x": 27.4,
+   "y": 12.7,
+   "vista": "izq",
+   "nombre": "Obrero",
+   "oculto_si": "medalla_raiz",
+   "dice": [
+    "Un árbol caído bloquea la Ruta 2.",
+    "La líder Hiedra sabe cómo moverlo… pero solo ayuda a quien gana su medalla."
+   ]
   }
  ]
 }

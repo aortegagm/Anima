@@ -24,10 +24,19 @@ Se va pasando el juego actual pieza por pieza; la lista completa está en `MECAN
     Esencia, Llaves y bonos a la izquierda; tablero con los íconos de cada nodo; detalle abajo con
     botón ACTIVAR (o tocar dos veces el nodo). En los nodos de ataque, una demostración pequeña del
     ataque (tu ánima contra un ánima de práctica) que se abre en grande al tocarla; al activarlo se
-    aprende y, si ya sabe 4, eliges cuál olvidar. Estadísticas, talentos, nodo clave y ataques
-    nuevos cuentan en el combate. Las estadísticas de cada especie (las del juego) cambian el daño.
-  - Evolución: Tofu, Buppa y Parker evolucionan (Mistofa, Buclón, Gatumbra) con escena propia.
-    En esta prueba al nivel 10 para verla pronto; en el juego es al 16. Video `video/evolucion.mp4`.
+    aprende y, si ya sabe 4, eliges cuál olvidar. Todos los nodos cuentan en el combate (PS y
+    Vitalidad suben la vida, Velocidad mueve y recarga más rápido). Tofu, Buppa y Parker tienen
+    tablero propio: Velo Lunar, Raíz de Piedra y Callejón Nocturno. Las estadísticas de cada especie (las del juego) cambian el daño.
+  - Evolución: Tofu, Buppa y Parker evolucionan (Mistofa, Buclón, Gatumbra) al nivel 16, como en
+    el juego, con escena propia. Video `video/evolucion.mp4`.
+- **Mapas y partida guardada** (`godot/datos/*.json`, generados por `blender/mapas.py`, sin Blender):
+  Villa Musgo, **Ruta 1** (al sur: pasto alto, objetos, entrenadores Leo y Sara que te retan si te
+  ven) y el **Gimnasio Musgo** (entrando por la puerta del gimnasio: jardineros Flor y Olmo, la guía
+  que cura y la líder **Hiedra** con 3 ánimas de Planta; al ganar, la Medalla Raíz en la Ficha).
+  Cada mapa trae su gente, carteles, salidas, pasto y ánimas salvajes en sus datos. Los personajes
+  nuevos salen de `assets/personajes` (`blender/gente_js.py`). Al perder vuelves al pozo.
+  La partida se guarda sola (al cambiar de mapa, tras cada combate, al cerrar el menú y cada 20 s;
+  `godot/scripts/partida.gd`) y la pantalla de inicio ofrece «Continuar».
 - **Galería de ataques** (`scripts/ataques.gd`): 21 ataques con formas distintas: bumerán de hojas,
   tornado de área, remolino que arrastra, rayo desde el cielo con marca de aviso, cadena eléctrica,
   lluvia de brasas sobre una zona, terremoto, meteoro con sombra que avisa, raíces que brotan,

@@ -145,15 +145,19 @@ func build(lay: Dictionary, props_meta: Dictionary) -> void:
 	meta = props_meta
 	rng.seed = 17
 	sprite_sh = load("res://shaders/sprite3d.gdshader")
-	_ambiente()
+	var interior: bool = L.get("interior", false)
+	_ambiente(interior)
 	_suelo()
 	var m := Malla.new()
 	for b in L.buildings:
 		_casa(m, b)
+	if interior:
+		_paredes(m)
 	m.build(self)
 	_deco()
-	_bosque()
-	_fondo()
+	if not interior:
+		_bosque()
+		_fondo()
 	cam3 = Camera3D.new()
 	cam3.fov = 26.0
 	cam3.near = 0.5
@@ -161,11 +165,11 @@ func build(lay: Dictionary, props_meta: Dictionary) -> void:
 	add_child(cam3)
 	cam3.make_current()
 
-func _ambiente() -> void:
+func _ambiente(interior := false) -> void:
 	var we := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#7fb2e2")
+	e.background_color = Color("#7fb2e2") if not interior else Color("#1c1a22")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#9fb0d8")      # sombras frías, azuladas
 	e.ambient_light_energy = 0.56
@@ -176,6 +180,10 @@ func _ambiente() -> void:
 	e.fog_depth_begin = 26.0
 	e.fog_depth_end = 75.0
 	e.fog_depth_curve = 1.2
+	if interior:   # bajo techo: luz pareja, sin niebla
+		e.fog_enabled = false
+		e.ambient_light_color = Color("#d8d0c0")
+		e.ambient_light_energy = 0.75
 	we.environment = e
 	add_child(we)
 	var sun := DirectionalLight3D.new()
@@ -206,13 +214,46 @@ func _plano(texname: String, c: Vector3, size: Vector2, uv_scale: Vector2, shado
 	return mi
 
 func _suelo() -> void:
-	_plano("suelo_villa", Vector3(W / 2.0, 0, Hh / 2.0), Vector2(W, Hh), Vector2.ONE)
-	# pasto de afuera (alrededor del pueblo, bajo el bosque)
-	_plano("pasto", Vector3(15, -0.02, 14), Vector2(90, 44), Vector2(45, 22))
+	var piso := _plano(L.get("suelo", "suelo_villa"), Vector3(W / 2.0, 0, Hh / 2.0), Vector2(W, Hh), Vector2.ONE)
+	if L.get("interior", false):
+		(piso.material_override as StandardMaterial3D).albedo_color = Color(0.95, 0.95, 0.95)
+		# afuera de la sala: piso de madera oscura (el vestíbulo), para que nunca se vea el vacío
+		var fuera := _plano("madera", Vector3(W / 2.0, -0.03, Hh / 2.0 + 6.0), Vector2(W + 40, Hh + 40), Vector2((W + 40) / 2.0, (Hh + 40) / 2.0))
+		(fuera.material_override as StandardMaterial3D).albedo_color = Color(0.42, 0.36, 0.32)
+		return
+	# pasto de afuera (alrededor del mapa, bajo el bosque)
+	_plano("pasto", Vector3(W / 2.0, -0.02, Hh / 2.0 + 2.0), Vector2(W + 60, Hh + 20), Vector2((W + 60) / 2.0, (Hh + 20) / 2.0))
+	if not _es_villa():
+		return
 	# la colina del norte: sube detrás del pueblo
 	var hill := _plano("pasto_bosque", Vector3(15, 0, -14), Vector2(90, 30), Vector2(45, 15))
 	hill.rotation.x = deg_to_rad(HILL)
 	hill.position = Vector3(15, 15.0 * sin(deg_to_rad(HILL)) - 0.05, -1.0 - 15.0 * cos(deg_to_rad(HILL)))
+
+func _es_villa() -> bool:
+	return L.get("id", "villa") == "villa"
+
+## Interior: paredes de tablas en las casillas «Z» de los bordes (la de abajo, baja, para no tapar).
+func _paredes(m: Malla) -> void:
+	var mt: StandardMaterial3D = mat("tablas_gym").duplicate()
+	mt.albedo_color = Color(0.72, 0.66, 0.58)
+	var zocalo := color_mat(Color("#5a4632"))
+	var alto := 2.6
+	m.box(mt, Vector3(0, 0, -0.2), Vector3(W, alto, 1.0), Vector2(2, 2))          # fondo
+	m.box(mt, Vector3(-0.2, 0, 0), Vector3(1.0, alto * 0.75, Hh), Vector2(2, 2))   # izquierda
+	m.box(mt, Vector3(W - 1.0, 0, 0), Vector3(W + 0.2, alto * 0.75, Hh), Vector2(2, 2))   # derecha
+	m.box(zocalo, Vector3(1.0, 0, 0.92), Vector3(W - 1.0, 0.18, 1.0))
+	# frente: muro bajo a cada lado de la puerta
+	m.box(mt, Vector3(-0.2, 0, Hh - 0.15), Vector3(W / 2.0 - 1.0, 0.55, Hh + 0.25), Vector2(2, 2))
+	m.box(mt, Vector3(W / 2.0 + 1.0, 0, Hh - 0.15), Vector3(W + 0.2, 0.55, Hh + 0.25), Vector2(2, 2))
+	# ventanas altas en la pared del fondo
+	var vm := mat("ventana", true)
+	for x in [3.0, 6.0, 9.0, 12.0]:
+		if x < W - 2.0:
+			m.quad(vm, Vector3(x - 0.6, 1.0, 1.01), Vector3(x + 0.6, 1.0, 1.01), Vector3(x + 0.6, 2.1, 1.01), Vector3(x - 0.6, 2.1, 1.01), Vector2(0, 1), Vector2(1, 0), Vector3(0, 0, 1))
+	# lámparas: manchas de luz cálida en el piso
+	for z in [4.0, 11.0, 16.0]:
+		_luz(Vector3(W / 2.0, 2.4, z), 1.2, 6.0)
 
 func _sprite(t: Texture2D, p: Vector3, anchor: Vector2, sx := 1.0, sy := 1.25, tint := Color.WHITE, flip := false, shadows := true) -> Node3D:
 	var piv := Node3D.new()
@@ -279,7 +320,10 @@ func _deco() -> void:
 	for d in L.deco:
 		var k: String = d.k
 		var p := Vector3(d.x, 0, d.y)
-		if (k.begins_with("arbol") or k.begins_with("pino")) and p.z > 21.8 and p.x > 2.5 and p.x < W - 2.5:
+		if d.has("s"):   # tamaño fijo (interiores: macetas, plantas)
+			_prop(k, p, float(d.s))
+			continue
+		if _es_villa() and (k.begins_with("arbol") or k.begins_with("pino")) and p.z > 21.8 and p.x > 2.5 and p.x < W - 2.5:
 			if rng.randf() < 0.5:
 				_prop("arbusto", p + Vector3(rng.randf_range(-0.3, 0.3), 0, 0.3), rng.randf_range(1.0, 1.4), Color(1, 1, 1).darkened(0.08), rng.randf() < 0.5)
 			elif rng.randf() < 0.5:
@@ -296,30 +340,45 @@ func _bosque() -> void:
 	var kinds := ["arbol1", "arbol2", "arbol3", "arbol1", "pino1", "pino2", "pino1"]
 	var pts: Array = []
 	# colina del norte: capas de árboles que suben
+	var villa := _es_villa()
 	var z := -0.6
-	while z > -15.0:
+	while z > -15.0 and villa:
 		var x := -16.0 + rng.randf() * 1.2
 		while x < 46.0:
 			pts.append(Vector3(x + rng.randf_range(-0.4, 0.4), 0, z + rng.randf_range(-0.3, 0.3)))
 			x += rng.randf_range(1.2, 1.9)
 		z -= rng.randf_range(1.0, 1.5)
-	# costados y abajo
-	for i in 420:
-		var p := Vector3(rng.randf_range(-16, 46), 0, rng.randf_range(-0.5, 30))
-		var inside: bool = p.x > -0.3 and p.x < W + 0.3 and p.z < Hh + 0.4
+	# salidas: casillas de camino en el borde del mapa (por ahí no se plantan árboles)
+	var salidas: Array = []
+	for y in int(Hh):
+		var r: String = L.rows[y]
+		for x in int(W):
+			if r[x] == ":" and (x == 0 or x == int(W) - 1 or y == 0 or y == int(Hh) - 1):
+				salidas.append(Vector2(x + 0.5, y + 0.5))
+	var z0 := -0.5 if villa else -9.0
+	# costados, arriba y abajo
+	for i in (420 if villa else int(9.0 * (W + 32.0) * (Hh + 14.0) / 60.0)):
+		var p := Vector3(rng.randf_range(-16, W + 16), 0, rng.randf_range(z0, Hh + 6.0))
+		var inside: bool = p.x > -0.3 and p.x < W + 0.3 and p.z > -0.3 and p.z < Hh + 0.4
 		if inside:
 			continue
-		if p.x > W and absf(p.z - 12.6) < 1.4:      # salida del camino al este
+		var libre := false
+		for s in salidas:
+			var sv: Vector2 = s
+			var horiz: bool = sv.x < 1.0 or sv.x > W - 1.0
+			if horiz and absf(p.z - sv.y) < 1.4 and (p.x - W / 2.0) * (sv.x - W / 2.0) > 0.0:
+				libre = true
+			elif not horiz and absf(p.x - sv.x) < 1.6 and (p.z - Hh / 2.0) * (sv.y - Hh / 2.0) > 0.0:
+				libre = true
+		if libre:
 			continue
-		if p.z > Hh and absf(p.x - 15.0) < 1.6:      # salida del camino al sur
-			continue
-		if p.z > Hh - 2.5 and p.x > 1.0 and p.x < W - 1.0:
+		if villa and p.z > Hh - 2.5 and p.x > 1.0 and p.x < W - 1.0:
 			continue
 		if p.z > Hh + 4.5:
 			continue
 		pts.append(p)
 	# flores y matas sueltas en el borde sur
-	for i in 40:
+	for i in (40 if villa else 0):
 		var fp := Vector3(rng.randf_range(0, W), 0, rng.randf_range(Hh - 0.6, Hh + 4.5))
 		if absf(fp.x - 15.0) < 1.4:
 			continue
@@ -346,7 +405,7 @@ func _fondo() -> void:
 	m.disable_fog = true
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position = Vector3(15, 17, -46)
+	mi.position = Vector3(W / 2.0, 17, -46)
 	add_child(mi)
 
 # ---------------------------------------------------------------- casas

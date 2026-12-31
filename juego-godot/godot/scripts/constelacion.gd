@@ -6,8 +6,8 @@ extends Menu
 ## talentos; M enseña un ataque; K es el nodo clave; L está sellado (necesita una Llave Esencia).
 ## Los anillos de afuera se abren al evolucionar.
 ## En el combate de esta prueba ya cuentan: Ataque, Especial, Defensa, los sellados, los talentos
-## (menos Vitalidad), el nodo clave de Psiqui, Guijín y Umbrín y los ataques nuevos (se aprenden
-## al activar el nodo). PS, Velocidad y Vitalidad se activan pero aún no hacen efecto.
+## (Vitalidad: +6 % de PS), PS (+3 %), Velocidad (+3 % al moverse y recargar), el nodo clave y los
+## ataques nuevos (se aprenden al activar el nodo). Tofu, Buppa y Parker tienen tablero propio.
 
 
 static var NODO := {
@@ -24,8 +24,8 @@ static var NODO := {
 	"L": ["lock", "", "Nodo sellado: +4% a todo", 2, "#a0e0ff"],
 	"@": ["start", "", "Origen", 0, "#ffffff"],
 }
-## los iniciales nuevos todavía no tienen tablero propio en el juego: usan el de un ánima de su tipo
-const PRESTADO := {"tofu": "psiqui", "buppa": "guijin", "parker": "umbrin", "mistofa": "psiqui", "buclon": "guijin", "gatumbra": "umbrin"}
+## los iniciales tienen tablero propio (datos/constelaciones.json); al evolucionar siguen con el mismo
+const PRESTADO := {"mistofa": "tofu", "buclon": "buppa", "gatumbra": "parker"}
 ## etapa de evolución: los anillos de afuera del tablero se abren al evolucionar
 const ETAPA := {"mistofa": 2, "buclon": 2, "gatumbra": 2}
 

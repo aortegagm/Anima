@@ -16,14 +16,29 @@ func _ready() -> void:
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(v)
 	v.add_child(_t("ÁNIMA · REGIÓN ALBA", 70, Color(1, 0.86, 0.5)))
-	v.add_child(_t("Prueba 6 · Villa Musgo jugable, galería de ataques y desfile de ánimas", 34, Color(0.85, 0.9, 1)))
-	v.add_child(_t("Pon el celular de lado. Para jugar, elige tu ánima:", 28, Color(0.75, 0.78, 0.85)))
+	v.add_child(_t("Prueba 6 · Villa Musgo, Ruta 1 y Gimnasio de Hiedra · galería de ataques y desfile de ánimas", 34, Color(0.85, 0.9, 1)))
+	var res := Partida.resumen()
+	if res != "":
+		var hc := _fila(v)
+		var bc := _boton("Continuar  ·  " + res, Vector2(1100, 120), 40)
+		bc.modulate = Color(1, 0.92, 0.6)
+		bc.pressed.connect(func():
+			var d := Partida.cargar()
+			Config.continuar = true
+			Config.mapa = d.get("mapa", "villa")
+			Config.llegada = null
+			_empezar("jugar"))
+		hc.add_child(bc)
+	v.add_child(_t("Pon el celular de lado. Para una partida nueva, elige tu ánima" + (" (reemplaza la guardada):" if res != "" else ":"), 28, Color(0.75, 0.78, 0.85)))
 	var h := _fila(v)
 	for c in [["Jugar con Tofu", "tofu"], ["Jugar con Buppa", "buppa"], ["Jugar con Parker", "parker"]]:
 		var b := _boton(c[0], Vector2(520, 120), 40)
 		var k: String = c[1]
 		b.pressed.connect(func():
 			Config.inicial = k
+			Config.continuar = false
+			Config.mapa = "villa"
+			Config.llegada = null
 			_empezar("jugar"))
 		h.add_child(b)
 	var h2 := _fila(v)

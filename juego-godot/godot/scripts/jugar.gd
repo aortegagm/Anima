@@ -14,7 +14,17 @@ var activo := false           # hay combate en curso (main.gd le pasa los golpes
 var rng := RandomNumberGenerator.new()
 var _rastro: Array = []       # posiciones recientes del jugador (para que el ánima lo siga)
 var _paso := 0.0              # casillas caminadas dentro del pasto
-var _gano_tomas := false
+var flags := {}               # lo que ya pasó: tomas, medalla_raiz, entrenadores vencidos, objetos recogidos
+var _gano_tomas: bool:
+	get:
+		return flags.get("tomas", false)
+var mapa := "villa"
+var _guardar_t := 0.0         # guardado automático mientras caminas
+var _objetos := {}            # flag -> brillo en el suelo de un objeto por recoger
+var _cola: Array = []         # ánimas que le quedan al entrenador en este combate
+var _g_rival: Dictionary = {} # el entrenador (sus datos del mapa) con quien peleas
+var _hablando := 0
+var _pos_antes: Array = []    # dónde estaban tú y el entrenador antes del combate            # para alternar lo que dice cada persona
 var _cerca: Dictionary = {}   # con qué se puede hablar ahora
 var nivel_yo := 8             # nivel de tu ánima (sube con la EXP de los combates)
 var exp_yo := 0
@@ -32,9 +42,8 @@ func exp_necesaria() -> int:
 	return nivel_yo * 12
 
 const VEL_MUNDO := 3.4        # casillas por segundo
-const PASTO := Rect2(16.0, 17.0, 4.2, 3.4)
-const CENTRO_PASTO := Vector2(16.4, 18.9)
-const CENTRO_PLAZA := Vector2(14.5, 10.8)
+const NOMBRE_MAPA := {"villa": "Villa Musgo", "ruta1": "Ruta 1", "gimnasio": "Gimnasio Musgo"}
+const OBJETO_NOMBRE := {"esfera": "Esfera", "pocion": "Poción", "superpocion": "Superpoción"}
 
 # ---------------------------------------------------------------- ataques
 ## nombre, tipo, potencia, recarga (s), forma (dist = a distancia, cerca = cuerpo a cuerpo,
@@ -69,6 +78,7 @@ const MOV := {
 	"lanzallamas": ["Lanzallamas", "fuego", 80, 5.0, "dist", 0.75],
 	"confusion": ["Confusión", "mente", 50, 3.5, "zona", 0.0],
 	"rafaga": ["Ráfaga", "viento", 45, 4.0, "zona", 0.0],
+	"esporas": ["Esporas", "planta", 45, 5.0, "zona", 0.0],
 }
 ## nombre del ataque en la Constelación -> ataque del combate (cuando ya existía con otro nombre)
 const MOV_TABLERO := {"psicorrayo": "runa"}
@@ -99,8 +109,10 @@ const ANIMA := {
 	"rabin": ["Rabín", ["normal"], ["zarpazo", "carga"]],
 	"pipio": ["Pipío", ["normal", "viento"], ["zarpazo", "tornado"]],
 	"larvita": ["Larvita", ["bicho"], ["enjambre", "raices"]],
-	"hongui": ["Hongui", ["planta"], ["hoja", "raices"]],
+	"hongui": ["Hongui", ["planta"], ["hoja", "esporas"]],
 	"semillin": ["Semillín", ["planta"], ["hoja", "raices"]],
+	"hojardo": ["Hojardo", ["planta"], ["hoja", "raices", "esporas", "zarpazo"]],
+	"crisalix": ["Crisálix", ["bicho"], ["enjambre", "coraza"]],
 	"voltin": ["Voltín", ["electrico"], ["cadena", "rayo"]],
 	"brisin": ["Brisín", ["viento"], ["tornado", "zarpazo"]],
 	"guijin": ["Guijín", ["roca"], ["terremoto", "meteoro"]],
@@ -113,8 +125,8 @@ const ANIMA := {
 	"gatumbra": ["Gatumbra", ["sombra"], ["zarpazo", "sombra", "enjambre", "carga"]],
 }
 ## evoluciones de los iniciales: [en qué se convierte, nivel]. En el juego es al nivel 16;
-## en esta prueba al 10, para poder verla sin jugar tanto.
-const EVO := {"tofu": ["mistofa", 10], "buppa": ["buclon", 10], "parker": ["gatumbra", 10]}
+## (antes, en la prueba, al 10).
+const EVO := {"tofu": ["mistofa", 16], "buppa": ["buclon", 16], "parker": ["gatumbra", 16]}
 const EVOLUCIONADAS := ["mistofa", "buclon", "gatumbra"]
 const SALVAJES := ["rabin", "pipio", "larvita", "hongui", "semillin", "voltin", "brisin", "guijin", "umbrin", "murcin", "psiqui", "escamin"]
 
@@ -129,6 +141,14 @@ func empezar(main_node, ini: String) -> void:
 	inicial = ini
 	equipo = [{"k": ini, "nivel": nivel_yo, "exp": 0, "hp": -1}]
 	rng.randomize()
+	mapa = m.L.get("id", "villa")
+	var guardada := {}
+	if Config.continuar or Config.llegada != null:
+		guardada = Partida.cargar()
+	if not guardada.is_empty():
+		_aplicar(guardada)
+	else:
+		Partida.borrar()   # partida nueva
 	P = m.A.player
 	m._armar_obst()
 	ctl = Controles.new()
@@ -137,11 +157,21 @@ func empezar(main_node, ini: String) -> void:
 	capa.add_child(ctl)
 	m.add_child(capa)
 	ctl.boton.connect(_boton)
-	m.mundo.pasto_alto(PASTO)
-	# todos en su sitio; el jugador sale de su casa
-	P.at(Vector2(24.5, 20.6))
-	P.face("frente")
-	comp = m.actor("comp", "animas", inicial, Vector2(24.5, 21.3), "frente")
+	for r in m.L.get("pasto", []):
+		m.mundo.pasto_alto(Rect2(r[0], r[1], r[2], r[3]))
+	# dónde aparece: al cambiar de mapa, en la entrada; al continuar, donde guardó; si no, al inicio
+	var donde: Array = m.L.get("inicio", [24.5, 20.6, "frente"])
+	if Config.llegada != null:
+		donde = Config.llegada
+	elif not guardada.is_empty() and guardada.get("mapa", "") == mapa and guardada.has("pos"):
+		donde = guardada.pos
+	Config.llegada = null
+	Config.continuar = false
+	P.at(Vector2(donde[0], donde[1]))
+	P.face(donde[2] if donde.size() > 2 else "frente")
+	var atras := {"frente": Vector2(0, -0.7), "espalda": Vector2(0, 0.7), "lado": Vector2(-0.7, 0), "izq": Vector2(0.7, 0)}
+	comp = m.actor("comp", "animas", inicial, Vector2(donde[0], donde[1]) + atras.get(P.view, Vector2(0, 0.7)), P.view)
+	_armar_gente()
 	m.atq = Ataques.new(m.fx3, m)
 	m.cam_follow = P
 	m.cam.position = P.position
@@ -155,10 +185,227 @@ func empezar(main_node, ini: String) -> void:
 	await m.fx3.precalentar()
 	for pz in piezas:
 		m.fx3._fin(pz)
-	m.ui.title = {"t": 0.0, "dur": 4.0, "lines": ["VILLA MUSGO", "Prueba 6 · ahora juegas tú", "Mueve con el pulgar izquierdo · habla con la gente · el pasto alto tiene ánimas"]}
+	var lema := {"villa": "Mueve con el pulgar izquierdo · A habla · B corre · el pasto alto tiene ánimas",
+		"ruta1": "Entrenadores en el camino: si te ven, te retan", "gimnasio": "Vence a los jardineros y reta a la líder Hiedra"}
+	m.ui.title = {"t": 0.0, "dur": 3.5, "lines": [NOMBRE_MAPA.get(mapa, "").to_upper(), "Prueba 6", lema.get(mapa, "")]}
+	m.play_music(m.L.get("musica", "pueblo"))
 	_set_estado("mundo")
+	guardar()
+	if Config.aviso != "":
+		var av: String = Config.aviso
+		Config.aviso = ""
+		_set_estado("dialogo")
+		await m.ui.say("", av)
+		await m.ui.close_dialog()
+		_set_estado("mundo")
 	if OS.get_environment("BOT") != "":
 		_bot()
+
+# ---------------------------------------------------------------- partida guardada y mapas
+## todo lo que se guarda (ver partida.gd)
+func estado_dict() -> Dictionary:
+	if not equipo.is_empty():
+		guardar_lider()
+	var p := P.position / Main.T if P else Vector2.ZERO
+	return {"mapa": mapa, "pos": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), P.view if P else "frente"],
+		"equipo": equipo.duplicate(true), "mochila": mochila.duplicate(), "dinero": dinero,
+		"tableros": tableros.duplicate(true), "ataques": ataques.duplicate(true), "flags": flags.duplicate()}
+
+func _aplicar(d: Dictionary) -> void:
+	equipo = []
+	for e in d.get("equipo", []):
+		equipo.append({"k": String(e.k), "nivel": int(e.nivel), "exp": int(e.exp), "hp": int(e.hp)})
+	if equipo.is_empty():
+		equipo = [{"k": inicial, "nivel": nivel_yo, "exp": 0, "hp": -1}]
+	inicial = equipo[0].k
+	nivel_yo = equipo[0].nivel
+	exp_yo = equipo[0].exp
+	_hp_yo = equipo[0].hp
+	mochila = {}
+	for k in d.get("mochila", {}):
+		mochila[k] = int(d.mochila[k])
+	for k in ["pocion", "superpocion", "esfera"]:
+		if not mochila.has(k):
+			mochila[k] = 0
+	dinero = int(d.get("dinero", 3000))
+	tableros = {}
+	for k in d.get("tableros", {}):
+		var ids: Array = []
+		for n in d.tableros[k]:
+			ids.append(int(n))
+		tableros[k] = ids
+	ataques = {}
+	for k in d.get("ataques", {}):
+		ataques[k] = Array(d.ataques[k])
+	flags = d.get("flags", {}).duplicate()
+
+func guardar() -> void:
+	if OS.get_environment("NO_GUARDAR") != "" or equipo.is_empty():
+		return
+	Partida.escribir(estado_dict())
+	_guardar_t = 0.0
+
+## pasa a otro mapa: guarda y vuelve a armar la escena con el mapa nuevo
+func cambiar_mapa(a: String, llegada: Array, aviso := "") -> void:
+	_set_estado("trans")
+	ctl.dir = Vector2.ZERO
+	m.sfx("blip", -10.0)
+	var tw: Tween = m.create_tween()
+	tw.tween_property(m.ui, "fade_a", 1.0, 0.35)
+	await tw.finished
+	var d := estado_dict()
+	d.mapa = a
+	d.pos = llegada
+	Partida.escribir(d)
+	if OS.get_environment("BOT") != "":
+		print("mapa: ", mapa, " -> ", a, " en ", llegada)
+	if OS.get_environment("TRAMO") != "":   # grabación por tramos: cada mapa en su propio video
+		await m.wait(0.3)
+		m.get_tree().quit()
+		return
+	Config.mapa = a
+	Config.llegada = llegada
+	Config.aviso = aviso
+	Config.modo = "jugar"
+	Config.iniciado = true
+	m.get_tree().change_scene_to_file("res://escenas/main.tscn")
+
+func _armar_gente() -> void:
+	for g in m.L.get("gente", []):
+		var a: Actor = m.A.get(g.id)
+		if a == null:
+			continue
+		if g.has("oculto_si") and flags.get(g.oculto_si, false):
+			a.faded = true
+			a.visible = false
+			continue
+		if g.has("ruta"):
+			var pts: Array = []
+			for q in g.ruta:
+				pts.append(Vector2(q[0], q[1]))
+			m._wander(a, pts, float(g.get("vel", 36)))
+	for o in m.L.get("objetos", []):
+		if flags.get(o.flag, false):
+			continue
+		var b = m.fx3._bill("fx_glow", Color(1, 0.95, 0.6, 0.9), 0.55)
+		m.fx3.add_child(b)
+		b.position = Vector3(o.x, 0.25, o.y)
+		_objetos[o.flag] = b
+
+func _g(id: String) -> Dictionary:
+	for g in m.L.get("gente", []):
+		if g.id == id:
+			return g
+	return {}
+
+func _en_pasto(p: Vector2) -> bool:
+	for r in m.L.get("pasto", []):
+		if Rect2(r[0], r[1], r[2], r[3]).has_point(p):
+			return true
+	return false
+
+func _centro_pasto() -> Vector2:
+	if m.L.has("centro_pasto"):
+		return Vector2(m.L.centro_pasto[0], m.L.centro_pasto[1])
+	var p := P.position / Main.T
+	return Vector2(m.L.get("centro_x", m.L.w / 2.0), clampf(p.y, 4.5, m.L.h - 4.5))
+
+func _centro_combate() -> Vector2:
+	if m.L.has("centro_combate"):
+		return Vector2(m.L.centro_combate[0], m.L.centro_combate[1])
+	return _centro_pasto()
+
+## salidas del mapa: al entrar en el rectángulo, cambia de mapa o avisa y te devuelve
+func _revisar_salidas(p: Vector2) -> bool:
+	for s in m.L.get("salidas", []):
+		var r := Rect2(s.rect[0], s.rect[1], s.rect[2], s.rect[3])
+		if not r.has_point(p):
+			continue
+		if s.has("a"):
+			cambiar_mapa(s.a, s.llegada)
+			return true
+		_avisar_salida(s)
+		return true
+	# puertas con interior (el gimnasio): se entra caminando hacia la puerta
+	for b in m.L.buildings:
+		if b.has("a") and ctl.dir.y < -0.3:
+			var puerta := Vector2(b.x + b.door + 0.5, b.y + b.h + 0.2)
+			if p.distance_to(puerta) < 0.55:
+				cambiar_mapa(b.a, m.L.get("entrada_" + String(b.a), [7.5, 18.8, "espalda"]))
+				return true
+	return false
+
+func _avisar_salida(s: Dictionary) -> void:
+	_set_estado("dialogo")
+	ctl.dir = Vector2.ZERO
+	P.play("reposo")
+	var txt: String = s.get("aviso", "")
+	if s.has("aviso_flag") and flags.get(s.aviso_flag, false):
+		txt = s.get("aviso_si", txt)
+	await m.ui.say("", txt)
+	await m.ui.close_dialog()
+	var v: Array = s.vuelve
+	P.at(Vector2(v[0], v[1]))
+	P.face(v[2])
+	_set_estado("mundo")
+
+## entrenadores que te ven en su línea de vista vienen a retarte
+func _vigilar() -> void:
+	var p := P.position / Main.T
+	var dirs := {"lado": Vector2(1, 0), "izq": Vector2(-1, 0), "frente": Vector2(0, 1), "espalda": Vector2(0, -1)}
+	for g in m.L.get("gente", []):
+		if not g.has("entrenador") or int(g.entrenador.get("ve", 0)) <= 0 or flags.get(g.entrenador.flag, false):
+			continue
+		var a: Actor = m.A.get(g.id)
+		if a == null or a.faded:
+			continue
+		var gp := a.position / Main.T
+		var dv: Vector2 = dirs.get(a.view, Vector2(0, 1))
+		var rel := p - gp
+		var lejos := rel.dot(dv)
+		if lejos > 0.3 and lejos <= float(g.entrenador.ve) + 0.5 and absf(rel.cross(dv)) < 0.6:
+			_retado(g, a)
+			return
+
+func _retado(g: Dictionary, a: Actor) -> void:
+	_set_estado("trans")
+	ctl.dir = Vector2.ZERO
+	P.play("reposo")
+	m.sfx("reto", -5.0)
+	a.show_emote("!")
+	await m.wait(0.8)
+	var p := P.position / Main.T
+	var gp := a.position / Main.T
+	var hasta := p - (p - gp).normalized() * 1.0
+	if gp.distance_to(hasta) > 0.2:
+		await a.walk([hasta], 70.0)
+	P.face_to(a.position)
+	a.face_to(P.position)
+	await _pelea_entrenador(g, a)
+
+func _pelea_entrenador(g: Dictionary, a: Actor) -> void:
+	_set_estado("dialogo")
+	var e: Dictionary = g.entrenador
+	for linea in e.intro:
+		await m.ui.say(g.nombre, linea)
+	await m.ui.close_dialog()
+	_g_rival = g
+	_cola = []
+	for i in range(1, e.equipo.size()):
+		_cola.append(e.equipo[i])
+	await combate(e.equipo[0][0], int(e.equipo[0][1]), _centro_combate(), a)
+
+func medallas() -> int:
+	return 1 if flags.get("medalla_raiz", false) else 0
+
+func objetivo() -> String:
+	if not flags.get("tomas", false):
+		return "Habla con Tomás frente al gimnasio y gánale un combate."
+	if not flags.get("medalla_raiz", false):
+		if mapa == "gimnasio":
+			return "Vence a los jardineros y reta a la líder Hiedra, al fondo del gimnasio."
+		return "Entrena en la Ruta 1 (al sur) y luego reta a Hiedra en el gimnasio. Sus ánimas son de Planta."
+	return "¡Tienes la Medalla Raíz! Atrapa ánimas y completa tu equipo. (La Ruta 2 viene en otra prueba.)"
 
 # ---------------------------------------------------------------- botones
 func _boton(b: String) -> void:
@@ -214,6 +461,7 @@ func _abrir_menu() -> void:
 	await _menu.cerrado
 	_menu = null
 	_set_estado("mundo")
+	guardar()
 
 # ---------------------------------------------------------------- mundo
 func _process(dt: float) -> void:
@@ -222,6 +470,9 @@ func _process(dt: float) -> void:
 	match estado:
 		"mundo":
 			_caminar(dt)
+			_guardar_t += dt
+			if _guardar_t > 20.0:
+				guardar()
 		"combate":
 			_combate(dt)
 	_seguir(dt)
@@ -260,7 +511,9 @@ func _caminar(dt: float) -> void:
 			p = ny
 		var antes := P.position / Main.T
 		P.position = p * Main.T
-		if PASTO.has_point(p):
+		if _revisar_salidas(p):
+			return
+		if _en_pasto(p):
 			_paso += (p - antes).length()
 			if _paso > 1.2:
 				_paso = 0.0
@@ -275,6 +528,9 @@ func _caminar(dt: float) -> void:
 		if P.action != anim:
 			P.play(anim, false, 10.0)
 		P.fps = (10.0 if corre else 7.0) + d.length() * 5.0
+		_vigilar()
+		if estado != "mundo":
+			return
 	elif P.action == "caminar" or P.action == "correr":
 		P.play("reposo")
 	_cerca = _que_hay_cerca()
@@ -330,26 +586,24 @@ func _seguir(dt: float) -> void:
 ## gente y cosas con las que se puede hablar
 func _que_hay_cerca() -> Dictionary:
 	var p := P.position / Main.T
-	for k in ["abuela", "nino", "chica", "tomas"]:
-		var a: Actor = m.A[k]
-		if not a.faded and p.distance_to(a.position / Main.T) < 1.4:
-			return {"tipo": "persona", "k": k, "a": a}
-	if p.distance_to(Vector2(19.2, 16.6)) < 1.6:
+	for g in m.L.get("gente", []):
+		var a: Actor = m.A.get(g.id)
+		if a and not a.faded and p.distance_to(a.position / Main.T) < 1.7:
+			return {"tipo": "persona", "g": g, "a": a}
+	var pozo = m.L.get("pozo")
+	if pozo != null and p.distance_to(Vector2(pozo[0], pozo[1])) < 1.6:
 		return {"tipo": "pozo"}
+	for o in m.L.get("objetos", []):
+		if not flags.get(o.flag, false) and p.distance_to(Vector2(o.x, o.y)) < 1.0:
+			return {"tipo": "objeto", "o": o}
 	for b in m.L.buildings:
 		var puerta := Vector2(b.x + b.door + 0.5, b.y + b.h + 0.3)
 		if p.distance_to(puerta) < 1.0:
-			return {"tipo": "puerta", "b": b.sprite}
-	for c in [Vector2(17.5, 8.3), Vector2(17.5, 21.3)]:
-		if p.distance_to(c) < 1.0:
-			return {"tipo": "cartel"}
+			return {"tipo": "puerta", "b": b}
+	for c in m.L.get("carteles", []):
+		if p.distance_to(Vector2(c.x, c.y)) < 1.0:
+			return {"tipo": "cartel", "texto": c.texto}
 	return {}
-
-const DICHOS := {
-	"abuela": ["Abuela Rosa", ["¡Qué alegría verte! El pasto alto junto al pozo está lleno de ánimas salvajes.", "Si tu ánima se cansa, el agua del pozo la deja como nueva."]],
-	"nino": ["Leo", ["¡Tomás dice que nadie le gana! Está frente al gimnasio.", "Dicen que los ataques con marca en el suelo se esquivan saliendo de la marca."]],
-	"chica": ["Clara", ["¿Sabías que puedes esquivar justo antes del golpe? Si lo haces a tiempo, todo va más lento.", "Cada ataque tiene su recarga: mira el círculo blanco del botón."]],
-}
 
 func _hablar(c: Dictionary) -> void:
 	_set_estado("dialogo")
@@ -357,35 +611,87 @@ func _hablar(c: Dictionary) -> void:
 	match c.tipo:
 		"persona":
 			var a: Actor = c.a
+			var g: Dictionary = c.g
+			var anda: bool = a.get_meta("wander", false)
+			if anda:
+				m._stop_wander(a)
 			a.face_to(P.position)
 			P.face_to(a.position)
-			if c.k == "tomas":
-				if _gano_tomas:
-					await m.ui.say("Tomás", "¡Qué combate! Tu %s es increíble. Hiedra te espera en el gimnasio." % ANIMA[inicial][0])
+			if g.has("entrenador"):
+				var e: Dictionary = g.entrenador
+				if flags.get(e.flag, false):
+					var tras: String = e.get("despues_medalla", e.despues) if flags.get("medalla_raiz", false) else e.despues
+					await m.ui.say(g.nombre, tras)
 				else:
-					await m.ui.say("Tomás", "¿Tú también tienes un ánima? ¡Mi Burbujo y yo te retamos!")
-					await m.ui.close_dialog()
-					await combate("burbujo", 8, CENTRO_PLAZA, a)
+					await _pelea_entrenador(g, a)
 					return
 			else:
-				var d: Array = DICHOS[c.k]
-				await m.ui.say(d[0], d[1][rng.randi() % d[1].size()])
+				var d: Array = g.dice
+				_hablando += 1
+				await m.ui.say(g.nombre, d[_hablando % d.size()])
+				if g.get("cura", false):
+					_hp_yo = -1
+					for e in equipo:
+						e.hp = -1
+					comp.flash = 1.0
+					m.fx3.liberar(comp)
+					m.sfx("aparece", -8.0)
+					await m.ui.say(g.nombre, "Descansa un momento… ¡Listo! Tu equipo recuperó toda su energía.")
+			if anda:
+				_reanudar(g, a)
 		"pozo":
-			await m.ui.say("", "Bebes agua fresca del pozo. %s recupera toda su energía." % ANIMA[inicial][0])
+			await m.ui.say("", "Bebes agua fresca del pozo. Todo tu equipo recupera su energía.")
 			comp.flash = 1.0
 			m.fx3.liberar(comp)
 			_hp_yo = -1
+			for e in equipo:
+				e.hp = -1
+		"objeto":
+			var o: Dictionary = c.o
+			flags[o.flag] = true
+			mochila[o.item] = mochila.get(o.item, 0) + int(o.n)
+			if _objetos.has(o.flag):
+				m.fx3._fin(_objetos[o.flag])
+				_objetos.erase(o.flag)
+			m.sfx("aparece", -8.0)
+			await m.ui.say("", "¡Encontraste %s × %d! Lo guardas en la mochila." % [OBJETO_NOMBRE.get(o.item, o.item), int(o.n)])
+			guardar()
 		"puerta":
-			await m.ui.say("", "La puerta está cerrada. (Los interiores vienen en otra prueba.)")
+			if c.b.has("a"):
+				await m.ui.close_dialog()
+				cambiar_mapa(c.b.a, [7.5, 18.8, "espalda"])
+				return
+			await m.ui.say("", "La puerta está cerrada. (Este interior viene en otra prueba.)")
 		"cartel":
-			await m.ui.say("", "VILLA MUSGO · «Donde crecen las primeras amistades».")
+			await m.ui.say("", c.texto)
 	await m.ui.close_dialog()
 	_set_estado("mundo")
 
+func _reanudar(g: Dictionary, a: Actor) -> void:
+	await m.wait(1.5)
+	var pts: Array = []
+	for q in g.ruta:
+		pts.append(Vector2(q[0], q[1]))
+	m._wander(a, pts, float(g.get("vel", 36)))
+
 func _salvaje() -> void:
-	var k: String = SALVAJES[rng.randi() % SALVAJES.size()]
+	var lista: Array = m.L.get("salvajes", [])
+	if lista.is_empty():
+		return
+	var total := 0.0
+	for s in lista:
+		total += float(s[3])
+	var r := rng.randf() * total
+	var elegido: Array = lista[0]
+	for s in lista:
+		r -= float(s[3])
+		if r <= 0.0:
+			elegido = s
+			break
 	_salvaje_ahora = true
-	await combate(k, rng.randi_range(4, 7), CENTRO_PASTO, null)   # vuelve al empezar la pelea
+	_g_rival = {}
+	_cola = []
+	await combate(elegido[0], rng.randi_range(int(elegido[1]), int(elegido[2])), _centro_pasto(), null)   # vuelve al empezar la pelea
 
 # ---------------------------------------------------------------- combate
 var yo := {}
@@ -423,6 +729,7 @@ func _por_especie(f: Dictionary) -> void:
 func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	_set_estado("trans")
 	_entrenador = entrenador
+	_pos_antes = [P.position, P.view, entrenador.position if entrenador else Vector2.ZERO]
 	m.sfx("reto", -5.0)
 	P.show_emote("!")
 	P.play("reposo")
@@ -447,17 +754,20 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	_rival_actor = m.actor("rival", "animas", k, centro + Vector2(2.7, 0.2), "izq")
 	_rival_actor.appear = 0.0
 	yo = _luchador(comp, inicial, nivel_yo, "izq")
-	if _hp_yo > 0:
-		yo.hp = _hp_yo
 	yo.tal = Constelacion.talentos(inicial, tableros.get(inicial, []))
 	yo.contra_t = 0.0
 	yo.regen = 0.0
-	if yo.tal.clave and yo.tal.tablero == "psiqui":   # Mente Serena: intimida al rival
-		ri.atk *= 0.85
 	var bo := Constelacion.bonos(inicial, tableros.get(inicial, []))
 	yo.atk *= 1.0 + bo.atk + bo.esp
 	yo.def *= 1.0 + bo.def
+	# PS (+3 % por nodo) y Vitalidad (+6 % por rango) suben la vida máxima; Velocidad (+3 % por
+	# nodo) hace que tu ánima se mueva y recargue más rápido
+	yo.max = int(round(yo.max * (1.0 + bo.hp + 0.06 * _tal(yo, "vitalidad"))))
+	yo.hp = mini(_hp_yo, yo.max) if _hp_yo > 0 else yo.max
+	yo.velx = 1.0 + bo.vel
 	ri = _luchador(_rival_actor, k, nivel, "der")
+	if yo.tal.clave and yo.tal.tablero in ["psiqui", "tofu"]:   # Mente Serena / Tercer Ojo: intimida al rival
+		ri.atk *= 0.85
 	_por_especie(yo)
 	_por_especie(ri)
 	ri.strafe = -1.0
@@ -471,7 +781,7 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	tw.tween_property(m.ui, "fade_a", 0.0, 0.35)
 	await m.wait(0.3)
 	if entrenador:
-		m.ui.show_big("¡Tomás te desafía!", Color("#ffd27a"), 1.3)
+		m.ui.show_big("¡%s te desafía!" % _g_rival.get("entrenador", {}).get("titulo", "Tomás"), Color("#ffd27a"), 1.3)
 	else:
 		m.ui.show_big("¡Un %s salvaje!" % ri.nombre, Color("#ffd27a"), 1.3)
 	await m._release(_rival_actor)
@@ -511,7 +821,7 @@ func _combate(dt: float) -> void:
 			yo.regen -= int(yo.regen)
 			m.ui.hp[yo.lado].hp = float(yo.hp)
 	# tu ánima: la mueves tú
-	_mover(yo, ctl.dir * 165.0, dt)
+	_mover(yo, ctl.dir * 165.0 * yo.get("velx", 1.0), dt)
 	if _atrapando:
 		return
 	# el rival: busca su distancia, rodea, ataca y a veces esquiva
@@ -621,7 +931,7 @@ func _lanzar(f: Dictionary, o: Dictionary, i: int) -> void:
 	if mv.cd > 0.0:
 		return
 	var d: Array = MOV[mv.k]
-	mv.cd = d[3] * (1.0 - 0.06 * _tal(f, "celeridad"))
+	mv.cd = d[3] * (1.0 - 0.06 * _tal(f, "celeridad")) / f.get("velx", 1.0)
 	f.ult = mv.k
 	f.busy = 0.45
 	var s: Actor = f.a
@@ -707,6 +1017,8 @@ func _lanzar(f: Dictionary, o: Dictionary, i: int) -> void:
 			m.sfx("aparece", -6.0); A.runa(s, t)
 		"rafaga":
 			m.sfx("esquivar", -5.0); A.tornado(s, t)
+		"esporas":
+			m.sfx("aparece", -6.0); A.runa(s, t)
 		"aura":
 			m.sfx("fuego", -6.0); fx3.aura(s, 1.2); f.atk = 1.4
 			m.get_tree().create_timer(6.0).timeout.connect(func(): f.atk = 1.0)
@@ -759,14 +1071,16 @@ func golpe(src: Actor, dst: Actor) -> void:
 	extra *= 1.0 + 0.06 * _tal(f, "fuerza" if cerca else "punteria")
 	if f == yo and yo.contra_t > 0.0:
 		extra *= 1.0 + 0.15 * _tal(yo, "contra")
-	if f == yo and yo.tal.get("clave", false) and yo.tal.tablero == "umbrin" and d[1] == "sombra":
+	if f == yo and yo.tal.get("clave", false) and yo.tal.tablero in ["umbrin", "parker"] and d[1] == "sombra":
 		extra *= 1.15
 	if o == yo:
 		extra *= 1.0 - 0.05 * _tal(yo, "piel")
-		if yo.tal.get("clave", false) and yo.tal.tablero == "guijin" and ef > 1.0:
+		if yo.tal.get("clave", false) and yo.tal.tablero in ["guijin", "buppa"] and ef > 1.0:
 			extra *= 0.8
 	var critico := rng.randf() < 0.08 + 0.05 * _tal(f, "ferocidad")
-	var dmg := int(round(d[2] * 0.2 * f.atk / o.def * ef * extra * rng.randf_range(0.85, 1.0) * (1.5 if critico else 1.0))) + 1
+	# el nivel pesa: cada nivel de diferencia es un 6 % más (o menos) de daño
+	var por_nivel := clampf(1.0 + 0.06 * (int(f.nivel) - int(o.nivel)), 0.55, 1.7)
+	var dmg := int(round(d[2] * 0.2 * f.atk / o.def * ef * extra * por_nivel * rng.randf_range(0.85, 1.0) * (1.5 if critico else 1.0))) + 1
 	if f == yo and cerca and _tal(yo, "furia") > 0:
 		for mv2 in yo.movs:
 			mv2.cd = maxf(0.0, mv2.cd - 0.2 * _tal(yo, "furia"))
@@ -910,22 +1224,69 @@ func _fin(gana: Dictionary, pierde: Dictionary) -> void:
 			comp.flash = 1.0
 			await m.wait(1.9)
 		await _evolucionar()
+		if _entrenador and not _cola.is_empty():
+			await _siguiente_rival()
+			return
 	else:
 		m.ui.show_big("%s no puede más…" % yo.nombre, Color("#ffb0a0"), 1.8)
 		await m.wait(2.0)
 		_hp_yo = -1
+		for e in equipo:
+			e.hp = -1
 	await _volver(gana, pierde)
-	if _entrenador and gana == yo:
-		_gano_tomas = true
+	var g := _g_rival
+	_entrenador = null
+	_g_rival = {}
+	_cola = []
+	if not g.is_empty() and gana == yo:
+		var e: Dictionary = g.entrenador
+		flags[e.flag] = true
+		var premio := int(e.get("premio", 0))
+		dinero += premio
 		_set_estado("dialogo")
-		await m.ui.say("Tomás", "¡Qué combate! Tu %s es increíble. ¡Hiedra te espera en el gimnasio!" % ANIMA[inicial][0])
+		await m.ui.say(g.nombre, e.pierde)
+		if e.get("lider", false):
+			m.play_music("victoria")
+			m.ui.show_big("¡MEDALLA RAÍZ!", Color("#ffe080"), 2.4)
+			m.sfx("aparece", -4.0)
+			await m.ui.say("", "Recibes la MEDALLA RAÍZ y %d monedas. La ves en tu Ficha de entrenador." % premio)
+		elif premio > 0:
+			await m.ui.say("", "Recibes %d monedas." % premio)
+		await m.ui.say(g.nombre, e.despues)
 		await m.ui.close_dialog()
 	elif gana != yo:
+		if mapa != "villa":
+			cambiar_mapa("villa", [18.0, 16.9, "frente"], "Corres al pozo de Villa Musgo con %s. Después de un poco de agua fresca, todo tu equipo vuelve a estar listo." % yo.nombre)
+			return
 		_set_estado("dialogo")
 		await m.ui.say("", "Corres al pozo con %s. Después de un poco de agua fresca, vuelve a estar lista." % yo.nombre)
 		await m.ui.close_dialog()
-	_entrenador = null
+	guardar()
 	_set_estado("mundo")
+
+## el entrenador saca a su siguiente ánima, en la misma arena
+func _siguiente_rival() -> void:
+	var sig: Array = _cola.pop_front()
+	var viejo := _rival_actor
+	await m.wait(0.4)
+	if viejo:
+		viejo.faded = true
+	m.play_music("combate")
+	m.ui.show_big("¡%s saca a %s!" % [_g_rival.nombre, ANIMA[sig[0]][0]], Color("#ffd27a"), 1.4)
+	_rival_actor = m.actor("rival", "animas", sig[0], _cx / Main.T + Vector2(2.7, 0.2), "izq")
+	_rival_actor.appear = 0.0
+	ri = _luchador(_rival_actor, sig[0], int(sig[1]), "der")
+	yo.nivel = nivel_yo
+	_por_especie(ri)
+	ri.strafe = -1.0
+	m.bur = _rival_actor
+	comp.play("reposo")
+	await m._release(_rival_actor)
+	m.ui.set_hp("izq", yo.nombre.to_upper(), nivel_yo, yo.hp, yo.max, Color(TIPO_COL[yo.tipos[0]]))
+	m.ui.set_hp("der", ri.nombre.to_upper(), ri.nivel, ri.hp, ri.max, Color(TIPO_COL[ri.tipos[0]]))
+	m.create_tween().tween_property(m.ui, "hp_on", 1.0, 0.3)
+	activo = true
+	_set_estado("combate")
 
 ## Escena de evolución: el ánima brilla, alterna entre su forma vieja y la nueva cada vez más
 ## rápido y aparece convertida.
@@ -988,6 +1349,15 @@ func _volver(gana: Dictionary, pierde: Dictionary) -> void:
 	if gana != yo:
 		P.at(Vector2(18.0, 16.9))   # despiertas junto al pozo
 		P.face("frente")
+	elif not _pos_antes.is_empty():   # de vuelta adonde estabas antes del combate
+		P.position = _pos_antes[0]
+		P.view = _pos_antes[1]
+	if _entrenador and not _g_rival.is_empty():
+		_entrenador.at(Vector2(_g_rival.x, _g_rival.y))
+		_entrenador.face(_g_rival.vista)
+	elif _entrenador and not _pos_antes.is_empty():
+		_entrenador.position = _pos_antes[2]
+		_entrenador.face_to(P.position)
 	comp.position = P.position + Vector2(0, 18)
 	_rastro.clear()
 	m.cam_follow = P
@@ -1007,6 +1377,8 @@ func _ir(dest: Vector2, tope := 8.0) -> void:
 	ctl.bot = true
 	var t := 0.0
 	while t < tope:
+		if not is_inside_tree():
+			return
 		var p := P.position / Main.T
 		var d := dest - p
 		if d.length() < 0.25:
@@ -1018,7 +1390,7 @@ func _ir(dest: Vector2, tope := 8.0) -> void:
 	print("bot: llegó a ", P.position / Main.T, " (quería ", dest, ") estado ", estado)
 
 func _esperar_estado(e: String) -> void:
-	while estado != e:
+	while estado != e and is_inside_tree():
 		await m.get_tree().process_frame
 
 func _pelear_bot() -> void:
@@ -1026,7 +1398,7 @@ func _pelear_bot() -> void:
 	var orden := [0, 1, 0, 2, 0, 3, 1, 0]
 	var n := 0
 	var t := 0.0
-	while estado == "combate" or estado == "trans":
+	while (estado == "combate" or estado == "trans") and is_inside_tree():
 		await m.get_tree().process_frame
 		if estado != "combate" or not activo:
 			continue
@@ -1068,7 +1440,7 @@ func _bot() -> void:
 	if OS.get_environment("BOT") == "evo":   # solo la escena de evolución (video)
 		await m.wait(1.0)
 		_set_estado("dialogo")
-		nivel_yo = 10
+		nivel_yo = 16
 		m.cam_follow = comp
 		m.mundo.dist = 15.0
 		await _evolucionar()
@@ -1128,7 +1500,7 @@ func _bot() -> void:
 	if OS.get_environment("BOT") == "ataque":   # un combate corto para ver poses y tamaños (video)
 		var rv := OS.get_environment("RIVAL")
 		_salvaje_ahora = true
-		combate(rv if rv != "" else "burbujo", 6, CENTRO_PASTO, null)
+		combate(rv if rv != "" else "burbujo", 6, _centro_pasto(), null)
 		await _esperar_estado("combate")
 		var fin := Time.get_ticks_msec() + 16000
 		ctl.bot = true
@@ -1140,6 +1512,31 @@ func _bot() -> void:
 			n += 1
 			await m.wait(1.0)
 		m.get_tree().quit()
+		return
+	if OS.get_environment("BOT") == "medir":   # camina por el mapa y mide cuadros y dibujos
+		ctl.bot = true
+		var llamadas: Array = []
+		var p0 := P.position / Main.T
+		var pts := {"villa": [Vector2(15, 21.3), Vector2(15, 13.5), Vector2(20, 13.5), Vector2(15, 13.5)],
+			"ruta1": [Vector2(10, 4), Vector2(11.4, 14), Vector2(11.4, 24), Vector2(11.4, 14)],
+			"gimnasio": [Vector2(5.0, 17.4), Vector2(10.0, 17.4), Vector2(7.5, 16.6), Vector2(7.5, 18.6)]}
+		if m.medidor:
+			m.medidor.tiempos = PackedFloat32Array()
+		for q in pts.get(mapa, [p0]):
+			var t := 0.0
+			while t < 6.0 and (P.position / Main.T).distance_to(q) > 0.3:
+				ctl.dir = (q - P.position / Main.T).normalized()
+				llamadas.append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+				t += get_process_delta_time()
+				await m.get_tree().process_frame
+		ctl.dir = Vector2.ZERO
+		llamadas.sort()
+		var r: Dictionary = m.medidor.resumen() if m.medidor else {}
+		print("MEDIR mapa=%s fps_prom=%d fps_peor=%d dibujos_mediana=%d dibujos_max=%d" % [mapa, roundi(r.get("prom", 0)), roundi(r.get("peor1", 0)), llamadas[llamadas.size() / 2], llamadas[-1]])
+		m.get_tree().quit()
+		return
+	if OS.get_environment("BOT") == "mapas":   # recorre Villa, Ruta 1 y el gimnasio (prueba y video)
+		await _bot_mapas()
 		return
 	if OS.get_environment("BOT") == "paseo":   # caminar, correr y un diálogo con A y B (video)
 		ctl.bot = true
@@ -1297,3 +1694,124 @@ func _bot() -> void:
 		m.medidor.mostrar_resumen()
 	if OS.get_environment("SALTAR") == "jugar":
 		m.get_tree().quit()
+
+## Cada mapa se vuelve a armar al entrar, así que el jugador automático decide según el mapa y lo hecho.
+func _bot_mapas() -> void:
+	ctl.bot = true
+	if OS.get_environment("NIVEL") != "" and not flags.get("bot_nivel", false):
+		nivel_yo = int(OS.get_environment("NIVEL"))
+		flags["bot_nivel"] = true
+	print("bot mapas: en ", mapa, " flags ", flags.keys(), " nivel ", nivel_yo, " equipo ", equipo.size())
+	await m.wait(1.0)
+	match mapa:
+		"villa":
+			if flags.get("medalla_raiz", false):
+				await _ir(Vector2(14.5, 8.6))
+				await _ir(Vector2(16.4, 8.6))
+				_boton("hablar")   # cartel del gimnasio
+				await m.wait(1.0)
+				_boton("a"); _boton("a")
+				await _esperar_estado("mundo")
+				_abrir_menu()
+				await m.wait(1.2)
+				_menu._mostrar("tarjeta")
+				await m.wait(2.0)
+				_menu._cerrar()
+				await _esperar_estado("mundo")
+				print("bot mapas: FIN medallas=", medallas(), " dinero=", dinero, " nivel=", nivel_yo, " guardada: ", Partida.resumen())
+				if m.medidor:
+					m.medidor.mostrar_resumen()
+				await m.wait(1.0)
+				m.get_tree().quit()
+				return
+			if not flags.get("tomas", false):
+				await _ir(Vector2(24.5, 21.35))
+				await _ir(Vector2(15.0, 21.35))
+				await _ir(Vector2(15.0, 13.5))
+				await _ir(Vector2(17.1, 13.5))
+				await _ir(Vector2(17.1, 10.4))
+				_boton("hablar")
+				await _avanzar_dialogos("combate")
+				await _pelear_bot()
+				await _avanzar_dialogos("mundo")
+			if not flags.get("r1_leo", false):
+				await _ir(Vector2(17.1, 13.5))
+				await _ir(Vector2(17.1, 16.9))
+				await _ir(Vector2(18.0, 16.9))
+				_boton("hablar")   # el pozo cura antes de salir
+				await _avanzar_dialogos("mundo")
+				await _ir(Vector2(15.0, 16.9))
+				await _ir(Vector2(15.0, 21.6))
+				await _ir(Vector2(14.9, 23.9), 4.0)   # salida al sur
+				return
+			# de vuelta de la ruta: al gimnasio
+			await _ir(Vector2(15.0, 13.5))
+			await _ir(Vector2(14.5, 8.2))
+			await _ir(Vector2(14.5, 6.9), 3.0)
+		"ruta1":
+			if not flags.get("r1_leo", false):
+				await _ir(Vector2(10.0, 4.0))
+				await _ir(Vector2(11.4, 8.0))
+				await _ir(Vector2(11.4, 13.0), 8.0)   # Sara lo ve al pasar
+				await _pelea_vista()
+				await _ir(Vector2(11.4, 16.5))
+				await _ir(Vector2(10.4, 21.0))
+				await _ir(Vector2(10.4, 26.0), 8.0)   # Leo
+				await _pelea_vista()
+				await _ir(Vector2(10.4, 29.2))
+				await _ir(Vector2(15.4, 30.2))
+				await _ir(Vector2(16.4, 30.7))
+				_boton("hablar")   # la poción
+				await _avanzar_dialogos("mundo")
+			await _ir(Vector2(10.4, 29.2))
+			await _ir(Vector2(10.4, 21.0))
+			await _ir(Vector2(11.4, 16.5))
+			await _ir(Vector2(11.4, 8.0))
+			await _ir(Vector2(10.0, 4.0))
+			await _ir(Vector2(9.9, 0.1), 4.0)   # salida al norte
+		"gimnasio":
+			if not flags.get("medalla_raiz", false):
+				await _ir(Vector2(6.7, 18.8))
+				_boton("hablar")   # la guía cura al equipo
+				await _avanzar_dialogos("mundo")
+				await _ir(Vector2(7.5, 14.0), 8.0)   # Olmo y Flor lo ven
+				await _pelea_vista()
+				await _ir(Vector2(7.5, 11.0), 6.0)
+				await _pelea_vista()
+				if OS.get_environment("TRAMO") != "" and not flags.get("bot_tramo_gim", false):
+					flags["bot_tramo_gim"] = true   # el tramo de Hiedra va en otro video
+					guardar()
+					await m.wait(1.0)
+					m.get_tree().quit()
+					return
+				await _ir(Vector2(7.5, 16.0))
+				await _ir(Vector2(6.7, 18.8))
+				_boton("hablar")   # cura otra vez antes de la líder
+				await _avanzar_dialogos("mundo")
+				await _ir(Vector2(7.5, 9.3))
+				await _ir(Vector2(7.5, 3.7))
+				_boton("hablar")
+				await _avanzar_dialogos("combate")
+				await _pelear_bot()
+				await _avanzar_dialogos("mundo")
+			await _ir(Vector2(7.5, 9.3))
+			await _ir(Vector2(7.5, 19.8), 8.0)   # salida
+
+## si un entrenador lo vio, pasa los diálogos y pelea
+func _pelea_vista() -> void:
+	await m.wait(0.3)
+	if estado == "mundo":
+		return
+	await _avanzar_dialogos("combate")
+	await _pelear_bot()
+	await _avanzar_dialogos("mundo")
+
+func _avanzar_dialogos(hasta: String) -> void:
+	var t := 0.0
+	while estado != hasta and t < 90.0 and is_inside_tree():
+		if m.ui.dlg_on:
+			await m.wait(0.9)
+			if m.ui.dlg_on:
+				_boton("a")
+		await m.get_tree().process_frame
+		t += get_process_delta_time()

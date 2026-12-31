@@ -1,0 +1,353 @@
+{
+ "id": "gimnasio",
+ "nombre": "Gimnasio Musgo",
+ "rows": [
+  "ZZZZZZZZZZZZZZZ",
+  "ZjgggggggggggjZ",
+  "ZgggggggggggggZ",
+  "ZgggggggggggggZ",
+  "ZggggbgggbggggZ",
+  "ZgggggggggggggZ",
+  "ZggggbgggbggggZ",
+  "ZgggggggggggggZ",
+  "ZjgggggggggggjZ",
+  "ZBBBBBBgBBBBBBZ",
+  "ZgggggggggggggZ",
+  "ZgggEgggggEgggZ",
+  "ZgggggggggggggZ",
+  "ZgggggggggggggZ",
+  "ZgggEgggggEgggZ",
+  "ZgggggggggggggZ",
+  "ZgggggggggggggZ",
+  "ZjgggggggggggjZ",
+  "ZgggggggggggggZ",
+  "ZggggggmggggggZ"
+ ],
+ "w": 15,
+ "h": 20,
+ "tw": 32,
+ "th": 20,
+ "buildings": [],
+ "deco": [
+  {
+   "k": "arbol3",
+   "x": 1.5,
+   "y": 1.8,
+   "solid": true,
+   "s": 0.62
+  },
+  {
+   "k": "arbol3",
+   "x": 13.5,
+   "y": 1.8,
+   "solid": true,
+   "s": 0.62
+  },
+  {
+   "k": "arbol3",
+   "x": 1.5,
+   "y": 8.8,
+   "solid": true,
+   "s": 0.62
+  },
+  {
+   "k": "arbol3",
+   "x": 13.5,
+   "y": 8.8,
+   "solid": true,
+   "s": 0.62
+  },
+  {
+   "k": "arbusto",
+   "x": 1.5,
+   "y": 9.8,
+   "solid": true,
+   "s": 1.15
+  },
+  {
+   "k": "arbusto",
+   "x": 2.5,
+   "y": 9.8,
+   "solid": true,
+   "s": 1.15
+  },
+  {
+   "k": "arbusto",
+   "x": 3.5,
+   "y": 9.8,
+   "solid": true,
+   "s": 1.15
+  },
+  {
+   "k": "arbusto",
+   "x": 4.5,
+   "y": 9.8,
+   "solid": true,
+   "s": 1.15
+  },
+  {
+   "k": "arbusto",
+   "x": 5.5,
+   "y": 9.8,
+   "solid": true,
+   "s": 1.15
+  },
+  {
+   "k": "arbusto",
+   "x": 6.5,
+   "y": 9.8,
+   "solid": true,
+   "s": 1.15
+  },
+  {
+   "k": "arbusto",
+   "x": 8.5,
+   "y": 9.8,
+   "solid": true,
+   "s": 1.15
+  },
+  {
+   "k": "arbusto",
+   "x": 9.5,
+   "y": 9.8,
+   "solid": true,
+   "s": 1.15
+  },
+  {
+   "k": "arbusto",
+   "x": 10.5,
+   "y": 9.8,
+   "solid": true,
+   "s": 1.15
+  },
+  {
+   "k": "arbusto",
+   "x": 11.5,
+   "y": 9.8,
+   "solid": true,
+   "s": 1.15
+  },
+  {
+   "k": "arbusto",
+   "x": 12.5,
+   "y": 9.8,
+   "solid": true,
+   "s": 1.15
+  },
+  {
+   "k": "arbusto",
+   "x": 13.5,
+   "y": 9.8,
+   "solid": true,
+   "s": 1.15
+  },
+  {
+   "k": "arbusto",
+   "x": 4.5,
+   "y": 11.8,
+   "solid": true,
+   "s": 0.85
+  },
+  {
+   "k": "flores",
+   "x": 4.5,
+   "y": 11.95,
+   "s": 1.0
+  },
+  {
+   "k": "arbusto",
+   "x": 10.5,
+   "y": 11.8,
+   "solid": true,
+   "s": 0.85
+  },
+  {
+   "k": "flores",
+   "x": 10.5,
+   "y": 11.95,
+   "s": 1.0
+  },
+  {
+   "k": "arbusto",
+   "x": 4.5,
+   "y": 14.8,
+   "solid": true,
+   "s": 0.85
+  },
+  {
+   "k": "flores",
+   "x": 4.5,
+   "y": 14.95,
+   "s": 1.0
+  },
+  {
+   "k": "arbusto",
+   "x": 10.5,
+   "y": 14.8,
+   "solid": true,
+   "s": 0.85
+  },
+  {
+   "k": "flores",
+   "x": 10.5,
+   "y": 14.95,
+   "s": 1.0
+  },
+  {
+   "k": "arbol3",
+   "x": 1.5,
+   "y": 17.8,
+   "solid": true,
+   "s": 0.62
+  },
+  {
+   "k": "arbol3",
+   "x": 13.5,
+   "y": 17.8,
+   "solid": true,
+   "s": 0.62
+  }
+ ],
+ "suelo": "suelo_gimnasio",
+ "interior": true,
+ "musica": "pueblo",
+ "inicio": [
+  7.5,
+  18.8,
+  "espalda"
+ ],
+ "pozo": null,
+ "pasto": [],
+ "salvajes": [],
+ "centro_combate": [
+  7.5,
+  5.0
+ ],
+ "salidas": [
+  {
+   "rect": [
+    6.5,
+    19.55,
+    2.0,
+    1.0
+   ],
+   "a": "villa",
+   "llegada": [
+    14.5,
+    7.7,
+    "frente"
+   ]
+  }
+ ],
+ "carteles": [],
+ "objetos": [],
+ "gente": [
+  {
+   "id": "hiedra",
+   "look": "hiedra",
+   "x": 7.5,
+   "y": 2.7,
+   "vista": "frente",
+   "nombre": "Hiedra",
+   "entrenador": {
+    "titulo": "Líder Hiedra",
+    "equipo": [
+     [
+      "semillin",
+      9
+     ],
+     [
+      "hongui",
+      10
+     ],
+     [
+      "hojardo",
+      12
+     ]
+    ],
+    "ve": 0,
+    "flag": "medalla_raiz",
+    "lider": true,
+    "intro": [
+     "Bienvenido al Gimnasio Musgo. Soy Hiedra.",
+     "Mis ánimas crecen despacio, pero sus raíces son profundas.",
+     "¡Veamos si tienes la paciencia de un verdadero entrenador!"
+    ],
+    "pierde": "Has florecido ante mis ojos… Te has ganado la MEDALLA RAÍZ.",
+    "despues": "Mi trabajador ya puede mover el árbol caído de la Ruta 2. Vuelve cuando quieras: estas raíces siempre te esperan.",
+    "premio": 1200
+   }
+  },
+  {
+   "id": "g1_flor",
+   "look": "lass",
+   "x": 2.5,
+   "y": 12.7,
+   "vista": "lado",
+   "nombre": "Flor",
+   "entrenador": {
+    "titulo": "Jardinera Flor",
+    "equipo": [
+     [
+      "larvita",
+      9
+     ],
+     [
+      "crisalix",
+      10
+     ]
+    ],
+    "ve": 5,
+    "flag": "g1_flor",
+    "intro": [
+     "¡Las plantas de este gimnasio crecen fuertes!"
+    ],
+    "pierde": "¡Me has podado!",
+    "despues": "Hiedra usa Esporas: cuando veas la marca en el suelo, ¡apártate!",
+    "premio": 360
+   }
+  },
+  {
+   "id": "g1_olmo",
+   "look": "boy",
+   "x": 12.5,
+   "y": 15.7,
+   "vista": "izq",
+   "nombre": "Olmo",
+   "entrenador": {
+    "titulo": "Jardinero Olmo",
+    "equipo": [
+     [
+      "rabin",
+      9
+     ],
+     [
+      "larvita",
+      10
+     ]
+    ],
+    "ve": 5,
+    "flag": "g1_olmo",
+    "intro": [
+     "¡No llegarás hasta Hiedra!"
+    ],
+    "pierde": "Arrancado de raíz…",
+    "despues": "El Fuego, el Viento y los Bichos son eficaces contra la Planta.",
+    "premio": 360
+   }
+  },
+  {
+   "id": "g1_guia",
+   "look": "guide",
+   "x": 5.5,
+   "y": 18.7,
+   "vista": "lado",
+   "nombre": "Guía",
+   "cura": true,
+   "dice": [
+    "¡Hola, aspirante! La líder Hiedra usa ánimas de PLANTA. El Fuego, el Viento y los Bichos son eficaces contra ellas.",
+    "Sus Esporas aturden: cuando veas el círculo en el suelo, ¡apártate!"
+   ]
+  }
+ ]
+}
