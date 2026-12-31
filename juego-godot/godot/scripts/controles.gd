@@ -42,7 +42,7 @@ func _botones() -> Array:
 			out.append(["atq%d" % i, pos[i], 82.0 if i == 0 else 70.0, a.nombre, a.col, a.cd / maxf(a.max, 0.01)])
 		out.append(["esquivar", Vector2(W - 560, H - 120), 62.0, "Esquivar", Color(0.75, 0.85, 1.0), esquiva.cd / maxf(esquiva.max, 0.01)])
 		if puede_atrapar:
-			out.append(["atrapar", Vector2(W - 120, 120), 62.0, "Atrapar", Color(1.0, 0.5, 0.45), 0.0])
+			out.append(["atrapar", Vector2(W - 600, H - 290), 62.0, "Atrapar", Color(1.0, 0.5, 0.45), 0.0])
 	return out
 
 func _input(ev: InputEvent) -> void:
