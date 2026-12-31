@@ -42,13 +42,14 @@ para llegar a 120 todavía no tienen dibujo.
   La página carga y deja jugar en un navegador de computadora.
 - **No probado: en un celular real.** No sé todavía cómo van los FPS en el S25+ con todo lo nuevo,
   ni si los botones táctiles quedan cómodos. Es lo primero que conviene revisar.
-- Lo que aún es parcial: en la Constelación solo Ataque, Especial y Defensa cambian el combate
-  (PS, Velocidad, talentos y el nodo clave se activan pero aún no hacen efecto; la pantalla lo
-  avisa). Las puertas siguen cerradas (no hay interiores). Tofu, Buppa y Parker usan por ahora la
+- Lo que aún es parcial: en la Constelación ya cambian el combate Ataque, Especial, Defensa,
+  los talentos (Fuerza, Ferocidad, Furia, Puntería, Celeridad, Contraataque, Piel Dura,
+  Regeneración) y el nodo clave. PS, Velocidad, Vitalidad y los nodos de ataque nuevo se activan
+  pero aún no hacen efecto (la pantalla lo avisa). Las puertas siguen cerradas (no hay interiores). Tofu, Buppa y Parker usan por ahora la
   forma del tablero de Psiqui, Guijín y Umbrín.
 
 ## Lo que sugiero después
 
 1. Que lo pruebes en el celular y me digas FPS y cómo se sienten los controles.
 2. Interiores (tu casa, el laboratorio) y el gimnasio de Hiedra.
-3. Que los talentos y el nodo clave de la Constelación hagan efecto.
+3. Que PS, Velocidad y los ataques nuevos de la Constelación hagan efecto.

@@ -396,6 +396,11 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	if inicial in EVOLUCIONADAS:   # más fuerte después de evolucionar
 		yo.atk *= 1.15
 		yo.def *= 1.15
+	yo.tal = Constelacion.talentos(inicial, tableros.get(inicial, []))
+	yo.contra_t = 0.0
+	yo.regen = 0.0
+	if yo.tal.clave and yo.tal.tablero == "psiqui":   # Mente Serena: intimida al rival
+		ri.atk *= 0.85
 	var bo := Constelacion.bonos(inicial, tableros.get(inicial, []))
 	yo.atk *= 1.0 + bo.atk + bo.esp
 	yo.def *= 1.0 + bo.def
@@ -443,6 +448,13 @@ func _combate(dt: float) -> void:
 	ctl.esquiva.cd = yo.esq_cd
 	if not activo:
 		return
+	yo.contra_t = maxf(0.0, yo.contra_t - dt)
+	if _tal(yo, "regen") > 0 and yo.hp < yo.max:
+		yo.regen += yo.max * 0.006 * _tal(yo, "regen") * dt
+		if yo.regen >= 1.0:
+			yo.hp = mini(yo.max, yo.hp + int(yo.regen))
+			yo.regen -= int(yo.regen)
+			m.ui.hp[yo.lado].hp = float(yo.hp)
 	# tu ánima: la mueves tú
 	_mover(yo, ctl.dir * 165.0, dt)
 	if _atrapando:
@@ -523,7 +535,7 @@ func _lanzar(f: Dictionary, o: Dictionary, i: int) -> void:
 	if mv.cd > 0.0:
 		return
 	var d: Array = MOV[mv.k]
-	mv.cd = d[3]
+	mv.cd = d[3] * (1.0 - 0.06 * _tal(f, "celeridad"))
 	f.ult = mv.k
 	f.busy = 0.45
 	var s: Actor = f.a
@@ -603,6 +615,9 @@ func _acercarse(f: Dictionary, o: Dictionary) -> void:
 		await m.get_tree().process_frame
 
 ## main.gd pasa aquí los golpes de los ataques
+func _tal(f: Dictionary, k: String) -> int:
+	return int(f.get("tal", {}).get(k, 0))
+
 func golpe(src: Actor, dst: Actor) -> void:
 	if not activo:
 		return
@@ -613,6 +628,8 @@ func golpe(src: Actor, dst: Actor) -> void:
 	if o.invul > 0.0:
 		var perfecta: bool = o.esq > 0.12
 		m.fx.pop_text(m.body(dst) + Vector2(0, -30), "¡Esquiva perfecta!" if perfecta else "¡Esquivó!", Color("#c8ecff"), perfecta)
+		if perfecta and o == yo and _tal(yo, "contra") > 0:
+			yo.contra_t = 3.0
 		if perfecta and o == yo:
 			Engine.time_scale = 0.3 * Main.VEL
 			m.get_tree().create_timer(0.25, true, false, true).timeout.connect(func(): Engine.time_scale = Main.VEL)
@@ -621,8 +638,23 @@ func golpe(src: Actor, dst: Actor) -> void:
 	var ef := 1.0
 	for tp in o.tipos:
 		ef *= float(TABLA.get(d[1], {}).get(tp, 1.0))
-	var critico := rng.randf() < 0.08
-	var dmg := int(round(d[2] * 0.2 * f.atk / o.def * ef * rng.randf_range(0.85, 1.0) * (1.5 if critico else 1.0))) + 1
+	# talentos y nodo clave de la Constelación (solo tu ánima los tiene)
+	var extra := 1.0
+	var cerca: bool = d[4] == "cerca"
+	extra *= 1.0 + 0.06 * _tal(f, "fuerza" if cerca else "punteria")
+	if f == yo and yo.contra_t > 0.0:
+		extra *= 1.0 + 0.15 * _tal(yo, "contra")
+	if f == yo and yo.tal.get("clave", false) and yo.tal.tablero == "umbrin" and d[1] == "sombra":
+		extra *= 1.15
+	if o == yo:
+		extra *= 1.0 - 0.05 * _tal(yo, "piel")
+		if yo.tal.get("clave", false) and yo.tal.tablero == "guijin" and ef > 1.0:
+			extra *= 0.8
+	var critico := rng.randf() < 0.08 + 0.05 * _tal(f, "ferocidad")
+	var dmg := int(round(d[2] * 0.2 * f.atk / o.def * ef * extra * rng.randf_range(0.85, 1.0) * (1.5 if critico else 1.0))) + 1
+	if f == yo and cerca and _tal(yo, "furia") > 0:
+		for mv2 in yo.movs:
+			mv2.cd = maxf(0.0, mv2.cd - 0.2 * _tal(yo, "furia"))
 	o.hp = maxi(0, o.hp - dmg)
 	m.ui.damage(o.lado, dmg)
 	dst.flash = 1.0
@@ -907,6 +939,15 @@ func _pelear_bot() -> void:
 
 func _bot() -> void:
 	await m.wait(3.0)
+	if OS.get_environment("BOT") == "1":
+		# activa todos los nodos de la primera etapa de la Constelación (prueba los talentos en combate)
+		var tab := Constelacion.tablero(inicial)
+		var own: Array = [tab.start.id]
+		for n in tab.nodes:
+			if n.stage == 1 and n.ch != "L" and not n.id in own:
+				own.append(n.id)
+		tableros[inicial] = own
+		print("bot: talentos ", Constelacion.talentos(inicial, own))
 	if OS.get_environment("BOT") == "evo":   # solo la escena de evolución (video)
 		await m.wait(1.0)
 		_set_estado("dialogo")

@@ -5,8 +5,9 @@ extends Control
 ## A S D H V suben un 3 % Ataque, Especial, Defensa, PS o Velocidad; las letras minúsculas son
 ## talentos; M enseña un ataque; K es el nodo clave; L está sellado (necesita una Llave Esencia).
 ## Los anillos de afuera se abren al evolucionar.
-## Por ahora solo Ataque, Especial, Defensa y los sellados cambian el combate de esta prueba;
-## PS, Velocidad, talentos, ataques y el nodo clave se muestran y se pueden activar, pero aún no hacen efecto.
+## En el combate de esta prueba ya cuentan: Ataque, Especial, Defensa, los sellados, los talentos
+## (menos Vitalidad) y el nodo clave de Psiqui, Guijín y Umbrín. PS, Velocidad, Vitalidad y los
+## nodos de ataque nuevo se activan pero aún no hacen efecto.
 
 signal cerrado
 
@@ -149,6 +150,21 @@ static func bonos(especie: String, own: Array) -> Dictionary:
 				out[s] += 0.04
 	return out
 
+## rangos de cada talento activado y si tiene el nodo clave: {"fuerza": 1, ..., "clave": true}
+static func talentos(especie: String, own: Array) -> Dictionary:
+	var out := {"clave": false, "tablero": ""}
+	var tab := tablero(especie)
+	if tab.is_empty():
+		return out
+	out.tablero = tab.nombre
+	for id in own:
+		var ch: String = tab.nodes[id].ch
+		if NODO[ch][0] == "tal":
+			out[NODO[ch][1]] = int(out.get(NODO[ch][1], 0)) + 1
+		elif ch == "K":
+			out.clave = true
+	return out
+
 # ---------------------------------------------------------------- pantalla
 func abrir(jugar) -> void:
 	j = jugar
@@ -286,6 +302,18 @@ func _refrescar() -> void:
 			lineas.append("%s +%d %%" % [s[1], int(round(bo[s[0]] * 100))])
 	if bo.hp > 0.0 or bo.vel > 0.0:
 		lineas.append("(PS y Velocidad aún no cambian el combate de esta prueba.)")
+	var ta := talentos(k, own)
+	var tl: Array = []
+	for key in ta:
+		if key != "clave" and key != "tablero":
+			for ch in NODO:
+				if NODO[ch][1] == key:
+					tl.append("%s ×%d" % [NODO[ch][2], ta[key]])
+					break
+	if not tl.is_empty():
+		lineas.append("Talentos: " + ", ".join(tl))
+	if ta.clave:
+		lineas.append("Clave: " + B.def.key.name)
 	if PRESTADO.has(k):
 		lineas.append("")
 		lineas.append("(Por ahora usa la forma del tablero de %s.)" % j.ANIMA.get(PRESTADO[k], [PRESTADO[k]])[0])
