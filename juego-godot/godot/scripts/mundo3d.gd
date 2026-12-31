@@ -577,3 +577,33 @@ func overlay() -> Transform2D:
 	var az := (sz - sa) / T.y
 	var o := sa - ax * (target.x * T.x) - az * (target.z * T.y)
 	return Transform2D(ax, az, o)
+
+## Pasto alto (parte jugable): matas en un rectángulo de casillas, todas en un solo dibujo
+## (MultiMesh), así no suman llamadas de dibujo.
+func pasto_alto(r: Rect2) -> void:
+	var t := Arte.tex("res://arte/tex3d/hierba_alta.png")
+	var qm := QuadMesh.new()
+	qm.size = t.get_size() / 32.0 * 0.8
+	qm.center_offset = Vector3(0, qm.size.y / 2.0, 0)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = qm
+	var pts: Array = []
+	var rr := RandomNumberGenerator.new()
+	rr.seed = 9
+	var y := r.position.y + 0.15
+	while y < r.end.y:
+		var x := r.position.x + 0.15 + rr.randf() * 0.2
+		while x < r.end.x:
+			pts.append(Vector3(x + rr.randf_range(-0.1, 0.1), 0.0, y + rr.randf_range(-0.06, 0.06)))
+			x += 0.42
+		y += 0.3
+	mm.instance_count = pts.size()
+	for i in pts.size():
+		var s := rr.randf_range(0.85, 1.15)
+		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(s * (1.0 if rr.randf() < 0.5 else -1.0), s * 1.25, s)), pts[i]))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = sprite_mat(t, Color.WHITE, false)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)

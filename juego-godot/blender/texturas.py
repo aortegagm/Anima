@@ -419,6 +419,59 @@ def fx_textures():
     lum = np.clip(1 - d * 1.8, 0, 1)
     save(_rgba(np.clip(0.55 + lum[..., None] * 0.45, 0, 1), a), 'fx_tajo')
 
+def fx_textures2():
+    """Texturas para la galería de ataques (prueba 6): hoja, roca, rayo, espiral y runa."""
+    # hoja: elipse con nervio central, blanca para teñirla
+    s = 32
+    ys, xs = np.mgrid[0:s, 0:s]
+    u = (xs - 15.5) / 15.5; v = (ys - 15.5) / 15.5
+    a = np.clip((1 - (u ** 2 / 0.95 + (v / 0.45) ** 2 * (1 + 0.3 * u))) * 4, 0, 1)
+    rib = np.exp(-(v / 0.06) ** 2) * (np.abs(u) < 0.9)
+    lum = 0.8 + 0.2 * (1 - np.abs(v)) - rib * 0.25
+    save(_rgba(np.clip(lum, 0, 1)[..., None] * np.ones(3), a), 'fx_hoja')
+    # roca: pedazo facetado con luz arriba a la izquierda, en color
+    s = 32
+    rr = np.random.default_rng(7)
+    ang = np.arctan2(ys - 15.5, xs - 15.5)
+    r = np.hypot(xs - 15.5, ys - 15.5) / 15.5
+    edge = 0.78 + 0.18 * np.cos(ang * 3 + 0.6) + 0.06 * np.cos(ang * 7)
+    a = np.clip((edge - r) * 12, 0, 1)
+    face = np.floor((ang + np.pi) / (2 * np.pi) * 5) / 5
+    lit = np.clip(0.55 + 0.35 * np.cos(ang + 2.4) * (r > 0.35) + 0.15 * (r < 0.35), 0, 1)
+    n = tnoise(s, s, 4, 70)
+    base = hx('#9a7a52')
+    col = base[None, None] * (0.6 + 0.6 * lit[..., None]) * (0.9 + 0.2 * n[..., None]) + face[..., None] * 0.03
+    rim = (a > 0) & (np.clip((edge - r) * 12, 0, 1) < 0.9)
+    col[rim] = hx('#3a2a1e')
+    save(_rgba(np.clip(col, 0, 1), a), 'fx_roca')
+    # rayo: u = largo, v = ancho; núcleo blanco muy fino con halo (para cintas)
+    W, H = 64, 32
+    ys2, xs2 = np.mgrid[0:H, 0:W]
+    v2 = np.abs((ys2 + 0.5) / H - 0.5) * 2
+    core = np.clip(1 - v2 * 5, 0, 1)
+    halo = np.clip(1 - v2, 0, 1) ** 2.5
+    save(_rgba(np.clip(0.6 + core[..., None] * 0.4, 0, 1), np.clip(core + halo * 0.7, 0, 1)), 'fx_rayo')
+    # espiral: brazos curvos para remolinos y tornados vistos desde arriba
+    s = 128
+    ys3, xs3 = np.mgrid[0:s, 0:s]
+    r3 = np.hypot(xs3 - 63.5, ys3 - 63.5) / 63.5
+    a3 = np.arctan2(ys3 - 63.5, xs3 - 63.5)
+    arms = np.cos(3 * a3 + r3 * 9.0) * 0.5 + 0.5
+    a = arms ** 3 * np.clip(r3 * 3, 0, 1) * np.clip((1 - r3) * 4, 0, 1)
+    save(_rgba(1.0, np.clip(a, 0, 1)), 'fx_espiral')
+    # runa: círculo con marcas, para la mente y lo místico
+    r4 = r3; a4 = a3
+    ring = np.exp(-((r4 - 0.88) / 0.035) ** 2) + np.exp(-((r4 - 0.7) / 0.025) ** 2)
+    ticks = (np.abs(np.cos(a4 * 6)) > 0.96) * ((r4 > 0.7) & (r4 < 0.88)) * 1.0
+    tri = np.zeros_like(r4)
+    for k in range(3):
+        th = k * 2 * np.pi / 3 - np.pi / 2
+        nx, ny = np.cos(th), np.sin(th)
+        d = (xs3 - 63.5) / 63.5 * nx + (ys3 - 63.5) / 63.5 * ny
+        tri += np.exp(-((d + 0.35) / 0.025) ** 2) * (r4 < 0.7)
+    save(_rgba(1.0, np.clip(ring + ticks + tri * 0.8, 0, 1)), 'fx_runa')
+
 if __name__ == '__main__':
     fx_textures()
+    fx_textures2()
     print('efectos listos')

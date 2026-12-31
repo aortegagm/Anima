@@ -47,6 +47,8 @@ func setup(f: String, k: String) -> Actor:
 	anchor = Vector2(32, 62) if f == "gente" else (Vector2(40, 70) if k == "ignito" else Vector2(40, 66))
 	px_scale = 1.0 if f == "gente" else 0.75
 	shadow_w = 10.0 if f == "gente" else (13.0 if k == "ignito" else 14.0)
+	if f == "animas" and k != "ignito" and k != "burbujo":
+		_pies()
 	rng.seed = hash(k)
 	next_blink = rng.randf_range(1.5, 4.0)
 	next_look = rng.randf_range(5.0, 9.0)
@@ -56,6 +58,32 @@ func setup(f: String, k: String) -> Actor:
 		flash_mat = ShaderMaterial.new()
 		flash_mat.shader = sh
 	return self
+
+## Para las ánimas de las tiras: los pies en la fila más baja con dibujo, y la sombra según su ancho.
+func _pies() -> void:
+	_frames = {}
+	var fr := frames("reposo", "frente")
+	if fr.is_empty():
+		return
+	var img: Image = fr[0].get_image()
+	var h := img.get_height()
+	var w := img.get_width()
+	var minx := w
+	var maxx := 0
+	for y in range(h - 1, -1, -1):
+		var fila := false
+		for x in w:
+			if img.get_pixel(x, y).a > 0.5:
+				fila = true
+				if y > h - 30:
+					minx = mini(minx, x)
+					maxx = maxi(maxx, x)
+		if fila and anchor.y == 66.0:
+			anchor = Vector2(w / 2.0, y - 1)
+		if fila and y < h - 30:
+			break
+	if maxx > minx:
+		shadow_w = clampf((maxx - minx) * 0.32, 8.0, 22.0)
 
 func tile(p: Vector2) -> Vector2:
 	return p * T

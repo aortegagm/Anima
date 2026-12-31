@@ -1,3 +1,4 @@
+class_name Main
 extends Node2D
 ## Prueba de Ánima en Godot: Villa Musgo y un combate, contados como una escena guionada
 ## para grabarla en video (Godot «Movie Maker»). Personajes y ánimas: dibujos de PixelLab (las poses
@@ -182,7 +183,7 @@ func play_music(name: String) -> void:
 # ---------------------------------------------------------------- cámara
 var _obst: Array = []   # para CHOQUES=1: rectángulos sólidos (x0, z0, x1, z1) en casillas
 var _choques := {}
-func _revisar_choques() -> void:
+func _armar_obst() -> void:
 	if _obst.is_empty():
 		for d in L.deco:
 			if d.get("solid", false):
@@ -196,6 +197,9 @@ func _revisar_choques() -> void:
 					_obst.append(["columna", cx - 0.25, z1 + 0.85, cx + 0.25, z1 + 1.35])
 				for bx in [dx - 2.95, dx + 2.95]:
 					_obst.append(["arbusto", bx - 0.35, z1 + 1.1, bx + 0.35, z1 + 1.5])
+
+func _revisar_choques() -> void:
+	_armar_obst()
 	for k in A:
 		var a: Actor = A[k]
 		if a.faded or not a.visible:
@@ -267,6 +271,20 @@ func director() -> void:
 	play_music("pueblo")
 	if Config.laboratorio or OS.get_environment("SALTAR") == "laboratorio":
 		await laboratorio()
+		return
+	if Config.modo == "jugar" or OS.get_environment("SALTAR") == "jugar":
+		jugar = Jugar.new()
+		add_child(jugar)
+		_wander(A.nino, [Vector2(11.5, 8.8), Vector2(9.6, 8.8), Vector2(9.6, 8.3), Vector2(10.9, 8.3), Vector2(10.9, 8.8)], 40.0)
+		_wander(A.chica, [Vector2(23.0, 14.5), Vector2(26.0, 14.5), Vector2(26.0, 13.6), Vector2(22.0, 13.6)], 34.0)
+		A.tomas.at(Vector2(17.1, 9.3)); A.tomas.face("frente")
+		await jugar.empezar(self, OS.get_environment("INICIAL") if OS.get_environment("INICIAL") != "" else Config.inicial)
+		return
+	if Config.modo == "galeria" or OS.get_environment("SALTAR") == "galeria":
+		await galeria()
+		return
+	if Config.modo == "desfile" or OS.get_environment("SALTAR") == "desfile":
+		await desfile()
 		return
 	if OS.get_environment("SALTAR") == "combate":   # atajo para revisar: directo al combate
 		P.at(Vector2(14.5, 9.2)); tom.at(Vector2(16.0, 9.3)); nin.at(Vector2(13.1, 9.0))
@@ -782,3 +800,242 @@ func laboratorio() -> void:
 func _precalentar_textos() -> void:
 	fx.pop_text(Vector2(-400, -400), "¡Esquiva perfecta! ¡Esquivó! 0123456789", Color("#c8ecff"), true)
 	fx.pop_text(Vector2(-400, -300), "¡Ataque sube! ¡Muy eficaz! 0123456789", Color.WHITE)
+
+# ---------------------------------------------------------------- galería de ataques (prueba 6)
+var atq: Ataques
+var jugar: Jugar
+var _cartel: Label
+var _cartel_sub: Label
+
+## Golpe genérico de los ataques nuevos: lo decide quien arma la escena (aquí, solo el efecto).
+func al_golpear(src: Actor, dst: Actor) -> void:
+	if jugar and jugar.activo:
+		jugar.golpe(src, dst)
+		return
+	dst.flash = 1.0
+	dst.play("golpe", true, 6.0)
+	var dir := 1.0 if dst.position.x > src.position.x else -1.0
+	var tw := create_tween()
+	tw.tween_property(dst, "slide", dst.slide + Vector2(8 * dir, 0), 0.07)
+	tw.tween_property(dst, "slide", Vector2.ZERO, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if shake < 5.0:
+		shake = 5.0
+	fx.pop_text(body(dst) + Vector2(0, -22), str(rng.randi_range(6, 16)), Color("#fff4f0"))
+	sfx("golpe", -6.0)
+
+func _carteles() -> void:
+	var capa := CanvasLayer.new()
+	capa.layer = 11
+	add_child(capa)
+	var caja := StyleBoxFlat.new()
+	caja.bg_color = Color(0.04, 0.06, 0.1, 0.8)
+	caja.set_content_margin_all(20)
+	caja.set_corner_radius_all(12)
+	caja.border_color = Color(1, 0.86, 0.5, 0.7)
+	caja.set_border_width_all(2)
+	var v := VBoxContainer.new()
+	v.position = Vector2(60, 70)
+	capa.add_child(v)
+	_cartel = Label.new()
+	_cartel.add_theme_font_size_override("font_size", 46)
+	_cartel.add_theme_color_override("font_color", Color(1, 0.9, 0.6))
+	_cartel.add_theme_stylebox_override("normal", caja)
+	v.add_child(_cartel)
+	_cartel_sub = Label.new()
+	_cartel_sub.add_theme_font_size_override("font_size", 28)
+	_cartel_sub.add_theme_color_override("font_color", Color.WHITE)
+	_cartel_sub.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	_cartel_sub.add_theme_constant_override("outline_size", 8)
+	v.add_child(_cartel_sub)
+
+func galeria() -> void:
+	if medidor:
+		medidor.fase = "combate"
+	var P: Actor = A.player
+	var tom: Actor = A.tomas
+	_stop_wander(A.nino)
+	_stop_wander(A.chica)
+	P.at(Vector2(9.3, 10.8)); P.face("lado")
+	tom.at(Vector2(19.7, 10.8)); tom.face("izq")
+	cam.position = (arena_c + Vector2(0, -0.6)) * T
+	cam_to(arena_c + Vector2(0, -0.6))
+	arena_visible = true
+	ign = actor("ignito", "animas", "ignito", Vector2(12.4, 11.0), "lado")
+	fx3.cola(ign)
+	bur = actor("burbujo", "animas", "burbujo", Vector2(16.6, 11.0), "izq")
+	atq = Ataques.new(fx3, self)
+	mundo.dist = 17.5   # más cerca que en el video: los efectos se ven mejor
+	play_music("combate")
+	var cb3 := mundo.cam3.global_transform.basis
+	var piezas: Array = []
+	atq.precalentar(mundo.cam3.global_position - cb3.z * 12.0, piezas)
+	await fx3.precalentar()
+	for pz in piezas:
+		fx3._fin(pz)
+	_carteles()
+	if OS.get_environment("SOLO") == "":
+		ui.title = {"t": 0.0, "dur": 3.4, "lines": ["GALERÍA DE ATAQUES", "Prueba 6 · formas distintas para cada ataque", "Bumerán, remolinos, rayos, lluvia, meteoros, raíces…"]}
+		await wait(3.6)
+	# [nombre, tipo, forma, quién ataca (i = Ignito, b = Burbujo), sonido, ataque]
+	var lista := [
+		["Ascua", "Fuego", "Proyectil: bola de fuego que explota", "i", "fuego", func(s, d): fx3.ascua(s, d, 0.4); _tarde(s, d, 0.4)],
+		["Burbuja", "Agua", "Proyectil en arco que revienta", "b", "burbuja", func(s, d): fx3.burbuja(s, d); _tarde(s, d, 0.55)],
+		["Chorro", "Agua", "Rayo continuo", "b", "chorro", func(s, d): fx3.chorro(s, d, 0.9); _tarde(s, d, 0.5)],
+		["Zarpazo", "Normal", "Cuerpo a cuerpo: tres tajos", "i", "zarpazo", func(s, d): fx3.zarpazo(s, d); _tarde(s, d, 0.1)],
+		["Colmillo Ígneo", "Fuego", "Mordida: mandíbulas de fuego", "i", "fuego", func(s, d): fx3.colmillo(s, d); _tarde(s, d, 0.15)],
+		["Anillo Ígneo", "Fuego", "Aura sobre sí mismo (sube el ataque)", "i", "fuego", func(s, d): fx3.aura(s)],
+		["Hoja Filo", "Planta", "Bumerán: corta al ir y vuelve", "b", "lanzar", func(s, d): atq.hoja_filo(s, d)],
+		["Tornado", "Viento", "Área: remolino que golpea varias veces", "i", "esquivar", func(s, d): atq.tornado(s, d)],
+		["Remolino", "Agua", "Vórtice que arrastra al rival", "b", "chorro", func(s, d): atq.remolino(s, d)],
+		["Rayo", "Eléctrico", "Desde el cielo: marca y relámpago", "i", "alerta", func(s, d): atq.rayo(s, d)],
+		["Onda Estática", "Eléctrico", "Cadena: salta de un blanco a otro", "b", "alerta", func(s, d): atq.cadena(s, d)],
+		["Lluvia de Brasas", "Fuego", "Lluvia sobre una zona", "i", "fuego", func(s, d): atq.lluvia_brasas(s, d)],
+		["Terremoto", "Roca", "Onda por el suelo hasta el rival", "b", "caer", func(s, d): atq.terremoto(s, d)],
+		["Avalancha", "Roca", "Meteoro: su sombra avisa dónde cae", "i", "caer", func(s, d): atq.meteoro(s, d)],
+		["Látigo Cepa", "Planta", "Trampa: raíces brotan bajo el rival", "b", "zarpazo", func(s, d): atq.raices(s, d)],
+		["Zumbido", "Bicho", "Enjambre que persigue y pica", "i", "esquivar", func(s, d): atq.enjambre(s, d)],
+		["Bola Sombra", "Sombra", "Esfera lenta y pesada", "b", "lanzar", func(s, d): atq.bola_sombra(s, d)],
+		["Psicorrayo", "Mente", "Runa bajo el rival y ondas mentales", "i", "aparece", func(s, d): atq.runa(s, d)],
+		["Carga Brutal", "Normal", "Embestida: corre y arrolla", "i", "golpe", func(s, d): atq.embestida(s, d)],
+		["Coraza", "Roca", "Escudo: placas de piedra alrededor", "b", "caer", func(s, d): atq.escudo(s)],
+		["Gran Ola", "Agua", "Muro de agua que avanza", "b", "chorro", func(s, d): atq.ola(s, d)],
+	]
+	var solo := OS.get_environment("SOLO")
+	if solo != "":
+		lista = lista.filter(func(e): return e[0] in solo.split(","))
+	var n := 0
+	for e in lista:
+		n += 1
+		var s: Actor = ign if e[3] == "i" else bur
+		var d: Actor = bur if e[3] == "i" else ign
+		_cartel.text = "%s · %s" % [e[0], e[1]]
+		_cartel_sub.text = "%s   (%d de %d)" % [e[2], n, lista.size()]
+		if medidor:
+			medidor.evento = e[0]
+		await wait(0.55)
+		s.play("disparar" if e[3] == "b" else "atacar", true, 9.0)
+		sfx(e[4], -6.0)
+		e[5].call(s, d)
+		await wait(2.4)
+	_cartel.text = "Fin de la galería"
+	_cartel_sub.text = "Cuéntame cuáles te gustan y cuáles cambiarías."
+	await wait(2.5)
+	if medidor:
+		medidor.mostrar_resumen()
+	if OS.get_environment("SALTAR") == "galeria":
+		get_tree().quit()
+
+## para los ataques de la prueba 5, que no avisan cuándo golpean
+func _tarde(s: Actor, d: Actor, t: float) -> void:
+	await wait(t)
+	al_golpear(s, d)
+
+# ---------------------------------------------------------------- desfile de ánimas (prueba 6)
+## Las 80 ánimas que ya tienen dibujos de PixelLab, de a 5: aparecen, atacan, disparan, reciben un
+## golpe y celebran. Sirve para revisar que todas se vean bien en el mundo 3D.
+func desfile() -> void:
+	if medidor:
+		medidor.fase = "pueblo"
+	_stop_wander(A.nino)
+	_stop_wander(A.chica)
+	for k in ["player", "tomas", "nino", "chica", "abuela"]:
+		A[k].faded = true
+	var c := Vector2(14.6, 11.2)
+	cam.position = (c + Vector2(0, -0.8)) * T
+	cam_to(c + Vector2(0, -0.8))
+	mundo.dist = 17.0
+	var esp: Array = Arte.json("res://datos/especies.json")
+	# primero las iniciales del juego actual y sus líneas
+	var primero := ["tofu", "mistofa", "buppa", "parker", "ignito", "burbujo", "semillin"]
+	esp.sort_custom(func(a, b):
+		var ia := primero.find(a.k)
+		var ib := primero.find(b.k)
+		if ia >= 0 or ib >= 0:
+			return (ia if ia >= 0 else 99) < (ib if ib >= 0 else 99)
+		return a.n < b.n)
+	await fx3.precalentar()
+	var capa := CanvasLayer.new()
+	capa.layer = 11
+	add_child(capa)
+	var slots: Array = []
+	for i in 5:
+		var p := Vector2(10.6 + i * 2.0, c.y)
+		var a := actor("desfile%d" % i, "animas", "ignito", p, "frente")
+		a.faded = true
+		var l := Label.new()
+		l.add_theme_font_size_override("font_size", 30)
+		l.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+		l.add_theme_constant_override("outline_size", 9)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.custom_minimum_size = Vector2(320, 0)
+		capa.add_child(l)
+		slots.append([a, l, p])
+	ui.title = {"t": 0.0, "dur": 3.4, "lines": ["DESFILE DE ÁNIMAS", "Prueba 6 · las %d ánimas con dibujo, en el mundo 3D" % esp.size(), "Reposo, ataque, disparo, golpe y celebración"]}
+	await wait(3.0)
+	var g := 0
+	while g * 5 < esp.size():
+		var grupo := esp.slice(g * 5, g * 5 + 5)
+		for i in 5:
+			var a: Actor = slots[i][0]
+			var l: Label = slots[i][1]
+			if i >= grupo.size():
+				a.faded = true
+				l.text = ""
+				continue
+			var e: Dictionary = grupo[i]
+			a.setup("animas", e.k)
+			a._frames = {}
+			a.view = "frente"
+			a.play("reposo")
+			a.appear = 0.0
+			a.faded = false
+			l.text = "%s\n%s" % [e.n, " / ".join(e.t)]
+			l.add_theme_color_override("font_color", Color(e.c[0]).lightened(0.35))
+			var sp := mundo.cam3.unproject_position(mundo.to3(slots[i][2]))
+			l.position = sp + Vector2(-160, 26)
+			# en el video se graba a 1920×1080; la etiqueta va en coordenadas de pantalla
+		for i in grupo.size():
+			_release(slots[i][0])
+			await wait(0.12)
+		if medidor:
+			medidor.evento = "grupo %d" % (g + 1)
+		await wait(0.9)
+		for i in grupo.size():
+			var a: Actor = slots[i][0]
+			a.play("atacar", true, 11.0)
+			await wait(0.08)
+		await wait(0.9)
+		for i in grupo.size():
+			var a: Actor = slots[i][0]
+			a.view = "lado" if i < 2 else ("izq" if i > 2 else "frente")
+			a.play("disparar", true, 10.0)
+		await wait(0.8)
+		for i in grupo.size():
+			var a: Actor = slots[i][0]
+			a.view = "frente"
+			a.flash = 1.0
+			a.play("golpe", true, 6.0)
+		await wait(0.6)
+		for i in grupo.size():
+			_hops(slots[i][0], 2, 14.0)
+		await wait(1.0)
+		for i in grupo.size():
+			var a: Actor = slots[i][0]
+			create_tween().tween_property(a, "appear", 0.0, 0.25)
+		await wait(0.35)
+		g += 1
+	for s in slots:
+		s[1].text = ""
+	ui.title = {"t": 0.0, "dur": 3.0, "lines": ["FIN DEL DESFILE", "Cuéntame qué ánima se ve mal o te gustaría cambiar", ""]}
+	await wait(3.2)
+	if medidor:
+		medidor.mostrar_resumen()
+	if OS.get_environment("SALTAR") == "desfile":
+		get_tree().quit()
+
+## Golpe de zona: solo pega si el ánima sigue dentro (se puede escapar saliendo a tiempo).
+func al_golpear_zona(src: Actor, dst: Actor, c: Vector3, r: float) -> bool:
+	if jugar and jugar.activo:
+		return jugar.golpe_zona(src, dst, c, r)
+	al_golpear(src, dst)
+	return true
