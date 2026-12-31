@@ -31,6 +31,7 @@ func _botones() -> Array:
 	var W := 1920.0
 	var H := 1080.0
 	if modo == "mundo":
+		out.append(["menu", Vector2(W - 120, 120), 62.0, "Menú", Color(0.8, 0.85, 1.0), 0.0])
 		if hablar_visible:
 			out.append(["hablar", Vector2(W - 190, H - 200), 95.0, "Hablar", Color(0.95, 0.8, 0.45), 0.0])
 	elif modo == "combate":
@@ -77,6 +78,8 @@ func _input(ev: InputEvent) -> void:
 		match ev.keycode:
 			KEY_E, KEY_ENTER:
 				boton.emit("hablar")
+			KEY_ESCAPE, KEY_M, KEY_TAB:
+				boton.emit("menu")
 			KEY_J, KEY_1:
 				boton.emit("atq0")
 			KEY_K, KEY_2:

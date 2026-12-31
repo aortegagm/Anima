@@ -16,6 +16,13 @@ var _rastro: Array = []       # posiciones recientes del jugador (para que el á
 var _paso := 0.0              # casillas caminadas dentro del pasto
 var _gano_tomas := false
 var _cerca: Dictionary = {}   # con qué se puede hablar ahora
+var nivel_yo := 8             # nivel de tu ánima (sube con la EXP de los combates)
+var exp_yo := 0
+var mochila := {"pocion": 3, "superpocion": 1, "esfera": 5}
+var _menu: Menu = null
+
+func exp_necesaria() -> int:
+	return nivel_yo * 12
 
 const VEL_MUNDO := 3.4        # casillas por segundo
 const PASTO := Rect2(16.0, 17.0, 4.2, 3.4)
@@ -128,7 +135,9 @@ func empezar(main_node, ini: String) -> void:
 
 # ---------------------------------------------------------------- botones
 func _boton(b: String) -> void:
-	if estado == "mundo" and b == "hablar" and not _cerca.is_empty():
+	if estado == "mundo" and b == "menu":
+		_abrir_menu()
+	elif estado == "mundo" and b == "hablar" and not _cerca.is_empty():
 		_hablar(_cerca)
 	elif estado == "combate":
 		if b == "esquivar":
@@ -137,6 +146,19 @@ func _boton(b: String) -> void:
 			var i := int(b.substr(3))
 			if i < yo.movs.size():
 				_lanzar(yo, ri, i)
+
+func _abrir_menu() -> void:
+	_set_estado("menu")
+	ctl.dir = Vector2.ZERO
+	if P.action == "caminar":
+		P.play("reposo")
+	m.sfx("blip", -8.0)
+	_menu = Menu.new()
+	ctl.get_parent().add_child(_menu)
+	_menu.abrir(self)
+	await _menu.cerrado
+	_menu = null
+	_set_estado("mundo")
 
 # ---------------------------------------------------------------- mundo
 func _process(dt: float) -> void:
@@ -202,13 +224,21 @@ func _caminar(dt: float) -> void:
 func _seguir(dt: float) -> void:
 	if estado == "combate" or comp == null:
 		return
-	_rastro.append(P.position)
-	if _rastro.size() > 24:
-		_rastro.pop_front()
+	# el rastro se guarda por distancia (no por cuadros): así sigue igual de cerca a 30 o a 60 FPS
+	if _rastro.is_empty() or ((P.position - _rastro[-1]) / Main.T).length() > 0.08:
+		_rastro.append(P.position)
+		if _rastro.size() > 60:
+			_rastro.pop_front()
 	var meta: Vector2 = _rastro[0]
+	var acum := 0.0
+	for i in range(_rastro.size() - 1, 0, -1):
+		acum += ((_rastro[i] - _rastro[i - 1]) / Main.T).length()
+		if acum >= 1.0:
+			meta = _rastro[i - 1]
+			break
 	var d := meta - comp.position
 	if d.length() > 18.0:
-		comp.position = comp.position.move_toward(meta, minf(d.length(), 4.6 * 32.0 * dt))
+		comp.position = comp.position.move_toward(meta, minf(d.length(), (4.0 + (d / Main.T).length() * 1.5) * 32.0 * dt))
 		if absf(d.x) > absf(d.y) * 1.6:
 			comp.view = "lado" if d.x > 0 else "izq"
 		else:
@@ -323,7 +353,7 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 		entrenador.face("izq")
 	_rival_actor = m.actor("rival", "animas", k, centro + Vector2(2.2, 0.2), "izq")
 	_rival_actor.appear = 0.0
-	yo = _luchador(comp, inicial, 8, "izq")
+	yo = _luchador(comp, inicial, nivel_yo, "izq")
 	if _hp_yo > 0:
 		yo.hp = _hp_yo
 	ri = _luchador(_rival_actor, k, nivel, "der")
@@ -596,6 +626,15 @@ func _fin(gana: Dictionary, pierde: Dictionary) -> void:
 		_hp_yo = yo.hp
 		await m.wait(2.2)
 		P.play("reposo")
+		exp_yo += pierde.nivel * 9
+		while exp_yo >= exp_necesaria():
+			exp_yo -= exp_necesaria()
+			nivel_yo += 1
+			_hp_yo = mini(26 + nivel_yo * 3, yo.hp + 3) if _hp_yo > 0 else -1
+			m.sfx("aparece", -5.0)
+			m.ui.show_big("¡%s sube al nivel %d!" % [yo.nombre, nivel_yo], Color("#ffe080"), 1.8)
+			comp.flash = 1.0
+			await m.wait(1.9)
 	else:
 		m.ui.show_big("%s no puede más…" % yo.nombre, Color("#ffb0a0"), 1.8)
 		await m.wait(2.0)
@@ -688,6 +727,18 @@ func _pelear_bot() -> void:
 
 func _bot() -> void:
 	await m.wait(3.0)
+	if OS.get_environment("BOT") == "menu":   # solo revisa el menú (capturas)
+		_hp_yo = 31
+		_abrir_menu()
+		await m.wait(2.0)
+		_menu._mostrar("mochila")
+		await m.wait(1.0)
+		_menu._usar("pocion")
+		await m.wait(2.0)
+		_menu._mostrar("equipo")
+		await m.wait(1.5)
+		m.get_tree().quit()
+		return
 	await _ir(Vector2(24.5, 21.35))
 	await _ir(Vector2(15.0, 21.35))
 	await _ir(Vector2(15.0, 13.5))

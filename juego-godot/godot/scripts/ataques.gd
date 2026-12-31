@@ -294,17 +294,34 @@ func meteoro(src: Actor, dst: Actor) -> void:
 	fx.add_child(brillo)
 	var llamas := fx.trail(roca, {"tex": "fx_llama", "frames": 8, "n": 30, "life": 0.35, "r": 0.4, "v": Vector2(0.2, 0.8), "g": Vector3(0, 3, 0), "s": Vector2(0.5, 0.9), "grad": fx.grad(Efectos3D.FUEGO)})
 	var tr := fx.trail(roca, {"tex": "fx_humo", "add": false, "n": 14, "life": 0.4, "r": 0.3, "v": Vector2(0.1, 0.4), "s": Vector2(0.4, 0.7), "grad": _g([Color(0.7, 0.62, 0.5, 0.5), Color(0.7, 0.62, 0.5, 0)])})
-	var dur := 0.7
+	# aviso: la sombra crece en el suelo antes de que se vea la roca (da tiempo a salir)
+	roca.visible = false
+	brillo.visible = false
+	llamas.emitting = false
+	tr.emitting = false
 	var t := 0.0
-	var alto := p + Vector3(0.8, 9.0, -0.5)
+	while t < 0.55:
+		t += await fx._frame()
+		var ka := clampf(t / 0.55, 0.0, 1.0)
+		m.albedo_color.a = 0.75 * ka
+		sombra.scale = Vector3.ONE * (0.3 + 0.5 * ka)
+	roca.position = p + Vector3(1.2, 6.5, -0.8)
+	brillo.position = roca.position
+	roca.visible = true
+	brillo.visible = true
+	llamas.emitting = true
+	tr.emitting = true
+	var dur := 0.6
+	t = 0.0
+	var alto := p + Vector3(1.2, 6.5, -0.8)
 	while t < dur:
 		t += await fx._frame()
 		var k := clampf(t / dur, 0.0, 1.0)
 		roca.position = alto.lerp(p + Vector3(0, 0.5, 0), k * k)
 		roca.scale = Vector3.ONE * (2.0 + 0.6 * k)
 		brillo.position = roca.position
-		m.albedo_color.a = 0.8 * k
-		sombra.scale = Vector3.ONE * (0.5 + 0.8 * k)
+		m.albedo_color.a = 0.75 + 0.2 * k
+		sombra.scale = Vector3.ONE * (0.8 + 0.5 * k)
 	tr.emitting = false
 	llamas.emitting = false
 	roca.visible = false

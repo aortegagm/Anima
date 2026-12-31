@@ -10,15 +10,22 @@ todo con depósito y precalentado; luces pintadas).
 
 1. [x] Lista de mecánicas del juego actual → `MECANICAS.md`.
 2. [x] Celebración: los brazos ya no se separan del cuerpo (`blender/poses.py`, `vox.py`).
-3. [ ] Galería de ataques: 16 formas distintas (proyectil, rayo, remolino de área, onda en el suelo,
+3. [x] Galería de ataques: 21 ataques (6 de la prueba 5 + 15 nuevos), `scripts/ataques.gd`. Video
+       `video/galeria_ataques.mp4`. Formas pedidas: (proyectil, rayo, remolino de área, onda en el suelo,
        lluvia desde el cielo, tajo, embestida, trampa, aura, cadena eléctrica, enjambre, muro, vórtice que
        atrae, bumerán, meteoro, raíces). Escena `SALTAR=galeria`, video y página.
-4. [ ] Ánimas nuevas en Blender (reposo, caminar, atacar, golpe, celebrar): Semillín, Rabín, Pipío,
-       Voltín, Guijín, Hongui, Brisín, Umbrín, Larvita, Psiqui. Video «desfile de ánimas».
-5. [ ] Villa Musgo jugable: joystick, hablar, pasto con ánimas salvajes y combate real controlado por
+4. [x] Ánimas: cambio de plan. El juego ya tiene 80 especies con animaciones completas de PixelLab
+       (reposo, caminar, correr, atacar, disparar, golpe, caer; frente, lado y espalda). Se usan esas
+       tiras directo en Godot (`arte/tiras/`, `Arte.tira`) en lugar de rehacerlas en Blender, que se
+       veían peor. Blender queda para poses que falten. Escena `SALTAR=desfile`.
+5. [x] Villa Musgo jugable: joystick, hablar, pasto con ánimas salvajes y combate real controlado por
        el jugador (mover, 4 ataques con recarga, esquivar), rival con táctica. Página para el celular.
-6. [ ] Opción de calidad «baja» para celulares de gama media.
+6. [x] Opción de calidad «baja» para celulares de gama media.
 7. [ ] Menús (pausa, equipo, mochila) en video.
 8. [ ] Informe de la mañana con enlaces.
+
+Probado: galería, desfile y modo jugable sin pantalla (sin errores de script); modo jugable completo
+con un jugador automático (`BOT=1`: habla con Tomás, combate, pasto alto, combate salvaje, pozo);
+versión web en Chromium (pantalla de modos y entrar a jugar). No probado: en un celular real.
 
 Avisos programados para retomar: 06:55, 09:30 y 12:00 UTC.
