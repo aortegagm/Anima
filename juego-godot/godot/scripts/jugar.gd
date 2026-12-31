@@ -171,7 +171,7 @@ func _process(dt: float) -> void:
 			_combate(dt)
 	_seguir(dt)
 	if ctl:
-		ctl.modo = "mundo" if estado == "mundo" else ("combate" if estado == "combate" else "nada")
+		ctl.modo = "mundo" if estado == "mundo" else ("combate" if estado == "combate" and activo else "nada")
 
 func _libre(p: Vector2) -> bool:
 	for dx in [-0.22, 0.22]:
