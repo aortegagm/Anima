@@ -53,6 +53,11 @@ Video: `video/anima_godot_prueba5.mp4` (1080p, con música y sonidos).
     preparar el audio cada vez.
   - El resumen dice cuántos milisegundos después del sonido llegó cada tirón, y `PERFIL=1` anota en
     la consola los cuadros lentos.
+  Versión 5f, tras la quinta medición (64 FPS de promedio, 7 tirones, que llegaban 16 ms después del
+  sonido «chorro», o sea en el primer cuadro del efecto y no por el sonido):
+  - Godot borra el programa de dibujo de un tipo de material cuando no queda ningún material de ese
+    tipo, y lo vuelve a armar en el siguiente uso (100–150 ms en el celular). `Efectos3D.vivo()`
+    guarda una copia de cada tipo para siempre, así solo se arma una vez, en el precalentado.
   Para exportarla: `godot/exportar_web.sh` (necesita las plantillas web de Godot 4.8).
 - Atajos para revisar: `SALTAR=combate` empieza en el combate; `MEDIR=1` muestra el medidor en la
   computadora e imprime el resumen al salir.

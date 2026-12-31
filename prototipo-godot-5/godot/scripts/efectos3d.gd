@@ -21,6 +21,16 @@ func _ready() -> void:
 	quad.size = Vector2(1, 1)
 
 # ---------------------------------------------------------------- piezas
+## Godot borra el programa de dibujo de un tipo de material cuando ya no queda ningún material de ese
+## tipo, y lo vuelve a armar la próxima vez. En el celular armarlo tarda 100-150 ms: era el tirón al
+## empezar cada chorro, aunque fuera el segundo. Aquí se guarda una copia de cada tipo para siempre.
+static var _vivos := {}
+static func vivo(m: BaseMaterial3D) -> void:
+	var k := "%d %d %d %d %s %d %s %s %d %s" % [m.transparency, m.blend_mode, m.shading_mode, m.cull_mode, m.no_depth_test,
+		m.billboard_mode, m.billboard_keep_scale, m.vertex_color_use_as_albedo, m.texture_filter, m.disable_receive_shadows]
+	if not _vivos.has(k):
+		_vivos[k] = m.duplicate()
+
 func grad(cols: Array, offs: Array = []) -> Gradient:
 	var g := Gradient.new()
 	var n := cols.size()
@@ -133,6 +143,7 @@ func _bill(tex: String, col: Color, size: float, add := true, encima := true) ->
 	m.albedo_color = col
 	m.disable_receive_shadows = true
 	m.no_depth_test = encima
+	Efectos3D.vivo(m)
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.scale = Vector3.ONE * size
@@ -178,6 +189,7 @@ class LuzFalsa:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		mat.albedo_texture = tex
+		Efectos3D.vivo(mat)
 		pool.material_override = mat
 		pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pool.top_level = true
@@ -223,6 +235,7 @@ func onda(pos: Vector3, col: Color, r0: float, r1: float, life: float, tex := "f
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.albedo_texture = mundo.tex3(tex)
 	m.albedo_color = col
+	Efectos3D.vivo(m)
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position = Vector3(pos.x, 0.04, pos.z)
@@ -249,6 +262,7 @@ class Cinta:
 		m.vertex_color_use_as_albedo = true
 		m.albedo_texture = tex
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+		Efectos3D.vivo(m)
 		material_override = m
 		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# pts: puntos centrales; w: ancho en cada uno; u: coordenada a lo largo; side: hacia dónde se abre
@@ -548,6 +562,7 @@ func aura(a: Actor, dur := 1.3) -> void:
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.albedo_texture = mundo.tex3("fx_anillo")
 	m.albedo_color = Color(1, 0.5, 0.15, 0.75)
+	Efectos3D.vivo(m)
 	ring.material_override = m
 	ring.position = Vector3(0, 0.05, 0)
 	piv.add_child(ring)
