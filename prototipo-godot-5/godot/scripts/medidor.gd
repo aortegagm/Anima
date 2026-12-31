@@ -9,7 +9,11 @@ var acum := 0.0
 var cuadros := 0
 var midiendo := true
 var fase := "pueblo"          # main.gd la cambia a "combate"
-var evento := "inicio"        # lo último que pasó (lo anota main.gd), para saber qué causa cada tirón
+var evento := "inicio":       # lo último que pasó (lo anota main.gd), para saber qué causa cada tirón
+	set(v):
+		evento = v
+		evento_us = Time.get_ticks_usec()
+var evento_us := 0
 var por_fase := {}            # fase -> [suma de ms, cuadros]
 var tirones_lista: Array = [] # {ms, fase, evento, t}
 var t0 := 0
@@ -27,17 +31,25 @@ func _ready() -> void:
 	ultimo = Time.get_ticks_usec()
 	t0 = ultimo
 
+var _perfil := OS.get_environment("PERFIL") != ""
+
 func _process(_dt: float) -> void:
 	var ahora := Time.get_ticks_usec()
 	var d := (ahora - ultimo) / 1000.0   # milisegundos reales de este cuadro
 	ultimo = ahora
+	if _perfil and tiempos.size() > 60:
+		var ult: Array = tiempos.slice(-60)
+		ult.sort()
+		var med: float = ult[30]
+		if d > med * 2.2 and d > med + 6.0:
+			print("PERFIL t=%.2f %.1f ms (normal %.1f) proceso %.1f ms fase=%s tras %s" % [(ahora - t0) / 1e6, d, med, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, fase, evento])
 	if midiendo and d < 1000.0:
 		tiempos.append(d)
 		if tiempos.size() > 30:
 			var pf: Array = por_fase.get(fase, [0.0, 0])
 			por_fase[fase] = [pf[0] + d, pf[1] + 1]
 			if d > 70.0:
-				tirones_lista.append({"ms": d, "fase": fase, "evento": evento, "t": (ahora - t0) / 1e6})
+				tirones_lista.append({"ms": d, "fase": fase, "evento": evento, "t": (ahora - t0) / 1e6, "tras": (ahora - evento_us) / 1000.0 - d})
 	acum += d
 	cuadros += 1
 	if acum >= 500.0:
@@ -103,7 +115,7 @@ func mostrar_resumen() -> void:
 		peores.sort_custom(func(a, b): return a.ms > b.ms)
 		var txt := []
 		for x in peores.slice(0, 3):
-			txt.append("%.0f ms en %s (s %.0f, tras %s)" % [x.ms, x.fase, x.t, x.evento])
+			txt.append("%.0f ms en %s (s %.0f, %.0f ms después de %s)" % [x.ms, x.fase, x.t, maxf(x.tras, 0.0), x.evento])
 		if txt:
 			v.add_child(_texto("Peores tirones:\n" + "\n".join(txt), 24, Color(0.7, 0.74, 0.82)))
 		v.add_child(_texto("Calidad: %s" % Config.calidad, 32, Color(0.8, 0.85, 0.95)))

@@ -25,7 +25,7 @@ var arena_c := Vector2(14.5, 10.8)
 var L: Dictionary
 var A := {}           # actores por nombre
 var music: AudioStreamPlayer
-var sfx_players: Array = []
+var sfx_por_nombre := {}   # nombre -> su propio AudioStreamPlayer
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -83,7 +83,7 @@ func _ready() -> void:
 	layer.add_child(ui)
 	ui.blip.connect(func(): sfx("blip", -14.0))
 	Config.aplicar(get_viewport(), mundo.sol, pm)
-	if Config.es_web() or OS.get_environment("MEDIR") != "":
+	if Config.es_web() or OS.get_environment("MEDIR") != "" or OS.get_environment("PERFIL") != "":
 		var ml := CanvasLayer.new()
 		ml.layer = 10
 		add_child(ml)
@@ -92,16 +92,26 @@ func _ready() -> void:
 	music = AudioStreamPlayer.new()
 	music.volume_db = -9.0
 	add_child(music)
-	for i in 8:
-		var p := AudioStreamPlayer.new()
-		add_child(p)
-		sfx_players.append(p)
 	_cast()
-	for f in DirAccess.get_files_at("res://sonido"):   # todos los sonidos listos desde el principio (antes daban tirones)
+	# Un reproductor fijo por sonido, que suena una vez en silencio al cargar. Antes había 8 reproductores
+	# compartidos y se les cambiaba el sonido: en el navegador, cada cambio vuelve a preparar el audio y
+	# eso daba un tirón cada vez que sonaba un efecto largo (chorro, aparece).
+	for f in DirAccess.get_files_at("res://sonido"):
 		var nombre := f.trim_suffix(".import").trim_suffix(".wav")
-		if ResourceLoader.exists("res://sonido/%s.wav" % nombre):
-			_wav("res://sonido/%s.wav" % nombre)
-	print("main: lista")
+		var path := "res://sonido/%s.wav" % nombre
+		if nombre in sfx_por_nombre or nombre in ["pueblo", "combate", "victoria"] or not ResourceLoader.exists(path):
+			continue
+		var p := AudioStreamPlayer.new()
+		p.stream = _wav(path)
+		p.max_polyphony = 4
+		p.volume_db = -80.0
+		add_child(p)
+		p.play()
+		sfx_por_nombre[nombre] = p
+	await get_tree().create_timer(0.3).timeout
+	for n in sfx_por_nombre:
+		sfx_por_nombre[n].stop()
+	print("main: lista (%d sonidos)" % sfx_por_nombre.size())
 	director()
 
 func _prop(k: String, p: Vector2, meta: Dictionary) -> void:
@@ -136,12 +146,10 @@ func sfx(name: String, db := -6.0) -> void:
 	var path := "res://sonido/%s.wav" % name
 	if not ResourceLoader.exists(path):
 		return
-	for p in sfx_players:
-		if not p.playing:
-			p.stream = _wav(path)
-			p.volume_db = db
-			p.play()
-			return
+	var p: AudioStreamPlayer = sfx_por_nombre.get(name)
+	if p:
+		p.volume_db = db
+		p.play()
 
 var _wavs := {}
 func _wav(path: String) -> AudioStream:

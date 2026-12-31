@@ -46,6 +46,13 @@ Video: `video/anima_godot_prueba5.mp4` (1080p, con música y sonidos).
   - Rutas corregidas: Leo ya no atraviesa el farol ni la columna del gimnasio, y el protagonista
     rodea el letrero de la entrada. `CHOQUES=1` recorre la escena y avisa si alguien atraviesa un
     objeto (faroles, árboles, casas, columnas, arbustos).
+  Versión 5e, tras la cuarta medición (60 FPS de promedio, 7–9 tirones, casi todos justo tras los
+  sonidos más largos: «chorro» y «aparece»):
+  - Cada sonido tiene su propio reproductor, que suena una vez en silencio al cargar. Antes eran 8
+    reproductores compartidos a los que se les cambiaba el sonido; en el navegador eso vuelve a
+    preparar el audio cada vez.
+  - El resumen dice cuántos milisegundos después del sonido llegó cada tirón, y `PERFIL=1` anota en
+    la consola los cuadros lentos.
   Para exportarla: `godot/exportar_web.sh` (necesita las plantillas web de Godot 4.8).
 - Atajos para revisar: `SALTAR=combate` empieza en el combate; `MEDIR=1` muestra el medidor en la
   computadora e imprime el resumen al salir.
