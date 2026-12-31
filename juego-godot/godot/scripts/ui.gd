@@ -1,0 +1,246 @@
+class_name UI
+extends Node2D
+## Interfaz en píxeles: cuadro de diálogo con letra que se va escribiendo, barras de vida,
+## nombre del ataque, franjas negras de cine, destellos, textos grandes y fundidos.
+
+signal blip
+
+const W := 480
+const H := 270
+const INK := Color("#282030")
+const PAPER := Color("#f8f4e8")
+
+var dlg_name := ""
+var dlg_text := ""
+var dlg_shown := 0.0
+var dlg_on := false
+var dlg_open := 0.0
+var bars := 0.0
+var bars_target := 0.0
+var flash_c := Color(1, 1, 1, 0)
+var fade_a := 0.0
+var big := {}
+var hp := {}           # side -> {name, lv, hp, max, shown, col}
+var hp_on := 0.0
+var move_banner := {}  # {s, side, t}
+var title := {}
+var moves: Array = []   # barra de ataques del jugador: {name, col, cd, max, key, fl}
+var dodge := {"cd": 0.0, "max": 1.6, "fl": 0.0}
+var moves_on := 0.0
+var t := 0.0
+
+func _process(dt: float) -> void:
+	t += dt
+	dlg_open = move_toward(dlg_open, 1.0 if dlg_on else 0.0, dt * 6.0)
+	if dlg_on and dlg_shown < dlg_text.length():
+		var before := int(dlg_shown)
+		dlg_shown += dt * 38.0
+		if int(dlg_shown) != before and int(dlg_shown) % 2 == 0:
+			blip.emit()
+	bars = move_toward(bars, bars_target, dt * 2.5)
+	flash_c.a = max(0.0, flash_c.a - dt * 2.2)
+	for k in hp:
+		var h: Dictionary = hp[k]
+		h.shown = move_toward(h.shown, h.hp, dt * h.max * 0.9)
+	if big.size() > 0:
+		big.t += dt
+		if big.t > big.dur:
+			big = {}
+	if move_banner.size() > 0:
+		move_banner.t += dt
+		if move_banner.t > 1.3:
+			move_banner = {}
+	if title.size() > 0:
+		title.t += dt
+	for mv in moves:
+		mv.cd = maxf(0.0, mv.cd - dt)
+		mv.fl = maxf(0.0, mv.fl - dt)
+	dodge.cd = maxf(0.0, dodge.cd - dt)
+	dodge.fl = maxf(0.0, dodge.fl - dt)
+	queue_redraw()
+
+## El jugador usa el ataque i (o la esquiva con i = -1): tarjeta encendida y recarga.
+func use(i: int) -> void:
+	if i < 0:
+		dodge.cd = dodge.max
+		dodge.fl = 0.25
+	else:
+		moves[i].cd = moves[i].max
+		moves[i].fl = 0.25
+
+func _card(r: Rect2, name: String, key: String, col: Color, cd: float, mx: float, fl: float) -> void:
+	var ready := cd <= 0.0
+	draw_rect(r, Color("#06040c"))
+	var inner := r.grow(-1)
+	draw_rect(inner, col.darkened(0.32 if ready else 0.62))
+	draw_rect(Rect2(inner.position, Vector2(inner.size.x, floorf(inner.size.y / 2.0))), col.darkened(0.15 if ready else 0.52))
+	draw_rect(Rect2(inner.position, Vector2(inner.size.x, 1)), col.lightened(0.3) if ready else col.darkened(0.3))
+	if not ready:
+		var k := minf(1.0, cd / mx)
+		draw_rect(Rect2(inner.position, Vector2(inner.size.x, roundf(inner.size.y * k))), Color(0, 0, 0, 0.55))
+	# tecla
+	var kr := Rect2(inner.position + Vector2(2, 2), Vector2(BitFont.width(key) + 5, 11))
+	draw_rect(kr, Color(0, 0, 0, 0.45))
+	BitFont.draw(self, key, kr.position + Vector2(3, 2), Color(1, 1, 1, 0.85))
+	BitFont.draw(self, name, Vector2(kr.end.x + 4, inner.position.y + 5), Color.WHITE if ready else Color(1, 1, 1, 0.5), Color(0, 0, 0, 0.4))
+	if fl > 0.0:
+		draw_rect(r, Color(1, 1, 1, fl * 2.4), false, 1.0)
+		draw_rect(r.grow(1), Color(1, 0.95, 0.7, fl * 2.0), false, 1.0)
+
+func say(who: String, text: String, hold := 1.3) -> void:
+	dlg_name = who
+	dlg_text = text
+	dlg_shown = 0.0
+	dlg_on = true
+	while dlg_shown < text.length():
+		await get_tree().process_frame
+	await get_tree().create_timer(hold + text.length() * 0.018).timeout
+
+func close_dialog() -> void:
+	dlg_on = false
+	await get_tree().create_timer(0.2).timeout
+
+func flash(c := Color.WHITE, a := 1.0) -> void:
+	flash_c = Color(c.r, c.g, c.b, a)
+
+func show_big(s: String, col: Color, dur := 1.4, sub := "") -> void:
+	big = {"s": s, "col": col, "t": 0.0, "dur": dur, "sub": sub}
+
+func set_hp(side: String, name: String, lv: int, v: float, mx: float, col: Color) -> void:
+	hp[side] = {"name": name, "lv": lv, "hp": v, "max": mx, "shown": v, "col": col}
+
+func damage(side: String, v: float) -> void:
+	hp[side].hp = maxf(0.0, hp[side].hp - v)
+
+func banner(s: String, side: String, col: Color) -> void:
+	move_banner = {"s": s, "side": side, "t": 0.0, "col": col}
+
+func _wrap(s: String, maxw: int) -> Array:
+	var lines := []
+	var cur := ""
+	for word in s.split(" "):
+		var test := word if cur == "" else cur + " " + word
+		if BitFont.width(test) > maxw and cur != "":
+			lines.append(cur)
+			cur = word
+		else:
+			cur = test
+	if cur != "":
+		lines.append(cur)
+	return lines
+
+func _box(r: Rect2, fill := PAPER) -> void:
+	draw_rect(r, INK)
+	draw_rect(r.grow(-1), Color("#5a4a6a"))
+	draw_rect(r.grow(-2), fill)
+	draw_rect(Rect2(r.position + Vector2(2, r.size.y - 4), Vector2(r.size.x - 4, 2)), fill.darkened(0.12))
+
+func _draw() -> void:
+	# franjas de cine
+	if bars > 0.0:
+		var bh := roundf(bars * 26.0)
+		draw_rect(Rect2(0, 0, W, bh), Color.BLACK)
+		draw_rect(Rect2(0, H - bh, W, bh), Color.BLACK)
+	# barras de vida
+	if hp_on > 0.0:
+		for side in hp:
+			var h: Dictionary = hp[side]
+			var left: bool = side == "izq"
+			var x := 10.0 if left else W - 10.0 - 150.0
+			var y := 34.0 if bars > 0.5 else 10.0
+			var off := (1.0 - hp_on) * (-170.0 if left else 170.0)
+			var r := Rect2(x + off, y, 150, 30)
+			_box(r, Color("#fbf6ea"))
+			BitFont.draw(self, h.name, r.position + Vector2(6, 5), INK)
+			var lv := "Nv. %d" % h.lv
+			BitFont.draw(self, lv, r.position + Vector2(r.size.x - 6 - BitFont.width(lv), 5), Color("#6a5a7a"))
+			var bx := Rect2(r.position + Vector2(6, 17), Vector2(138, 7))
+			draw_rect(bx, INK)
+			draw_rect(bx.grow(-1), Color("#4a3a4a"))
+			var k: float = h.shown / h.max
+			var kk: float = h.hp / h.max
+			var col := Color("#58d068") if kk > 0.5 else (Color("#f0c838") if kk > 0.2 else Color("#e84848"))
+			var inner := bx.grow(-1)
+			if h.shown > h.hp:
+				draw_rect(Rect2(inner.position, Vector2(inner.size.x * k, inner.size.y)), Color("#f8f0f0"))
+			draw_rect(Rect2(inner.position, Vector2(inner.size.x * kk, inner.size.y)), col)
+			draw_rect(Rect2(inner.position, Vector2(inner.size.x * kk, 1)), col.lightened(0.35))
+			draw_rect(Rect2(r.position + Vector2(r.size.x - 22, 2), Vector2(16, 3)), h.col)
+	# barra de ataques (abajo, a todo el ancho)
+	if moves_on > 0.0 and moves.size() > 0:
+		var y := H - 4.0 - 20.0 * moves_on
+		var dw := 62.0
+		var cw := floorf((W - 12.0 - dw - 3.0 * 4.0) / 4.0)
+		for i in moves.size():
+			var mv: Dictionary = moves[i]
+			_card(Rect2(6 + i * (cw + 3), roundf(y), cw, 18), mv.name, mv.key, mv.col, mv.cd, mv.max, mv.fl)
+		_card(Rect2(W - 6 - dw, roundf(y), dw, 18), "Esquivar", "ESP", Color("#7a8aa8"), dodge.cd, dodge.max, dodge.fl)
+	# nombre del ataque
+	if move_banner.size() > 0:
+		var k: float = move_banner.t
+		var s: String = move_banner.s
+		var w := BitFont.width(s) + 16
+		var left: bool = move_banner.side == "izq"
+		var slide := minf(1.0, k * 8.0) * (1.0 if k < 1.1 else (1.3 - k) / 0.2)
+		var x := -w + slide * (w + 10) if left else W - slide * (w + 10)
+		var r := Rect2(roundf(x), 70, w, 16)
+		draw_rect(r, INK)
+		draw_rect(r.grow(-1), move_banner.col)
+		BitFont.draw(self, s, r.position + Vector2(8, 4), Color.WHITE, Color(0, 0, 0, 0.35))
+	# diálogo
+	if dlg_open > 0.0:
+		var hgt := 54.0
+		var r := Rect2(12, H - 12 - hgt * dlg_open, W - 24, hgt * dlg_open)
+		_box(r)
+		if dlg_open > 0.95:
+			if dlg_name != "":
+				var nw := BitFont.width(dlg_name) + 14
+				var nr := Rect2(r.position + Vector2(10, -11), Vector2(nw, 14))
+				draw_rect(nr, INK)
+				draw_rect(nr.grow(-1), Color("#3a7a4a"))
+				BitFont.draw(self, dlg_name, nr.position + Vector2(7, 3), Color.WHITE)
+			var shown := dlg_text.substr(0, int(dlg_shown))
+			var lines := _wrap(dlg_text, int(r.size.x) - 28)
+			var used := 0
+			for i in lines.size():
+				var ln: String = lines[i]
+				var part := shown.substr(used, ln.length())
+				BitFont.draw(self, part, r.position + Vector2(14, 12 + i * 14), INK, Color(0, 0, 0, 0.08))
+				used += ln.length() + 1
+			if dlg_shown >= dlg_text.length() and int(t * 3.0) % 2 == 0:
+				BitFont.draw(self, "▼", r.position + r.size - Vector2(18, 14), INK)
+	# texto grande (¡COMBATE!)
+	if big.size() > 0:
+		var k: float = big.t / big.dur
+		var sc := 3.0 if k > 0.12 else lerpf(6.0, 3.0, k / 0.12)
+		var a := 1.0 if k < 0.8 else (1.0 - k) / 0.2
+		var s: String = big.s
+		var w := BitFont.width(s) * sc
+		var y := 108.0
+		draw_rect(Rect2(0, y - 12, W, 52), Color(0, 0, 0, 0.55 * a))
+		draw_set_transform(Vector2(W / 2.0 - w / 2.0, y), 0.0, Vector2(sc, sc))
+		var c: Color = big.col
+		c.a = a
+		BitFont.draw(self, s, Vector2(1.0 / sc, 1.0 / sc) * 2.0, Color(0.1, 0.05, 0.1, a * 0.8), null, null)
+		BitFont.draw(self, s, Vector2.ZERO, c, null, Color(0.1, 0.05, 0.1, a), 1.0 / sc)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		if big.sub != "":
+			var sw := BitFont.width(big.sub)
+			BitFont.draw(self, big.sub, Vector2(W / 2.0 - sw / 2.0, y + 28), Color(1, 1, 1, a), Color(0, 0, 0, a))
+	# tarjeta de título
+	if title.size() > 0:
+		var a: float = clampf(title.t / 0.6, 0.0, 1.0) * clampf((title.dur - title.t) / 0.6, 0.0, 1.0)
+		var lines: Array = title.lines
+		var y0 := 110.0 - lines.size() * 9
+		draw_rect(Rect2(0, y0 - 14, W, lines.size() * 20 + 22), Color(0.05, 0.04, 0.08, 0.6 * a))
+		for i in lines.size():
+			var s: String = lines[i]
+			var sc := 2.0 if i == 0 else 1.0
+			var w := BitFont.width(s) * sc
+			draw_set_transform(Vector2(W / 2.0 - w / 2.0, y0 + i * 20 + (0 if i == 0 else 6)), 0.0, Vector2(sc, sc))
+			BitFont.draw(self, s, Vector2.ZERO, Color(1, 0.97, 0.88, a) if i == 0 else Color(0.85, 0.9, 1, a), null, Color(0.1, 0.06, 0.12, a))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if flash_c.a > 0.0:
+		draw_rect(Rect2(0, 0, W, H), flash_c)
+	if fade_a > 0.0:
+		draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, fade_a))
