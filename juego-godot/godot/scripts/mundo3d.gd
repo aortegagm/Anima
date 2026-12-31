@@ -551,8 +551,8 @@ func _process(_dt: float) -> void:
 			r.quad.position = Vector3((sz.x / 2 - a.anchor.x) / 32.0, (a.anchor.y - sz.y / 2) / 32.0, 0)
 		r.mat.set_shader_parameter("flash", a.flash)
 		var s := a.px_scale * clampf(a.appear, 0.0, 1.0)
-		r.piv.scale = Vector3(s, s * ky, s)
-		var ground := a.position + a.slide
+		r.piv.scale = Vector3(s * a.estira.x, s * ky * a.estira.y, s)
+		var ground := a.position + a.slide + a.empuje
 		r.piv.position = to3(ground, a.hop)
 		var bw := a.shadow_w / 10.0 * clampf(1.0 - a.hop / 80.0, 0.3, 1.0) * clampf(a.appear, 0.0, 1.0)
 		r.blob.position = to3(ground) + Vector3(0, 0.02, 0)

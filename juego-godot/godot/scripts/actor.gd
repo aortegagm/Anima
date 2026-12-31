@@ -29,6 +29,10 @@ var slide := Vector2.ZERO
 var flash := 0.0
 var shadow_w := 11.0
 var px_scale := 1.0   # ánimas a 3/4: con la cámara ×4, cada píxel del dibujo mide 3×3 en pantalla
+var tam := 1.0        # tamaño de la especie: crece con cada evolución (datos/tamanos.json)
+var estira := Vector2.ONE   # estirar y aplastar (poses de ataque), desde los pies
+var empuje := Vector2.ZERO  # pequeño avance o retroceso al atacar (px)
+static var TAM := {}
 var appear := 1.0     # 0..1 al salir de la esfera
 var faded := false
 var _frames := {}
@@ -46,7 +50,10 @@ func setup(f: String, k: String) -> Actor:
 	key = k
 	# cuadros de PixelLab: personas 64×64 (pies en la fila 62), ánimas 80×80
 	anchor = Vector2(32, 62) if f == "gente" else (Vector2(40, 70) if k == "ignito" else Vector2(40, 66))
-	px_scale = 1.0 if f == "gente" else 0.75
+	if TAM.is_empty():
+		TAM = JSON.parse_string(FileAccess.get_file_as_string("res://datos/tamanos.json"))
+	tam = 1.0 if f == "gente" else float(TAM.get(k, 0.88))
+	px_scale = 1.0 if f == "gente" else 0.75 * tam
 	shadow_w = 10.0 if f == "gente" else (13.0 if k == "ignito" else 14.0)
 	if f == "animas" and k != "ignito" and k != "burbujo":
 		_pies()

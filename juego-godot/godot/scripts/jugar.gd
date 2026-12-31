@@ -352,8 +352,8 @@ var _hp_yo := -1              # vida que le queda a tu ánima entre combates (-1
 var _entrenador: Actor = null
 var _rival_actor: Actor = null
 var _cx := Vector2.ZERO       # centro del anillo (px)
-const RX := 170.0
-const RY := 62.0
+const RX := 204.0   # arena algo más amplia (antes 170 × 62)
+const RY := 74.0
 
 func _luchador(a: Actor, k: String, nivel: int, lado: String) -> Dictionary:
 	var info: Array = ANIMA[k]
@@ -388,15 +388,15 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	_cx = centro * Main.T
 	m.arena_c = centro
 	m.arena_visible = true
-	P.at(centro + Vector2(-4.9, 0.1))
+	P.at(centro + Vector2(-5.9, 0.1))
 	P.face("lado")
-	comp.at(centro + Vector2(-2.2, 0.2))
+	comp.at(centro + Vector2(-2.7, 0.2))
 	comp.view = "lado"
 	comp.appear = 0.0
 	if entrenador:
-		entrenador.at(centro + Vector2(4.9, 0.1))
+		entrenador.at(centro + Vector2(5.9, 0.1))
 		entrenador.face("izq")
-	_rival_actor = m.actor("rival", "animas", k, centro + Vector2(2.2, 0.2), "izq")
+	_rival_actor = m.actor("rival", "animas", k, centro + Vector2(2.7, 0.2), "izq")
 	_rival_actor.appear = 0.0
 	yo = _luchador(comp, inicial, nivel_yo, "izq")
 	if _hp_yo > 0:
@@ -417,7 +417,7 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	m.bur = _rival_actor
 	m.cam_fight = true
 	m.cam_speed = 5.0
-	m.mundo.dist = 18.5
+	m.mundo.dist = 21.0
 	m.play_music("combate")
 	tw = m.create_tween()
 	tw.tween_property(m.ui, "fade_a", 0.0, 0.35)
@@ -474,7 +474,7 @@ func _combate(dt: float) -> void:
 	if ri.flip <= 0.0:
 		ri.flip = rng.randf_range(1.2, 2.6)
 		ri.strafe = -ri.strafe
-	var pref := 150.0
+	var pref := 175.0
 	var dirv := g / maxf(dist, 1.0)
 	var want: Vector2 = dirv * clampf((dist - pref) * 2.0, -120.0, 120.0) + dirv.orthogonal() * ri.strafe * 70.0
 	ri.vel = ri.vel.lerp(want, 1.0 - exp(-4.0 * dt))
@@ -535,6 +535,37 @@ func _esquivar(f: Dictionary) -> void:
 	m.sfx("esquivar", -6.0)
 	m.fx3.polvo(f.a, 4)
 
+## Poses de ataque: los dibujos de PixelLab de «disparar» casi no se mueven, así que el ánima
+## toma impulso (se agacha y se echa atrás), suelta el ataque estirándose hacia el rival y vuelve.
+func _pose_impulso(s: Actor, forma: String) -> void:
+	var dir := 1.0 if s.view == "lado" else -1.0
+	var tw: Tween = m.create_tween().set_parallel()
+	if forma == "propio":
+		tw.tween_property(s, "estira", Vector2(1.18, 0.8), 0.1)
+	else:
+		tw.tween_property(s, "estira", Vector2(1.2, 0.78), 0.12).set_ease(Tween.EASE_OUT)   # se agacha
+		tw.tween_property(s, "empuje", Vector2(-7.0 * dir, 0), 0.12)                        # y se echa atrás
+	await tw.finished
+
+func _pose_soltar(s: Actor, forma: String) -> void:
+	var dir := 1.0 if s.view == "lado" else -1.0
+	var tw: Tween = m.create_tween()
+	if forma == "propio":   # se estira hacia arriba con un saltito
+		tw.set_parallel()
+		tw.tween_property(s, "estira", Vector2(0.86, 1.2), 0.08)
+		tw.tween_property(s, "hop", 6.0, 0.08)
+		tw.chain().tween_property(s, "hop", 0.0, 0.16)
+		tw.parallel().tween_property(s, "estira", Vector2.ONE, 0.25).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+		return
+	var lejos := 14.0 if forma == "cerca" else 9.0
+	tw.set_parallel()
+	tw.tween_property(s, "estira", Vector2(1.24, 0.86), 0.06)   # se estira hacia adelante
+	tw.tween_property(s, "empuje", Vector2(lejos * dir, 0), 0.06)
+	tw.chain().tween_property(s, "empuje", Vector2(-2.0 * dir, 0), 0.12)   # retroceso del disparo
+	tw.parallel().tween_property(s, "estira", Vector2(0.94, 1.06), 0.12)
+	tw.chain().tween_property(s, "empuje", Vector2.ZERO, 0.18)
+	tw.parallel().tween_property(s, "estira", Vector2.ONE, 0.3).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
 func _lanzar(f: Dictionary, o: Dictionary, i: int) -> void:
 	if f.caido or o.caido or f.busy > 0.0 or f.esq > 0.0:
 		return
@@ -554,7 +585,13 @@ func _lanzar(f: Dictionary, o: Dictionary, i: int) -> void:
 		m.get_tree().create_timer(rng.randf_range(0.15, 0.35)).timeout.connect(func(): _esquivar(ri))
 	if d[4] == "cerca":
 		await _acercarse(f, o)
+	await _pose_impulso(s, d[4])
+	if f.caido or o.caido:
+		return
 	s.play("atacar" if d[4] == "cerca" else "disparar", true, 11.0)
+	_pose_soltar(s, d[4])
+	if d[4] == "dist":
+		m.fx3.soplo(s, Color(TIPO_COL[d[1]]).lightened(0.3), d[1] == "agua")
 	var fx3: Efectos3D = m.fx3
 	var A: Ataques = m.atq
 	match mv.k:
@@ -1000,6 +1037,22 @@ func _bot() -> void:
 		print("constel: bonos ", Constelacion.bonos(inicial, tableros[inicial]))
 		m.get_tree().quit()
 		return
+	if OS.get_environment("BOT") == "ataque":   # un combate corto para ver poses y tamaños (video)
+		var rv := OS.get_environment("RIVAL")
+		_salvaje_ahora = true
+		combate(rv if rv != "" else "burbujo", 6, CENTRO_PASTO, null)
+		await _esperar_estado("combate")
+		var fin := Time.get_ticks_msec() + 16000
+		ctl.bot = true
+		var n := 0
+		while estado == "combate" and n < 10:
+			_lanzar(ri, yo, 0)   # el rival usa su primer ataque (Burbujo: Burbuja)
+			await m.wait(1.0)
+			_boton("atq%d" % (n % 4))
+			n += 1
+			await m.wait(1.0)
+		m.get_tree().quit()
+		return
 	if OS.get_environment("BOT") == "clic":   # prueba de clics de verdad sobre el menú
 		_abrir_menu()
 		await m.wait(1.0)
@@ -1042,6 +1095,7 @@ func _bot() -> void:
 		_menu._mostrar("ficha")
 		for p in 3:
 			_menu._pag = p
+			_menu._mov = 1
 			await m.wait(1.0)
 		_menu._mostrar("tarjeta")
 		await m.wait(1.0)

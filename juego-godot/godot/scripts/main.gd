@@ -236,8 +236,8 @@ func _draw_arena() -> void:
 	if arena_on <= 0.0:
 		return
 	var c := arena_c * T
-	var rx := 150.0 * arena_on
-	var ry := 50.0 * arena_on
+	var rx := 180.0 * arena_on   # ver RX/RY en jugar.gd
+	var ry := 60.0 * arena_on
 	var n := 64
 	var t := Time.get_ticks_msec() / 1000.0
 	for i in n:
@@ -386,7 +386,7 @@ var bur: Actor
 
 func mouth(a: Actor) -> Vector2:
 	var right := a.view == "lado"
-	return a.position + Vector2(17 if right else -17, -23) + a.slide
+	return a.position + Vector2(17 if right else -17, -23) * a.tam + a.slide + a.empuje
 
 func body(a: Actor) -> Vector2:
 	return a.position + Vector2(0, -20) + a.slide

@@ -431,14 +431,14 @@ func hacia_cam() -> Vector3:
 	return mundo.cam3.global_transform.basis.z
 
 func cuerpo(a: Actor, h := 20.0) -> Vector3:
-	return mundo.to3(a.position + a.slide, h + a.hop) + hacia_cam() * 0.35
+	return mundo.to3(a.position + a.slide + a.empuje, h * a.tam + a.hop) + hacia_cam() * 0.35
 
 func boca(a: Actor) -> Vector3:
-	var dx := 17.0 if a.view == "lado" else -17.0
-	return mundo.to3(a.position + a.slide + Vector2(dx, 0), 23.0 + a.hop) + hacia_cam() * 0.45
+	var dx := (17.0 if a.view == "lado" else -17.0) * a.tam
+	return mundo.to3(a.position + a.slide + a.empuje + Vector2(dx, 0), 23.0 * a.tam + a.hop) + hacia_cam() * 0.45
 
 func pies(a: Actor) -> Vector3:
-	return mundo.to3(a.position + a.slide)
+	return mundo.to3(a.position + a.slide + a.empuje)
 
 func _frame() -> float:
 	await get_tree().process_frame
@@ -460,6 +460,17 @@ func golpe(p: Vector3, col := Color(1, 1, 0.92), s := 1.0) -> void:
 	burst(p, {"tex": "fx_impacto", "n": 1, "life": 0.16, "v": Vector2(0, 0), "s": Vector2(1.2, 1.4) * s, "grad": grad([col, Color(col.r, col.g, col.b, 0)])})
 	glow(p, Color(col.r, col.g, col.b, 0.7), 1.0 * s, 0.16, 1.8)
 	burst(p, {"tex": "fx_chispa", "n": int(16 * s), "life": 0.45, "v": Vector2(3.0, 6.5) * s, "damp": 6.0, "s": Vector2(0.1, 0.18), "grad": grad([Color.WHITE, col, Color(col.r, col.g, col.b, 0)])})
+
+## Soplo en la boca al disparar: un destello y unas gotitas o chispas que salen hacia adelante,
+## para que se vea que el ánima escupe o suelta el ataque.
+func soplo(a: Actor, col: Color, agua := false) -> void:
+	var p := boca(a)
+	var fwd := Vector3(1.0 if a.view == "lado" else -1.0, 0.15, 0)
+	glow(p, Color(col.r, col.g, col.b, 0.85), 0.42 * a.tam, 0.16, 2.0)
+	if agua:
+		burst(p, {"tex": "fx_burbuja", "add": false, "n": 5, "life": 0.5, "dir": fwd, "spread": 35.0, "v": Vector2(1.2, 2.4), "damp": 3.5, "g": Vector3(0, 0.8, 0), "s": Vector2(0.08, 0.16), "grad": grad([Color(1, 1, 1, 0.95), Color(1, 1, 1, 0)], [0.6, 1.0])})
+	else:
+		burst(p, {"tex": "fx_chispa", "n": 8, "life": 0.3, "dir": fwd, "spread": 40.0, "v": Vector2(1.8, 3.6), "damp": 5.0, "s": Vector2(0.07, 0.13), "grad": grad([Color.WHITE, col, Color(col.r, col.g, col.b, 0)])})
 
 func polvo(a: Actor, n := 7, col := Color(0.78, 0.68, 0.52)) -> void:
 	burst(pies(a) + Vector3(0, 0.15, 0.1), {"tex": "fx_humo", "add": false, "n": n, "life": 0.6, "r": 0.25, "dir": Vector3.UP, "spread": 70.0, "v": Vector2(0.6, 1.6), "damp": 3.0, "g": Vector3(0, 0.4, 0), "s": Vector2(0.35, 0.6), "curve": curva([Vector2(0, 0.6), Vector2(1, 1.3)]), "grad": grad([Color(col.r, col.g, col.b, 0.6), Color(col.r, col.g, col.b, 0)])})

@@ -28,17 +28,22 @@ var _popup_tit := ""
 var _aviso := ""
 var _aviso_t := 0.0
 var _const: Constelacion = null
+var _mov := 0                        # ataque elegido en la ficha (página Ataques)
 
 static var _fuente: Texture2D
 static var _glifos := {}
 static var _tex := {}
 static var _cuero: Texture2D
+static var _puntos: Texture2D        # fondo de la vitrina (antes ~1600 rectángulos por cuadro)
+static var _cuadros: Texture2D       # mosaico del fondo de la ficha
 static var ESP := {}                 # datos de las especies (número, estadísticas, descripción, evolución)
 
 const TIPOS := {"normal": ["Normal", "NOR"], "fuego": ["Fuego", "FUE"], "agua": ["Agua", "AGU"], "planta": ["Planta", "PLA"],
 	"electrico": ["Eléctrico", "ELE"], "roca": ["Roca", "ROC"], "viento": ["Viento", "VIE"], "bicho": ["Bicho", "BIC"],
 	"sombra": ["Sombra", "SOM"], "mente": ["Mente", "MEN"]}
 const FORMA := {"cerca": "Cuerpo", "dist": "Proyectil", "zona": "Zona", "propio": "Apoyo"}
+const FORMA_TXT := {"cerca": "Golpe cuerpo a cuerpo: hay que acercarse.", "dist": "Se lanza desde lejos hacia el rival.",
+	"zona": "Marca el suelo y luego estalla: el rival puede salir de la marca.", "propio": "Se usa sobre sí mismo."}
 ## objetos: nombre, descripción, PS que cura, valor, ícono, color (las pociones se tiñen como en el juego)
 const OBJ := {
 	"pocion": ["Poción", "Restaura 20 PS a un ánima.", 20, 200, "it_pocion", ""],
@@ -60,7 +65,7 @@ func abrir(jugar) -> void:
 	_cargar()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	position = Vector2.ZERO
-	size = Vector2(1920, 1080)   # su padre es una capa (no un Control): sin esto mide 0 y no recibe toques
+	set_deferred("size", Vector2(1920, 1080))   # su padre es una capa (no un Control): sin esto mide 0 y no recibe toques
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	j.guardar_lider()
@@ -427,6 +432,8 @@ func _pausa() -> void:
 		var by := y + 3 + (roundf(sin(_t * 8.0)) if sel else 0.0)
 		I(tex(it[i][2]), rx + 6, by - 4, 16, 16, Color(1, 1, 1, 1.0 if sel else 0.75))
 		T(it[i][0], rx + 24, y + 3, "#2a2236" if sel else "#5a5070")
+		if it[i][1] == "constelacion" and _esencia(j.equipo[0]) > 0 and int(_t * 2.0) % 2 == 0:
+			T("★", rx + rw - 8, y + 3, "#e8a020", 2)
 		var ii: int = i
 		var k: String = it[i][1]
 		Z(rx, y - 1, rw, 17, func():
@@ -464,7 +471,7 @@ func _tocar_anima(i: int) -> void:
 	ops.append(["SALIR", func(): _popup = []])
 	_popup = ops
 	_popup_tit = ""
-	_popup_pos = Vector2(306, minf(24.0 + i * 36.0, 240.0 - 14.0 - ops.size() * 14.0))
+	_popup_pos = Vector2(306, minf(24.0 + i * 36.0, 240.0 - 14.0 - ops.size() * 17.0))
 
 func _equipo() -> void:
 	var eq: Array = j.equipo
@@ -473,10 +480,14 @@ func _equipo() -> void:
 	var info: Array = j.ANIMA[e.k]
 	var tc := Color(j.TIPO_COL[info[1][0]])
 	var st := stats(e.k, e.nivel)
-	R(0, 0, 426, 240, "#231d33")
-	for y in range(0, 240, 8):
-		for x in range(4 if (y / 8) % 2 == 1 else 0, 426, 8):
-			R(x, y, 1, 1, "#2e2742")
+	if not _puntos:
+		var img := Image.create(426, 240, false, Image.FORMAT_RGBA8)
+		img.fill(Color("#231d33"))
+		for y in range(0, 240, 8):
+			for x in range(4 if (y / 8) % 2 == 1 else 0, 426, 8):
+				img.set_pixel(x, y, Color("#2e2742"))
+		_puntos = ImageTexture.create_from_image(img)
+	I(_puntos, 0, 0, 426, 240)
 	# vitrina
 	var hp := _hp(e)
 	var dead := hp <= 0
@@ -504,8 +515,8 @@ func _equipo() -> void:
 	if _esencia(e) > 0:
 		T("★ Esencia por gastar", 16, 215, "#ffd060")
 	# lista
-	T("Elige un ánima.", 188, 10, "#ffd060")
-	boton("VOLVER", 364, 4, 56, 15, func(): _atras())
+	T("Toca un ánima para ver opciones.", 188, 8, "#ffd060")
+	boton("VOLVER", 362, 2, 60, 18, func(): _atras())
 	for i in eq.size():
 		var c: Dictionary = eq[i]
 		var y := 24.0 + i * 36.0
@@ -520,8 +531,10 @@ func _equipo() -> void:
 		D(cuadro(c.k, 0.0), 205, y + 33 - bob, 30)
 		T(_nombre(c.k), 228, y + 5, "#ffffff")
 		T("Nv%d" % c.nivel, 228, y + 18, "#b8b0cc")
-		if i == 0:
+		if _esencia(c) > 0 and int(_t * 2.0) % 2 == 0:
 			T("★", 290, y + 3, "#ffd060")
+		if i == 0:
+			T("· te sigue", 228 + ancho("Nv%d" % c.nivel) + 4, y + 18, "#8a80a8")
 		R(300, y + 9, 108, 4, "#14101e")
 		R(301, y + 10, roundf(106 * q), 2, color_ps(q))
 		T("DEB" if d else "%d/%d" % [hc, mc], 408, y + 18, "#ff8080" if d else "#e0d8f0", 2)
@@ -529,13 +542,18 @@ func _equipo() -> void:
 		Z(186, y, 232, 34, func(): _tocar_anima(ii))
 
 # ---------------------------------------------------------------- ficha (Datos / Ataques / Evolución)
+## mosaico que se desliza (como screenBg del juego): una sola imagen en vez de ~400 rectángulos
 func _fondo_cuadros(c1: String, c2: String) -> void:
-	R(0, 0, 426, 240, c1)
+	if not _cuadros:
+		var img := Image.create(458, 272, false, Image.FORMAT_RGBA8)
+		img.fill(Color(c1))
+		for y in range(0, 272, 16):
+			for x in range(0, 458, 16):
+				if ((x + y) / 16) % 2 == 0:
+					img.fill_rect(Rect2i(x, y, 8, 8), Color(c2))
+		_cuadros = ImageTexture.create_from_image(img)
 	var o := fmod(_t * 8.0, 16.0)
-	for y in range(-16, 240, 16):
-		for x in range(-16, 426, 16):
-			if posmod((x + y) / 16, 2) == 0:
-				R(x + o, y + o, 8, 8, c2)
+	I(_cuadros, o - 16, o - 16, 458, 272)
 
 func _ficha() -> void:
 	var e: Dictionary = j.equipo[clampi(_sel, 0, j.equipo.size() - 1)]
@@ -555,7 +573,7 @@ func _ficha() -> void:
 			_pag = kk
 			_blip())
 	_ox = 0.0
-	boton("VOLVER", 364, 3, 56, 15, func(): _atras())
+	boton("VOLVER", 362, 1, 60, 18, func(): _atras())
 	_ox = 53.0
 	# retrato (tócalo para ver la siguiente ánima del equipo)
 	R(8, 26, 100, 100, "#1c1824")
@@ -564,11 +582,15 @@ func _ficha() -> void:
 	R(36, 110, 44, 4, Color(0, 0, 0, 0.12))
 	D(cuadro(e.k), 58, 116, 86)
 	if j.equipo.size() > 1:
-		Z(8, 26, 100, 100, func():
+		boton("← ÁNIMA", 8, 186, 48, 18, func():
+			_sel = posmod(_sel - 1, j.equipo.size())
+			_mov = 0
+			_blip(), false)
+		boton("ÁNIMA →", 60, 186, 48, 18, func():
 			_sel = (_sel + 1) % j.equipo.size()
-			_blip())
-		T("toca el dibujo:", 12, 186, "#a098a8")
-		T("otra ánima", 12, 197, "#a098a8")
+			_mov = 0
+			_blip(), false)
+		T("%d de %d" % [_sel + 1, j.equipo.size()], 58, 210, "#a098a8", 1)
 	T("Nº%03d" % int(esp.get("id", 0)), 12, 130, "#5a5068")
 	T(info[0], 12, 142, "#2a2236")
 	T("%s  Nv %d" % [info[0], e.nivel], 12, 154, "#5a5068")
@@ -606,6 +628,12 @@ func _ficha() -> void:
 				T("%d. (libre)" % (k + 1), x0 + 10, y + 8, "#a098a8")
 				continue
 			var mv: Array = j.MOV[movs[k]]
+			if k == _mov:
+				R(x0 + 2, y + 2, 192, 20, "#fff4c8")
+			var kk: int = k
+			Z(x0, y, 196, 24, func():
+				_mov = kk
+				_blip())
 			R(x0 + 1, y + 1, 4, 22, j.TIPO_COL[mv[1]])
 			T("%d. %s" % [k + 1, mv[0]], x0 + 10, y + 3, "#2a2236")
 			insignia(mv[1], x0 + 158, y + 3)
@@ -614,11 +642,34 @@ func _ficha() -> void:
 			T(str(mv[2]) if mv[2] > 0 else "-", x0 + 140, y + 13, "#5a5068", 2)
 			T("Rec", x0 + 148, y + 13, "#8a8098")
 			T(("%.1f" % mv[3]).trim_suffix(".0") + "s", x0 + 188, y + 13, "#5a5068", 2)
+		# detalle del ataque elegido (en el juego aquí van los guardados; en esta prueba cada
+		# ánima tiene sus 4 ataques fijos)
 		caja(x0, 128, 196, 104, "panel")
-		T("Guardados (0)", x0 + 8, 132, "#2a2236")
-		T("Aún no tiene ataques guardados.", x0 + 8, 146, "#8a8098")
-		T("Usa hasta 4. Los demás que aprenda", x0 + 8, 206, "#8a8098")
-		T("quedan aquí.", x0 + 8, 217, "#8a8098")
+		_mov = clampi(_mov, 0, movs.size() - 1)
+		var dm: Array = j.MOV[movs[_mov]]
+		T(dm[0], x0 + 8, 133, "#2a2236")
+		insignia(dm[1], x0 + 158, 132)
+		var ly := 147.0
+		for ln in partir(FORMA_TXT.get(dm[4], ""), 180):
+			T(ln, x0 + 8, ly, "#5a5068")
+			ly += 11
+		var fuerte := []
+		var debil := []
+		for t in j.TABLA.get(dm[1], {}):
+			if j.TABLA[dm[1]][t] > 1.0:
+				fuerte.append(TIPOS[t][0])
+			else:
+				debil.append(TIPOS[t][0])
+		ly += 3
+		if dm[2] > 0:
+			for ln in partir("Muy eficaz contra: " + (", ".join(fuerte) if not fuerte.is_empty() else "ninguno"), 180):
+				T(ln, x0 + 8, ly, "#2a8a40")
+				ly += 11
+			if not debil.is_empty():
+				for ln in partir("Poco eficaz contra: " + ", ".join(debil), 180):
+					T(ln, x0 + 8, ly, "#b04838")
+					ly += 11
+		T("Toca un ataque para ver su detalle.", x0 + 98, 220, "#a098a8", 1)
 	else:
 		caja(x0, 26, 196, 206, "panel")
 		var etapa := 2 if e.k in j.EVOLUCIONADAS else 1
@@ -793,7 +844,7 @@ func _mochila() -> void:
 	else:
 		T("Cerrar la mochila.", 60, 162, "#2a2236")
 	_ox = 0.0
-	boton("VOLVER", 364, 220, 56, 15, func(): _atras())
+	boton("VOLVER", 362, 4, 60, 18, func(): _atras())
 
 # ---------------------------------------------------------------- ficha de entrenador
 func _tarjeta() -> void:
@@ -828,7 +879,7 @@ func _tarjeta() -> void:
 		var x := 26.0 + k * 46
 		I(tex(med[k][0]), x + 4, 152, 32, 32, Color(0.5, 0.48, 0.62, 0.45))
 		T(med[k][1], x + 20, 190, "#a098b8", 1)
-	boton("CERRAR", 132, 202, 56, 15, func(): _atras(), false)
+	boton("CERRAR", 128, 200, 64, 18, func(): _atras(), false)
 
 # ---------------------------------------------------------------- ventanita de opciones
 func _dibujar_popup() -> void:
@@ -840,7 +891,7 @@ func _dibujar_popup() -> void:
 	w += 26.0
 	var x := minf(_popup_pos.x, 426.0 - w - 4.0)
 	var y := _popup_pos.y
-	var h := 8.0 + _popup.size() * 14.0
+	var h := 8.0 + _popup.size() * 17.0
 	if _popup_tit != "":
 		var tw := ancho(_popup_tit) + 16.0
 		var tx := minf(x, 426.0 - tw - 4.0)
@@ -848,7 +899,9 @@ func _dibujar_popup() -> void:
 		T(_popup_tit, tx + 8, y - 17, "#ffe8a0")
 	caja(x, y, w, h)
 	for i in _popup.size():
-		var yy := y + 5 + i * 14
+		var yy := y + 4 + i * 17
 		var f: Callable = _popup[i][1]
-		T(_popup[i][0], x + 14, yy + 3, "#2a2236")
-		Z(x, yy, w, 14, f)
+		if i > 0:
+			R(x + 6, yy, w - 12, 1, "#e0d4bc")
+		T(_popup[i][0], x + 12, yy + 5, "#2a2236")
+		Z(x, yy, w, 17, f)
