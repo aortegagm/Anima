@@ -79,6 +79,15 @@ Video: `video/anima_godot_prueba5.mp4` (1080p, con música y sonidos).
     de dibujo propio acomoda a los puntos (`CINTA_SH`). Los datos van en listas de vec4. Con
     `CINTA_VIEJA=1` se usa la estela anterior; grabadas igual, se ven idénticas.
   - Los textos de combate se dibujan una vez fuera de la pantalla al cargar.
+  Resultado de la 5h en el S25+: en el laboratorio, la 2.ª y 3.ª vez de cada prueba ya dan 15–27 ms
+  (antes 60–170). Solo quedaban picos la 1.ª vez porque el laboratorio se saltaba el precalentado.
+  La corrida normal bajó de 7–10 tirones a 2, pero promedió 47 FPS. Con `DIBUJOS=1` la 5g y la 5h
+  dibujan lo mismo (~790 llamadas de dibujo en el pueblo), así que esa baja no viene del código;
+  lo más probable es calor tras el laboratorio (la pantalla final, casi negra, marcaba 44 FPS).
+  Versión 5i:
+  - El laboratorio hace el precalentado, como la escena normal.
+  - Cada pista de música tiene su propio reproductor, preparado al cargar. El último tirón
+    (83 ms a los 69 s) coincidía con el comienzo de la música de victoria.
   Para exportarla: `godot/exportar_web.sh` (necesita las plantillas web de Godot 4.8).
 - Atajos para revisar: `SALTAR=combate` empieza en el combate; `MEDIR=1` muestra el medidor en la
   computadora e imprime el resumen al salir.

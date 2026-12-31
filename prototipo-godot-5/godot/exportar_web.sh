@@ -13,7 +13,7 @@ import re
 p = 'index.html'; s = open(p).read()
 s = re.sub(r'"fileSizes":\{"index\.pck"', '"fileSizes":{"juego.wasm"', s)
 s = s.replace('GODOT_CONFIG = {', 'GODOT_CONFIG = {"mainPack":"juego.wasm",', 1)
-s = re.sub(r'<title>.*?</title>', '<title>Ánima prueba 5h</title>', s, 1)
+s = re.sub(r'<title>.*?</title>', '<title>Ánima prueba 5i</title>', s, 1)
 open(p, 'w').write(s)
 PY
 echo "listo: web/"

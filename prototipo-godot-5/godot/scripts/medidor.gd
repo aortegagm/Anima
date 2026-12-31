@@ -32,9 +32,14 @@ func _ready() -> void:
 	t0 = ultimo
 
 var _perfil := OS.get_environment("PERFIL") != ""
+var _dibujos := OS.get_environment("DIBUJOS") != ""
+var _dib_t := 0.0
 
 func _process(_dt: float) -> void:
 	var ahora := Time.get_ticks_usec()
+	if _dibujos and (ahora - t0) / 1e6 > _dib_t:
+		_dib_t += 4.0
+		print("DIBUJOS t=%.0f llamadas=%d objetos=%d fase=%s" % [(ahora - t0) / 1e6, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), fase])
 	var d := (ahora - ultimo) / 1000.0   # milisegundos reales de este cuadro
 	ultimo = ahora
 	if _perfil and tiempos.size() > 60:

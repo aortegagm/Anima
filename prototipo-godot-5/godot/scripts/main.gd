@@ -25,6 +25,7 @@ var arena_c := Vector2(14.5, 10.8)
 var L: Dictionary
 var A := {}           # actores por nombre
 var music: AudioStreamPlayer
+var musicas := {}         # nombre -> su propio AudioStreamPlayer (pueblo, combate, victoria)
 var sfx_por_nombre := {}   # nombre -> su propio AudioStreamPlayer
 var rng := RandomNumberGenerator.new()
 
@@ -83,15 +84,12 @@ func _ready() -> void:
 	layer.add_child(ui)
 	ui.blip.connect(func(): sfx("blip", -14.0))
 	Config.aplicar(get_viewport(), mundo.sol, pm)
-	if Config.es_web() or OS.get_environment("MEDIR") != "" or OS.get_environment("PERFIL") != "":
+	if Config.es_web() or OS.get_environment("MEDIR") != "" or OS.get_environment("PERFIL") != "" or OS.get_environment("DIBUJOS") != "":
 		var ml := CanvasLayer.new()
 		ml.layer = 10
 		add_child(ml)
 		medidor = Medidor.new()
 		ml.add_child(medidor)
-	music = AudioStreamPlayer.new()
-	music.volume_db = -9.0
-	add_child(music)
 	_cast()
 	# Un reproductor fijo por sonido, que suena una vez en silencio al cargar. Antes había 8 reproductores
 	# compartidos y se les cambiaba el sonido: en el navegador, cada cambio vuelve a preparar el audio y
@@ -99,10 +97,19 @@ func _ready() -> void:
 	for f in DirAccess.get_files_at("res://sonido"):
 		var nombre := f.trim_suffix(".import").trim_suffix(".wav")
 		var path := "res://sonido/%s.wav" % nombre
-		if nombre in sfx_por_nombre or nombre in ["pueblo", "combate", "victoria"] or not ResourceLoader.exists(path):
+		if nombre in sfx_por_nombre or nombre in musicas or not ResourceLoader.exists(path):
 			continue
 		var p := AudioStreamPlayer.new()
 		p.stream = _wav(path)
+		if nombre in ["pueblo", "combate", "victoria"]:
+			var w: AudioStreamWAV = p.stream
+			w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			w.loop_end = int(w.get_length() * w.mix_rate)
+			p.volume_db = -80.0
+			add_child(p)
+			p.play()
+			musicas[nombre] = p
+			continue
 		p.max_polyphony = 4
 		p.volume_db = -80.0
 		add_child(p)
@@ -111,6 +118,8 @@ func _ready() -> void:
 	await get_tree().create_timer(0.3).timeout
 	for n in sfx_por_nombre:
 		sfx_por_nombre[n].stop()
+	for n in musicas:
+		musicas[n].stop()
 	print("main: lista (%d sonidos)" % sfx_por_nombre.size())
 	director()
 
@@ -161,11 +170,14 @@ func play_music(name: String) -> void:
 	var path := "res://sonido/%s.wav" % name
 	if not ResourceLoader.exists(path):
 		return
-	var w: AudioStreamWAV = _wav(path)
-	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	w.loop_end = int(w.get_length() * w.mix_rate)
-	music.stream = w
-	music.play()
+	# cada pista tiene su propio reproductor, preparado al cargar (cambiar la pista de un reproductor
+	# daba un tirón en el navegador: el último que quedaba, al empezar la música de victoria)
+	if music and music.playing:
+		music.stop()
+	music = musicas.get(name)
+	if music:
+		music.volume_db = -9.0
+		music.play()
 
 # ---------------------------------------------------------------- cámara
 var _obst: Array = []   # para CHOQUES=1: rectángulos sólidos (x0, z0, x1, z1) en casillas
@@ -707,6 +719,7 @@ func laboratorio() -> void:
 	fx3.cola(ign)
 	bur = actor("burbujo", "animas", "burbujo", Vector2(16.6, 11.0), "izq")
 	play_music("combate")
+	await fx3.precalentar()   # igual que en la escena normal (antes el laboratorio se lo saltaba)
 	ui.set_hp("izq", "IGNITO", 7, 26, 26, Color("#f08a2c"))
 	ui.set_hp("der", "BURBUJO", 6, 25, 25, Color("#5a9ee0"))
 	var lbl := Label.new()
