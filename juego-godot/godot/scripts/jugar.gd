@@ -22,6 +22,7 @@ var mochila := {"pocion": 3, "superpocion": 1, "esfera": 5}
 var dinero := 3000
 var _menu: Menu = null
 var tableros := {}            # especie -> nodos activos de su Constelación
+var ataques := {}             # especie -> sus 4 ataques, si cambió alguno en la Constelación
 var equipo: Array = []        # [{k, nivel, exp, hp}] el primero es el que te sigue y pelea
 var _salvaje_ahora := false
 var _atrapando := false
@@ -60,7 +61,19 @@ const MOV := {
 	"sombra": ["Bola Sombra", "sombra", 70, 3.5, "dist", 0.0],
 	"runa": ["Psicorrayo", "mente", 65, 4.0, "zona", 0.0],
 	"aura": ["Anillo Ígneo", "fuego", 0, 8.0, "propio", 0.0],
+	# los que se aprenden en la Constelación (usan efectos de los de arriba)
+	"garra_umbria": ["Garra Umbría", "sombra", 70, 3.0, "cerca", 0.12],
+	"lanzarrocas": ["Lanzarrocas", "roca", 50, 3.0, "zona", 0.0],
+	"rocio": ["Rocío Sanador", "agua", 0, 9.0, "propio", 0.0],
+	"acometida": ["Acometida", "normal", 45, 2.5, "dist", 0.0],
+	"lanzallamas": ["Lanzallamas", "fuego", 80, 5.0, "dist", 0.75],
+	"confusion": ["Confusión", "mente", 50, 3.5, "zona", 0.0],
+	"rafaga": ["Ráfaga", "viento", 45, 4.0, "zona", 0.0],
 }
+## nombre del ataque en la Constelación -> ataque del combate (cuando ya existía con otro nombre)
+const MOV_TABLERO := {"psicorrayo": "runa"}
+## qué hace cada ataque (para la ficha y la Constelación)
+const MOV_DESC := {"rocio": "Recupera el 25 % de sus PS."}
 const TIPO_COL := {"normal": "#9c9484", "fuego": "#ee6a2c", "agua": "#4486e4", "planta": "#4eae44", "electrico": "#e0ac10",
 	"roca": "#a4844c", "viento": "#62a8d0", "bicho": "#8eae20", "sombra": "#6a4ea4", "mente": "#e2508a"}
 # eficacia: atacante -> defensor -> multiplicador (la misma tabla del juego, js/data.js)
@@ -149,6 +162,11 @@ func empezar(main_node, ini: String) -> void:
 
 # ---------------------------------------------------------------- botones
 func _boton(b: String) -> void:
+	if (b == "a" or b == "b") and m.ui.dlg_on:
+		m.ui.avanzar()
+		return
+	if b == "a":
+		b = "hablar"
 	if estado == "combate" and b == "atrapar" and activo and not _atrapando and _salvaje_ahora:
 		_atrapar()
 		return
@@ -209,6 +227,8 @@ func _process(dt: float) -> void:
 	_seguir(dt)
 	if ctl:
 		ctl.modo = "mundo" if estado == "mundo" else ("combate" if estado == "combate" and activo else "nada")
+		if m.ui.dlg_on and ctl.modo != "combate":
+			ctl.modo = "dialogo"
 
 func _libre(p: Vector2) -> bool:
 	for dx in [-0.22, 0.22]:
@@ -229,7 +249,8 @@ func _caminar(dt: float) -> void:
 	var d := ctl.dir
 	if d.length() > 0.05:
 		var p := P.position / Main.T
-		var v := d * VEL_MUNDO * dt
+		var corre: bool = ctl.corriendo
+		var v := d * VEL_MUNDO * (1.7 if corre else 1.0) * dt
 		var nx := p + Vector2(v.x, 0)
 		var atascado := not _libre(p)
 		if atascado or _libre(nx):
@@ -250,13 +271,16 @@ func _caminar(dt: float) -> void:
 			P.view = "lado" if d.x > 0 else "izq"
 		else:
 			P.view = "frente" if d.y > 0 else "espalda"
-		if P.action != "caminar":
-			P.play("caminar", false, 10.0)
-		P.fps = 7.0 + d.length() * 5.0
-	elif P.action == "caminar":
+		var anim := "correr" if corre else "caminar"
+		if P.action != anim:
+			P.play(anim, false, 10.0)
+		P.fps = (10.0 if corre else 7.0) + d.length() * 5.0
+	elif P.action == "caminar" or P.action == "correr":
 		P.play("reposo")
 	_cerca = _que_hay_cerca()
 	ctl.hablar_visible = not _cerca.is_empty()
+
+var _comp_quieto := 0.0
 
 func _seguir(dt: float) -> void:
 	if estado == "combate" or comp == null:
@@ -273,17 +297,35 @@ func _seguir(dt: float) -> void:
 		if acum >= 1.0:
 			meta = _rastro[i - 1]
 			break
+	# Antes se detenía y arrancaba varias veces por segundo (cada arranque volvía al primer cuadro
+	# de la caminata y parecía deslizarse). Ahora avanza parejo y solo se para si lleva un rato quieta.
 	var d := meta - comp.position
-	if d.length() > 18.0:
-		comp.position = comp.position.move_toward(meta, minf(d.length(), (4.0 + (d / Main.T).length() * 1.5) * 32.0 * dt))
+	var dl := d.length()
+	var paso := 0.0
+	if dl > 2.0:
+		paso = minf(dl, (3.0 + (d / Main.T).length() * 2.0) * 32.0 * dt)
+		comp.position = comp.position.move_toward(meta, paso)
+	var vel := paso / maxf(dt, 0.001)
+	if vel > 12.0:   # se decide por cuánto avanzó de verdad (al seguirte al mismo paso, la distancia es chica)
+		_comp_quieto = 0.0
 		if absf(d.x) > absf(d.y) * 1.6:
 			comp.view = "lado" if d.x > 0 else "izq"
 		else:
 			comp.view = "frente" if d.y > 0 else "espalda"
-		if comp.action != "caminar" and not comp.once:
-			comp.play("caminar", false, 10.0)
-	elif comp.action == "caminar":
-		comp.play("reposo")
+		# si vas corriendo (B), también corre; con margen para no cambiar a cada rato
+		var anim: String = comp.action if comp.action in ["caminar", "correr"] else "caminar"
+		if vel > 165.0:
+			anim = "correr"
+		elif vel < 115.0:
+			anim = "caminar"
+		if comp.action != anim and not comp.once and (comp.action in ["reposo", "caminar", "correr"]):
+			comp.play(anim, false, 10.0)
+		if comp.action == "caminar" or comp.action == "correr":
+			comp.fps = clampf(vel / (12.0 if anim == "correr" else 9.0), 7.0, 15.0)   # los pasos van al ritmo del avance
+	else:
+		_comp_quieto += dt
+		if _comp_quieto > 0.25 and (comp.action == "caminar" or comp.action == "correr"):
+			comp.play("reposo")
 
 ## gente y cosas con las que se puede hablar
 func _que_hay_cerca() -> Dictionary:
@@ -355,11 +397,17 @@ var _cx := Vector2.ZERO       # centro del anillo (px)
 const RX := 204.0   # arena algo más amplia (antes 170 × 62)
 const RY := 74.0
 
+## los 4 ataques de una especie (los de siempre, o los que eligió en la Constelación)
+func movs_de(k: String) -> Array:
+	if ataques.has(k):
+		return ataques[k]
+	return ANIMA[k][2] if ANIMA.has(k) else []
+
 func _luchador(a: Actor, k: String, nivel: int, lado: String) -> Dictionary:
 	var info: Array = ANIMA[k]
 	var mx := 26 + nivel * 3
 	var movs := []
-	for mk in info[2]:
+	for mk in (movs_de(k) if lado == "izq" else info[2]):
 		movs.append({"k": mk, "cd": 0.0})
 	return {"a": a, "k": k, "nombre": info[0], "tipos": info[1], "nivel": nivel, "hp": mx, "max": mx,
 		"movs": movs, "lado": lado, "busy": 0.0, "esq": 0.0, "invul": 0.0, "esq_cd": 0.0, "dv": Vector2.ZERO,
@@ -636,6 +684,29 @@ func _lanzar(f: Dictionary, o: Dictionary, i: int) -> void:
 			m.sfx("lanzar", -6.0); A.bola_sombra(s, t)
 		"runa":
 			m.sfx("aparece", -6.0); A.runa(s, t)
+		"garra_umbria":
+			m.sfx("zarpazo", -5.0); fx3.zarpazo(s, t)
+		"lanzarrocas":
+			m.sfx("caer", -5.0); A.meteoro(s, t)
+		"rocio":
+			m.sfx("burbuja", -5.0)
+			fx3.polvo(s, 12, Color(0.6, 0.85, 1.0))
+			fx3.onda(fx3.pies(s), Color(0.5, 0.8, 1.0), 0.3, 1.6, 0.6)
+			fx3.glow(fx3.cuerpo(s), Color(0.7, 0.9, 1.0, 0.8), 1.2, 0.5, 1.8)
+			var cura := int(ceil(f.max * 0.25))
+			f.hp = mini(f.max, f.hp + cura)
+			m.fx.pop_text(m.body(s) + Vector2(0, -30), "+%d PS" % cura, Color("#a8e8ff"))
+		"acometida":
+			m.sfx("golpe", -6.0); A.embestida(s, t)
+		"lanzallamas":
+			m.sfx("fuego", -5.0)
+			for vez in 3:
+				fx3.ascua(s, t, 0.4)
+				await m.wait(0.12)
+		"confusion":
+			m.sfx("aparece", -6.0); A.runa(s, t)
+		"rafaga":
+			m.sfx("esquivar", -5.0); A.tornado(s, t)
 		"aura":
 			m.sfx("fuego", -6.0); fx3.aura(s, 1.2); f.atk = 1.4
 			m.get_tree().create_timer(6.0).timeout.connect(func(): f.atk = 1.0)
@@ -889,6 +960,8 @@ func _evolucionar() -> void:
 	comp.flash = 1.0
 	m.play_music("victoria")
 	tableros[nuevo] = tableros.get(viejo, [])
+	if ataques.has(viejo):
+		ataques[nuevo] = ataques[viejo]
 	inicial = nuevo
 	if yo:
 		yo.nombre = nn
@@ -1034,6 +1107,21 @@ func _bot() -> void:
 			if n.ch == "K":
 				c.elegir(n.id)
 		await m.wait(1.5)
+		# un nodo de ataque: la demostración chica, en grande y la ventanita para aprenderlo
+		c._aprende = ""
+		for n in c.B.nodes:
+			if n.ch == "M":
+				c.elegir(n.id)
+				break
+		await m.wait(2.0)
+		c._grande = true
+		await m.wait(2.5)
+		c._grande = false
+		c._aprende = c._clave(c.B.nodes[c.sel])
+		await m.wait(1.5)
+		c._olvidar(3)
+		await m.wait(1.5)
+		print("constel: ataques ", movs_de(inicial))
 		print("constel: bonos ", Constelacion.bonos(inicial, tableros[inicial]))
 		m.get_tree().quit()
 		return
@@ -1051,6 +1139,58 @@ func _bot() -> void:
 			_boton("atq%d" % (n % 4))
 			n += 1
 			await m.wait(1.0)
+		m.get_tree().quit()
+		return
+	if OS.get_environment("BOT") == "paseo":   # caminar, correr y un diálogo con A y B (video)
+		ctl.bot = true
+		for paso in [[Vector2(-1, 0), 1.0, false], [Vector2(-1, 0), 1.0, false], [Vector2(1, 0), 0.8, true], [Vector2(1, 0), 0.6, true], [Vector2.ZERO, 1.2, false]]:
+			ctl.dir = paso[0]
+			ctl.correr_bot = paso[2]
+			await m.wait(paso[1])
+			print("paseo: ", P.action, " / ánima ", comp.action, " fps ", snappedf(comp.fps, 0.1))
+		_set_estado("dialogo")
+		var t0 := Engine.get_process_frames()
+		var listo := [false]
+		var hablar := func():
+			await m.ui.say("Tomás", "¿Tú también tienes un ánima? ¡Mi Burbujo y yo te retamos! Prepárate, que no te la vamos a dejar fácil.")
+			listo[0] = true
+		hablar.call()
+		await m.wait(0.5)
+		_boton("a")   # muestra el texto entero
+		await m.wait(0.8)
+		_boton("b")   # pasa al siguiente
+		while not listo[0]:
+			await m.get_tree().process_frame
+		print("paseo: diálogo pasado en ", int((Engine.get_process_frames() - t0) / 30.0 * 1000), " ms de juego (sin apretar: ~", int((1.3 + 103 * 0.018 + 103 / 38.0) * 1000), ")")
+		await m.ui.close_dialog()
+		_set_estado("mundo")
+		await m.wait(1.0)
+		m.get_tree().quit()
+		return
+	if OS.get_environment("BOT") == "clicconst":   # toques reales en la Constelación
+		nivel_yo = 14
+		_abrir_menu()
+		await m.wait(1.0)
+		_menu.abrir_constelacion()
+		await m.wait(1.0)
+		var c: Constelacion = _menu._const
+		var meta := -1
+		for n in c.B.nodes:
+			if c._estado(n) == "ok":
+				meta = n.id
+				break
+		var pt: Vector2 = c._pos(c.B.nodes[meta]) * Menu.S
+		for vez in 2:
+			for down in [true, false]:
+				var ev := InputEventMouseButton.new()
+				ev.button_index = MOUSE_BUTTON_LEFT
+				ev.pressed = down
+				ev.position = pt
+				ev.global_position = pt
+				Input.parse_input_event(ev)
+				await m.wait(0.1)
+			await m.wait(0.4)
+			print("clicconst: toque ", vez + 1, " sel=", c.sel, " meta=", meta, " estado=", c._estado(c.B.nodes[meta]))
 		m.get_tree().quit()
 		return
 	if OS.get_environment("BOT") == "clic":   # prueba de clics de verdad sobre el menú

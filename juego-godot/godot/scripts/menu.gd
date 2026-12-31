@@ -620,7 +620,7 @@ func _ficha() -> void:
 		if _sel == 0:
 			boton("VER CONSTELACIÓN", x0 + 40, 214, 116, 14, func(): abrir_constelacion(), false)
 	elif _pag == 1:
-		var movs: Array = info[2]
+		var movs: Array = j.movs_de(e.k)
 		for k in 4:
 			var y := 26.0 + k * 25
 			caja(x0, y, 196, 24, "panel")

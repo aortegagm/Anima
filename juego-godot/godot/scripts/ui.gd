@@ -87,14 +87,31 @@ func _card(r: Rect2, name: String, key: String, col: Color, cd: float, mx: float
 		draw_rect(r, Color(1, 1, 1, fl * 2.4), false, 1.0)
 		draw_rect(r.grow(1), Color(1, 0.95, 0.7, fl * 2.0), false, 1.0)
 
+var _pasar := false   # A o B (o tocar la pantalla) durante un diálogo
+
+## Escribe el texto letra por letra. A o B: la primera vez lo muestra entero, la segunda pasa
+## al siguiente. Si no se aprieta nada, sigue solo después de un rato (como antes).
 func say(who: String, text: String, hold := 1.3) -> void:
 	dlg_name = who
 	dlg_text = text
 	dlg_shown = 0.0
 	dlg_on = true
+	_pasar = false
 	while dlg_shown < text.length():
+		if _pasar:
+			_pasar = false
+			dlg_shown = text.length()
+			break
 		await get_tree().process_frame
-	await get_tree().create_timer(hold + text.length() * 0.018).timeout
+	var espera := hold + text.length() * 0.018
+	while espera > 0.0 and not _pasar:
+		await get_tree().process_frame
+		espera -= get_process_delta_time()
+	_pasar = false
+
+func avanzar() -> void:
+	if dlg_on:
+		_pasar = true
 
 func close_dialog() -> void:
 	dlg_on = false

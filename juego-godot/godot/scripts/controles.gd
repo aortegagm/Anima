@@ -15,6 +15,9 @@ var esquiva := {"cd": 0.0, "max": 1.0}
 var hablar_visible := false
 var puede_atrapar := false      # combate contra un ánima salvaje y quedan esferas
 var bot := false                 # jugador automático (para grabar el video): no lee el teclado
+var corriendo := false           # B apretado (o Mayús / X): corre
+var correr_bot := false          # el jugador automático corre
+var _toque_ms := 0               # último toque: el clic que el navegador inventa después se ignora
 
 var _joy_id := -1
 var _joy_c := Vector2.ZERO
@@ -33,8 +36,13 @@ func _botones() -> Array:
 	var H := 1080.0
 	if modo == "mundo":
 		out.append(["menu", Vector2(W - 120, 120), 62.0, "Menú", Color(0.8, 0.85, 1.0), 0.0])
-		if hablar_visible:
-			out.append(["hablar", Vector2(W - 190, H - 200), 95.0, "Hablar", Color(0.95, 0.8, 0.45), 0.0])
+		# A y B como en el juego en JavaScript: A (verde) habla, B (rojo) corre mientras lo apretás
+		out.append(["a", Vector2(W - 190, H - 210), 95.0, "Hablar" if hablar_visible else "", Color(0.35, 0.75, 0.38), 0.0])
+		out.append(["b", Vector2(W - 410, H - 140), 72.0, "Correr", Color(0.88, 0.38, 0.38), 0.0])
+	elif modo == "dialogo":
+		# más arriba: abajo está el recuadro del texto
+		out.append(["a", Vector2(W - 170, H - 470), 90.0, "Seguir", Color(0.35, 0.75, 0.38), 0.0])
+		out.append(["b", Vector2(W - 370, H - 420), 70.0, "Seguir", Color(0.88, 0.38, 0.38), 0.0])
 	elif modo == "combate":
 		var pos := [Vector2(W - 200, H - 190), Vector2(W - 400, H - 130), Vector2(W - 330, H - 330), Vector2(W - 150, H - 400)]
 		for i in mini(4, ataques.size()):
@@ -50,6 +58,7 @@ func _input(ev: InputEvent) -> void:
 		return
 	if ev is InputEventScreenTouch:
 		var p: Vector2 = ev.position
+		_toque_ms = Time.get_ticks_msec()
 		if ev.pressed:
 			for b in _botones():
 				if p.distance_to(b[1]) < b[2] * 1.15:
@@ -57,6 +66,10 @@ func _input(ev: InputEvent) -> void:
 					boton.emit(b[0])
 					get_viewport().set_input_as_handled()
 					return
+			if modo == "dialogo":   # en un diálogo, tocar en cualquier parte también pasa el texto
+				boton.emit("a")
+				get_viewport().set_input_as_handled()
+				return
 			if p.x < 1920 * 0.5 and _joy_id < 0:
 				_joy_id = ev.index
 				_joy_c = p
@@ -77,10 +90,15 @@ func _input(ev: InputEvent) -> void:
 			dir = d / R_JOY
 			if dir.length() < 0.18:
 				dir = Vector2.ZERO
+	elif ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and modo == "dialogo":
+		if Time.get_ticks_msec() - _toque_ms > 600:   # con el mouse (en el celular ya llegó el toque)
+			boton.emit("a")
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		match ev.keycode:
-			KEY_E, KEY_ENTER:
-				boton.emit("hablar")
+			KEY_E, KEY_ENTER, KEY_Z:
+				boton.emit("a")
+			KEY_X:
+				boton.emit("b")
 			KEY_ESCAPE, KEY_M, KEY_TAB:
 				boton.emit("menu")
 			KEY_C, KEY_Q:
@@ -94,9 +112,10 @@ func _input(ev: InputEvent) -> void:
 			KEY_I, KEY_4:
 				boton.emit("atq3")
 			KEY_SPACE:
-				boton.emit("esquivar")
+				boton.emit("esquivar" if modo == "combate" else "a")
 
 func _process(_dt: float) -> void:
+	corriendo = correr_bot or not bot and ("b" in _toques.values() or Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_X))
 	if _joy_id < 0 and not bot:
 		var k := Vector2(
 			float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
@@ -128,6 +147,14 @@ func _draw() -> void:
 		else:
 			draw_arc(b[1], r - 3, 0, TAU, 40, Color(1, 1, 1, 0.55), 3.0)
 		var txt: String = b[3]
+		if b[0] == "a" or b[0] == "b":   # letra grande y, debajo, para qué sirve ahora
+			var letra: String = b[0].to_upper()
+			draw_string_outline(f, b[1] + Vector2(-r, 22), letra, HORIZONTAL_ALIGNMENT_CENTER, r * 2, 64, 8, Color(0, 0, 0, 0.75))
+			draw_string(f, b[1] + Vector2(-r, 22), letra, HORIZONTAL_ALIGNMENT_CENTER, r * 2, 64, Color.WHITE)
+			if txt != "":
+				draw_string_outline(f, b[1] + Vector2(-r - 40, r + 34), txt, HORIZONTAL_ALIGNMENT_CENTER, r * 2 + 80, 26, 6, Color(0, 0, 0, 0.8))
+				draw_string(f, b[1] + Vector2(-r - 40, r + 34), txt, HORIZONTAL_ALIGNMENT_CENTER, r * 2 + 80, 26, Color(1, 1, 1, 0.9))
+			continue
 		var fs := 26 if txt.length() > 9 else 30
 		draw_string_outline(f, b[1] + Vector2(-r, 10), txt, HORIZONTAL_ALIGNMENT_CENTER, r * 2, fs, 6, Color(0, 0, 0, 0.8))
 		draw_string(f, b[1] + Vector2(-r, 10), txt, HORIZONTAL_ALIGNMENT_CENTER, r * 2, fs, Color.WHITE)
