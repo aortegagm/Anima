@@ -12,6 +12,10 @@ Se va pasando el juego actual pieza por pieza; la lista completa está en `MECAN
     esquivar (espacio) con «esquiva perfecta» si es justo a tiempo. El rival se mueve, mantiene
     distancia y elige ataques. Tipos y eficacia, golpes críticos, victoria con EXP y celebración.
     Si pierdes, despiertas junto al pozo.
+  - Atrapar: contra ánimas salvajes aparece «Atrapar» (o tecla C). Mientras más débil esté, más
+    fácil. La atrapada entra a tu equipo (hasta 6).
+  - Menú (botón arriba a la derecha o Esc): Equipo (todas tus ánimas, nivel, PS, EXP, ataques y
+    «Poner primero») y Mochila (pociones). Tu ánima sube de nivel con la EXP.
 - **Galería de ataques** (`scripts/ataques.gd`): 21 ataques con formas distintas: bumerán de hojas,
   tornado de área, remolino que arrastra, rayo desde el cielo con marca de aviso, cadena eléctrica,
   lluvia de brasas sobre una zona, terremoto, meteoro con sombra que avisa, raíces que brotan,

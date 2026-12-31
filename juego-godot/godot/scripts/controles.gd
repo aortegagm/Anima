@@ -13,6 +13,7 @@ var modo := "mundo"              # "mundo", "combate" o "nada"
 var ataques: Array = []          # [{nombre, col, cd, max}] lo llena jugar.gd
 var esquiva := {"cd": 0.0, "max": 1.0}
 var hablar_visible := false
+var puede_atrapar := false      # combate contra un ánima salvaje y quedan esferas
 var bot := false                 # jugador automático (para grabar el video): no lee el teclado
 
 var _joy_id := -1
@@ -40,6 +41,8 @@ func _botones() -> Array:
 			var a: Dictionary = ataques[i]
 			out.append(["atq%d" % i, pos[i], 82.0 if i == 0 else 70.0, a.nombre, a.col, a.cd / maxf(a.max, 0.01)])
 		out.append(["esquivar", Vector2(W - 560, H - 120), 62.0, "Esquivar", Color(0.75, 0.85, 1.0), esquiva.cd / maxf(esquiva.max, 0.01)])
+		if puede_atrapar:
+			out.append(["atrapar", Vector2(W - 120, 120), 62.0, "Atrapar", Color(1.0, 0.5, 0.45), 0.0])
 	return out
 
 func _input(ev: InputEvent) -> void:
@@ -80,6 +83,8 @@ func _input(ev: InputEvent) -> void:
 				boton.emit("hablar")
 			KEY_ESCAPE, KEY_M, KEY_TAB:
 				boton.emit("menu")
+			KEY_C, KEY_Q:
+				boton.emit("atrapar")
 			KEY_J, KEY_1:
 				boton.emit("atq0")
 			KEY_K, KEY_2:

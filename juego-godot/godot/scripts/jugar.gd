@@ -20,6 +20,10 @@ var nivel_yo := 8             # nivel de tu ánima (sube con la EXP de los comba
 var exp_yo := 0
 var mochila := {"pocion": 3, "superpocion": 1, "esfera": 5}
 var _menu: Menu = null
+var equipo: Array = []        # [{k, nivel, exp, hp}] el primero es el que te sigue y pelea
+var _salvaje_ahora := false
+var _atrapando := false
+const MAX_EQUIPO := 6
 
 func exp_necesaria() -> int:
 	return nivel_yo * 12
@@ -101,6 +105,7 @@ func _set_estado(e: String) -> void:
 func empezar(main_node, ini: String) -> void:
 	m = main_node
 	inicial = ini
+	equipo = [{"k": ini, "nivel": nivel_yo, "exp": 0, "hp": -1}]
 	rng.randomize()
 	P = m.A.player
 	m._armar_obst()
@@ -135,6 +140,9 @@ func empezar(main_node, ini: String) -> void:
 
 # ---------------------------------------------------------------- botones
 func _boton(b: String) -> void:
+	if estado == "combate" and b == "atrapar" and activo and not _atrapando and _salvaje_ahora:
+		_atrapar()
+		return
 	if estado == "mundo" and b == "menu":
 		_abrir_menu()
 	elif estado == "mundo" and b == "hablar" and not _cerca.is_empty():
@@ -146,6 +154,26 @@ func _boton(b: String) -> void:
 			var i := int(b.substr(3))
 			if i < yo.movs.size():
 				_lanzar(yo, ri, i)
+
+## guarda los datos del que pelea en su lugar del equipo
+func guardar_lider() -> void:
+	equipo[0] = {"k": inicial, "nivel": nivel_yo, "exp": exp_yo, "hp": _hp_yo}
+
+## pone primero a otra ánima del equipo: ella te sigue y pelea
+func poner_primero(i: int) -> void:
+	if i <= 0 or i >= equipo.size():
+		return
+	guardar_lider()
+	var e: Dictionary = equipo[i]
+	equipo.remove_at(i)
+	equipo.insert(0, e)
+	inicial = e.k
+	nivel_yo = e.nivel
+	exp_yo = e.exp
+	_hp_yo = e.hp
+	comp.setup("animas", inicial)
+	comp.play("reposo")
+	comp.flash = 1.0
 
 func _abrir_menu() -> void:
 	_set_estado("menu")
@@ -255,7 +283,7 @@ func _que_hay_cerca() -> Dictionary:
 		var a: Actor = m.A[k]
 		if not a.faded and p.distance_to(a.position / Main.T) < 1.4:
 			return {"tipo": "persona", "k": k, "a": a}
-	if p.distance_to(Vector2(19.2, 16.9)) < 1.3:
+	if p.distance_to(Vector2(19.2, 16.6)) < 1.6:
 		return {"tipo": "pozo"}
 	for b in m.L.buildings:
 		var puerta := Vector2(b.x + b.door + 0.5, b.y + b.h + 0.3)
@@ -305,7 +333,8 @@ func _hablar(c: Dictionary) -> void:
 
 func _salvaje() -> void:
 	var k: String = SALVAJES[rng.randi() % SALVAJES.size()]
-	await combate(k, rng.randi_range(4, 7), CENTRO_PASTO, null)
+	_salvaje_ahora = true
+	await combate(k, rng.randi_range(4, 7), CENTRO_PASTO, null)   # vuelve al empezar la pelea
 
 # ---------------------------------------------------------------- combate
 var yo := {}
@@ -378,6 +407,9 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	m.ui.set_hp("izq", yo.nombre.to_upper(), yo.nivel, yo.hp, yo.max, Color(TIPO_COL[yo.tipos[0]]))
 	m.ui.set_hp("der", ri.nombre.to_upper(), ri.nivel, ri.hp, ri.max, Color(TIPO_COL[ri.tipos[0]]))
 	m.create_tween().tween_property(m.ui, "hp_on", 1.0, 0.3)
+	ctl.puede_atrapar = _salvaje_ahora and mochila.esfera > 0
+	if OS.get_environment("BOT") != "":
+		print("combate: salvaje=", _salvaje_ahora, " esferas=", mochila.esfera)
 	ctl.ataques = []
 	for mv in yo.movs:
 		var d: Array = MOV[mv.k]
@@ -399,6 +431,8 @@ func _combate(dt: float) -> void:
 		return
 	# tu ánima: la mueves tú
 	_mover(yo, ctl.dir * 165.0, dt)
+	if _atrapando:
+		return
 	# el rival: busca su distancia, rodea, ataca y a veces esquiva
 	var to: Vector2 = yo.a.position - ri.a.position
 	var g := Vector2(to.x, to.y * 1.6)
@@ -602,6 +636,85 @@ func golpe_zona(src: Actor, dst: Actor, c: Vector3, r: float) -> bool:
 		m.fx.pop_text(m.body(dst) + Vector2(0, -30), "¡Fuera de la marca!", Color("#c8ecff"))
 	return false
 
+## Lanzas una esfera: el ánima salvaje entra, la esfera se sacude y, con suerte, se queda.
+## Mientras más débil esté, más fácil es atraparla.
+func _atrapar() -> void:
+	if mochila.esfera <= 0:
+		return
+	_atrapando = true
+	if OS.get_environment("BOT") != "":
+		print("atrapar: lanzo esfera, PS del rival ", ri.hp, "/", ri.max)
+	mochila.esfera -= 1
+	ctl.puede_atrapar = mochila.esfera > 0
+	var prob := clampf(1.0 - float(ri.hp) / ri.max * 0.85, 0.15, 0.95)
+	var rival: Actor = ri.a
+	ri.busy = 99.0
+	P.play("disparar" if not P.frames("disparar", P.view).is_empty() else "reposo")
+	m.sfx("lanzar", -5.0)
+	var a3: Vector3 = m.fx3.pies(P) + Vector3(0, 1.0, 0)
+	var b3: Vector3 = m.fx3.pies(rival) + Vector3(0, 0.6, 0)
+	var esfera = m.fx3._bill("fx_glow", Color(1, 0.35, 0.3, 1), 0.7)
+	m.fx3.add_child(esfera)
+	var t := 0.0
+	while t < 0.5:
+		t += get_process_delta_time()
+		var k := clampf(t / 0.5, 0.0, 1.0)
+		esfera.position = a3.lerp(b3, k) + Vector3(0, sin(k * PI) * 1.6, 0)
+		await m.get_tree().process_frame
+	m.fx3.glow(b3, Color(1, 0.4, 0.35, 1), 1.2, 0.2, 1.6)
+	m.sfx("aparece", -5.0)
+	var tw: Tween = m.create_tween()
+	tw.tween_property(rival, "appear", 0.0, 0.25)
+	esfera.position = m.fx3.pies(rival) + Vector3(0, 0.3, 0)
+	var ok := true
+	for i in 3:
+		await m.wait(0.55)
+		var tw2: Tween = m.create_tween()
+		tw2.tween_property(esfera, "position:x", esfera.position.x + 0.15, 0.08)
+		tw2.tween_property(esfera, "position:x", esfera.position.x - 0.15, 0.12)
+		tw2.tween_property(esfera, "position:x", esfera.position.x, 0.08)
+		m.sfx("blip", -8.0)
+		if rng.randf() > pow(prob, 1.0 / 3.0):
+			ok = false
+			break
+	if OS.get_environment("BOT") != "":
+		print("atrapar: prob %.2f -> %s" % [prob, ok])
+	if not ok:
+		m.fx3._fin(esfera)
+		m.fx3.glow(m.fx3.pies(rival) + Vector3(0, 0.6, 0), Color(1, 1, 1, 1), 1.0, 0.15, 1.4)
+		var tw3: Tween = m.create_tween()
+		tw3.tween_property(rival, "appear", 1.0, 0.2)
+		m.ui.show_big("¡Se escapó!", Color("#ffb0a0"), 1.0)
+		ri.busy = 0.3
+		_atrapando = false
+		P.play("reposo")
+		return
+	# ¡atrapada!
+	activo = false
+	m.fx3.glow(esfera.position, Color(1, 0.95, 0.6, 1), 1.0, 0.3, 1.6)
+	m.fx3._fin(esfera)
+	m.play_music("victoria")
+	m.create_tween().tween_property(m.ui, "hp_on", 0.0, 0.3)
+	var nombre: String = ri.nombre
+	if equipo.size() < MAX_EQUIPO:
+		equipo.append({"k": ri.k, "nivel": ri.nivel, "exp": 0, "hp": -1})
+		m.ui.show_big("¡Atrapaste a %s!" % nombre, Color("#ffe080"), 2.0)
+	else:
+		m.ui.show_big("¡Atrapaste a %s! (equipo lleno: se fue a la caja)" % nombre, Color("#ffe080"), 2.0)
+	P.face("frente")
+	P.play("animar", false, 4.0)
+	m._hops(comp, 3, 16.0)
+	_hp_yo = yo.hp
+	await m.wait(2.4)
+	P.play("reposo")
+	_atrapando = false
+	ri.caido = true
+	await _volver(yo, ri)
+	_set_estado("dialogo")
+	await m.ui.say("", "%s se une a tu equipo. En el menú (Equipo) puedes ponerla primera para que pelee." % nombre)
+	await m.ui.close_dialog()
+	_set_estado("mundo")
+
 func _fin(gana: Dictionary, pierde: Dictionary) -> void:
 	activo = false
 	pierde.caido = true
@@ -639,6 +752,21 @@ func _fin(gana: Dictionary, pierde: Dictionary) -> void:
 		m.ui.show_big("%s no puede más…" % yo.nombre, Color("#ffb0a0"), 1.8)
 		await m.wait(2.0)
 		_hp_yo = -1
+	await _volver(gana, pierde)
+	if _entrenador and gana == yo:
+		_gano_tomas = true
+		_set_estado("dialogo")
+		await m.ui.say("Tomás", "¡Qué combate! Tu %s es increíble. ¡Hiedra te espera en el gimnasio!" % ANIMA[inicial][0])
+		await m.ui.close_dialog()
+	elif gana != yo:
+		_set_estado("dialogo")
+		await m.ui.say("", "Corres al pozo con %s. Después de un poco de agua fresca, vuelve a estar lista." % yo.nombre)
+		await m.ui.close_dialog()
+	_entrenador = null
+	_set_estado("mundo")
+
+## vuelta al pueblo después del combate
+func _volver(gana: Dictionary, pierde: Dictionary) -> void:
 	m.cam_fight = false
 	m.arena_visible = false
 	var tw2: Tween = m.create_tween()
@@ -660,20 +788,11 @@ func _fin(gana: Dictionary, pierde: Dictionary) -> void:
 	m.cam_speed = 4.0
 	m.mundo.dist = 20.0
 	m.play_music("pueblo")
+	_salvaje_ahora = false
+	ctl.puede_atrapar = false
 	var tw3: Tween = m.create_tween()
 	tw3.tween_property(m.ui, "fade_a", 0.0, 0.4)
 	await tw3.finished
-	if _entrenador and gana == yo:
-		_gano_tomas = true
-		_set_estado("dialogo")
-		await m.ui.say("Tomás", "¡Qué combate! Tu %s es increíble. ¡Hiedra te espera en el gimnasio!" % ANIMA[inicial][0])
-		await m.ui.close_dialog()
-	elif gana != yo:
-		_set_estado("dialogo")
-		await m.ui.say("", "Corres al pozo con %s. Después de un poco de agua fresca, vuelve a estar lista." % yo.nombre)
-		await m.ui.close_dialog()
-	_entrenador = null
-	_set_estado("mundo")
 
 # ---------------------------------------------------------------- jugador automático
 ## Para grabar el video y probar sin celular: camina, habla, pelea con Tomás, entra al pasto y
@@ -709,6 +828,10 @@ func _pelear_bot() -> void:
 		# se mueve en círculos alrededor del rival
 		var to: Vector2 = ri.a.position - yo.a.position
 		ctl.dir = Vector2(to.x, to.y * 1.6).normalized().orthogonal() * 0.8 + Vector2(to.x, 0).normalized() * (0.4 if absf(to.x) > 170 else -0.4)
+		if ctl.puede_atrapar and not _atrapando and ri.hp < ri.max * 0.6:
+			_boton("atrapar")
+		if _atrapando:
+			continue
 		# esquiva cuando el rival acaba de lanzar algo
 		if ri.busy > 0.4 and yo.esq_cd <= 0.0 and rng.randf() < 0.5:
 			_boton("esquivar")
@@ -749,8 +872,15 @@ func _bot() -> void:
 	await _pelear_bot()
 	await _esperar_estado("mundo")
 	await m.wait(0.5)
+	# primero al pozo, a curarse
 	await _ir(Vector2(17.1, 13.5))
-	await _ir(Vector2(15.0, 13.5))
+	await _ir(Vector2(17.1, 16.9))
+	await _ir(Vector2(18.0, 16.9))
+	_boton("hablar")
+	await m.wait(0.3)
+	await _esperar_estado("mundo")
+	await _ir(Vector2(17.1, 16.9))
+	await _ir(Vector2(15.0, 16.9))
 	await _ir(Vector2(15.0, 18.4))
 	# pasea por el pasto hasta que salga un ánima
 	var k := 0
@@ -761,7 +891,23 @@ func _bot() -> void:
 	await _pelear_bot()
 	await _esperar_estado("mundo")
 	await m.wait(0.5)
-	await _ir(Vector2(19.2, 17.6))
+	if equipo.size() > 1:
+		# revisa el equipo y pone primera a la nueva
+		_abrir_menu()
+		await m.wait(1.5)
+		_menu._sel = 1
+		_menu._mostrar("equipo")
+		await m.wait(2.0)
+		poner_primero(1)
+		_menu._sel = 0
+		_menu._mostrar("equipo")
+		await m.wait(2.0)
+		_menu._cerrar()
+		await _esperar_estado("mundo")
+		print("bot: ahora pelea ", inicial)
+		await _ir(Vector2(15.0, 18.4))
+	await _ir(Vector2(17.1, 16.9))
+	await _ir(Vector2(18.0, 16.9))
 	_boton("hablar")
 	await m.wait(4.0)
 	await _esperar_estado("mundo")

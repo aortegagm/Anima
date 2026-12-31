@@ -41,6 +41,7 @@ var rng := RandomNumberGenerator.new()
 static var flash_mat: ShaderMaterial
 
 func setup(f: String, k: String) -> Actor:
+	_frames = {}
 	folder = f
 	key = k
 	# cuadros de PixelLab: personas 64×64 (pies en la fila 62), ánimas 80×80

@@ -39,10 +39,10 @@ Estados: ✅ hecho (se puede probar) · 🟡 empezado · ⬜ por hacer.
 | Ataques cargados y contraataque | Mantener para cargar; contraataque tras esquiva perfecta (`combat2.js`) | ⬜ |
 | Terreno interactivo | El fuego quema la hierba, lo eléctrico electrifica el agua (`combat2.js`) | ⬜ |
 | Selector táctico | Tiempo lento al 25 % para elegir ataque (`controls2.js`) | ⬜ |
-| Captura | Controlas al entrenador y lanzas esferas en arco (`capture.js`) | ⬜ |
+| Captura | Controlas al entrenador y lanzas esferas en arco (`capture.js`) | 🟡 esfera desde el combate salvaje; falta el lanzamiento en arco controlado (prueba 6) |
 | Combate en el mapa | Pelear en el mismo lugar del mapa, sin cambiar de escena (`fieldbattle.js`) | ⬜ |
 | Entrenadores y jefes | Combates contra personas y líderes de gimnasio (`world.js`, `story.js`) | ⬜ |
-| Experiencia, nivel y evolución | Subir de nivel, aprender ataques, evolucionar (`game.js`) | ⬜ |
+| Experiencia, nivel y evolución | Subir de nivel, aprender ataques, evolucionar (`game.js`) | 🟡 EXP y niveles; faltan ataques nuevos y evolución (prueba 6) |
 
 ## Ánimas
 
@@ -59,9 +59,9 @@ Estados: ✅ hecho (se puede probar) · 🟡 empezado · ⬜ por hacer.
 | Pieza | Qué hace hoy (archivo) | Estado |
 |---|---|---|
 | Pantalla de título | Atardecer en 3D sobre el valle (`title3d.js`) | ⬜ |
-| Menú de pausa | Equipo, mochila, códice, mapa, opciones (`polish.js`, `ui.js`) | ⬜ |
-| Equipo | Lista de tus ánimas con PS y nivel (`ui.js`) | ⬜ |
-| Mochila | Bolsillos, objeto ampliado y descripción (`bag2.js`) | ⬜ |
+| Menú de pausa | Equipo, mochila, códice, mapa, opciones (`polish.js`, `ui.js`) | 🟡 equipo y mochila (prueba 6) |
+| Equipo | Lista de tus ánimas con PS y nivel (`ui.js`) | ✅ hasta 6, «Poner primero» (prueba 6) |
+| Mochila | Bolsillos, objeto ampliado y descripción (`bag2.js`) | 🟡 pociones y esferas (prueba 6) |
 | Equipamiento del entrenador | 6 ranuras, 6 rarezas (`gear.js`, `gear_ui.js`) | ⬜ |
 | Tienda y PC | Comprar, guardar ánimas (`ui.js`) | ⬜ |
 | Opciones | Volumen, calidad (`ui.js`) | ✅ calidad alta / media / baja (prueba 6) |

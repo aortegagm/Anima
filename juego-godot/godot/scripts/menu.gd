@@ -96,44 +96,75 @@ func _mostrar(k: String) -> void:
 	else:
 		_mochila()
 
+var _sel := 0
+
 func _equipo() -> void:
-	var info: Array = j.ANIMA[j.inicial]
+	j.guardar_lider()
+	_sel = clampi(_sel, 0, j.equipo.size() - 1)
+	var e: Dictionary = j.equipo[_sel]
+	var info: Array = j.ANIMA[e.k]
+	# fila con todo el equipo
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 14)
+	_cuerpo.add_child(fila)
+	for i in j.equipo.size():
+		var ei: Dictionary = j.equipo[i]
+		var b := _boton(("★ " if i == 0 else "") + j.ANIMA[ei.k][0], Vector2(200, 64))
+		b.add_theme_font_size_override("font_size", 26)
+		b.modulate = Color(1, 0.9, 0.55) if i == _sel else Color(0.75, 0.75, 0.8)
+		var ii: int = i
+		b.pressed.connect(func():
+			_sel = ii
+			_mostrar("equipo"))
+		fila.add_child(b)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 48)
 	_cuerpo.add_child(h)
 	# dibujo animado del ánima (su animación de reposo, grande)
+	var izq := VBoxContainer.new()
+	izq.add_theme_constant_override("separation", 14)
+	h.add_child(izq)
 	var marco := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.16, 0.2, 0.28)
 	sb.set_corner_radius_all(16)
 	marco.add_theme_stylebox_override("panel", sb)
-	marco.custom_minimum_size = Vector2(420, 420)
-	h.add_child(marco)
+	marco.custom_minimum_size = Vector2(360, 360)
+	izq.add_child(marco)
 	_foto = TextureRect.new()
 	_foto.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_foto.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_foto.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_foto.custom_minimum_size = Vector2(400, 400)
-	_fotos = Arte.tira(j.inicial, "reposo", "frente")
+	_foto.custom_minimum_size = Vector2(340, 340)
+	_fotos = Arte.tira(e.k, "reposo", "frente")
 	if _fotos.is_empty():
-		_fotos = Arte.frames("animas", j.inicial, "reposo", "frente")
+		_fotos = Arte.frames("animas", e.k, "reposo", "frente")
 	marco.add_child(_foto)
+	if _sel > 0:
+		var pb := _boton("Poner primero", Vector2(360, 72))
+		pb.add_theme_font_size_override("font_size", 28)
+		pb.pressed.connect(func():
+			j.poner_primero(_sel)
+			_avisar("%s ahora te sigue y pelea." % info[0], Color("#a8f080"))
+			_sel = 0
+			_mostrar("equipo"))
+		izq.add_child(pb)
 	var d := VBoxContainer.new()
-	d.add_theme_constant_override("separation", 14)
+	d.add_theme_constant_override("separation", 12)
 	d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(d)
-	d.add_child(_t("%s   Nv. %d" % [info[0], j.nivel_yo], 56, Color(1, 0.9, 0.6)))
+	d.add_child(_t("%s   Nv. %d" % [info[0], e.nivel], 52, Color(1, 0.9, 0.6)))
 	d.add_child(_tipos(info[1]))
-	var mx: int = 26 + j.nivel_yo * 3
-	var hp: int = mx if j._hp_yo < 0 else j._hp_yo
+	var mx: int = 26 + int(e.nivel) * 3
+	var hp: int = mx if int(e.hp) < 0 else int(e.hp)
 	d.add_child(_barra("PS", float(hp) / mx, "%d / %d" % [hp, mx], Color("#6ee06a") if hp > mx * 0.5 else (Color("#f0c040") if hp > mx * 0.2 else Color("#f05a4a"))))
-	var nec: int = j.exp_necesaria()
-	d.add_child(_barra("EXP", float(j.exp_yo) / nec, "%d / %d" % [j.exp_yo, nec], Color("#58b8f0")))
-	d.add_child(_t("Ataques", 34, Color(0.75, 0.8, 0.9)))
+	var nec: int = int(e.nivel) * 12
+	d.add_child(_barra("EXP", float(e.exp) / nec, "%d / %d" % [e.exp, nec], Color("#58b8f0")))
+	d.add_child(_t("Ataques", 30, Color(0.75, 0.8, 0.9)))
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 18)
-	g.add_theme_constant_override("v_separation", 14)
+	g.add_theme_constant_override("v_separation", 12)
 	d.add_child(g)
 	for mk in info[2]:
 		var mv: Array = j.MOV[mk]
@@ -143,12 +174,12 @@ func _equipo() -> void:
 		s2.border_color = Color(j.TIPO_COL[mv[1]])
 		s2.set_border_width_all(3)
 		s2.set_corner_radius_all(12)
-		s2.set_content_margin_all(14)
+		s2.set_content_margin_all(12)
 		c.add_theme_stylebox_override("panel", s2)
 		c.custom_minimum_size = Vector2(400, 0)
 		var cv := VBoxContainer.new()
 		c.add_child(cv)
-		cv.add_child(_t(mv[0], 32, Color.WHITE, false))
+		cv.add_child(_t(mv[0], 30, Color.WHITE, false))
 		var pot: String = ("Potencia %d" % mv[2]) if mv[2] > 0 else "Apoyo"
 		cv.add_child(_t("%s · %s · recarga %.1f s" % [_nombre_tipo(mv[1]), pot, mv[3]], 22, Color(0.85, 0.88, 0.95), false))
 		g.add_child(c)
