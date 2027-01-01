@@ -278,6 +278,7 @@ def persona(m, n):
         g['entrenador'] = dict(titulo=(cls + ' ' + tr.get('name', '')).strip(), equipo=tr['party'], ve=tr.get('sight', 3),
                                flag='tr_' + n['id'], intro=tr.get('intro', ['¡Luchemos!']), pierde=' '.join(tr.get('lose', ['¡Perdí!'])),
                                despues=' '.join(tr.get('after', ['Buen combate.'])), premio=int(CLASS_PAY.get(cls, 15)) * lv)
+        if tr.get('flagOnWin'): g['entrenador']['flag_extra'] = tr['flagOnWin']
         for k in ('boss', 'double', 'rematch'):
             if k in tr: g['entrenador'][k] = tr[k]
     # las demás claves del juego (rutinas, regalos…) se guardan tal cual para la historia
@@ -318,7 +319,7 @@ def convertir(mid):
              interior=t == 'interior', cueva=t == 'cueva', oscuro=m.get('dark', 0), libres=LIBRES,
              suelo='suelo_villa' if villa else 'suelo_' + mid, musica=MUSICA.get(m.get('music'), 'pueblo'), musica_js=m.get('music'),
              fondo_js=m.get('bg'), volcan=bool(m.get('volcanic')), buildings=builds, deco=deco, bloques=bloques,
-             pasto=rects(m['rows'], ','), salvajes=[[e['sp'], e['min'], e['max'], e['w']] for e in enc.get('list', [])],
+             pasto=rects(m['rows'], ','), salvajes=[[e['sp'], e['min'], e['max'], e['w']] + ([e.get('time') or e.get('weather')] if (e.get('time') or e.get('weather')) else []) for e in enc.get('list', [])],
              tasa=enc.get('rate', 0.1), salidas=salidas(m),
              carteles=[dict(x=s['x'] + 0.5, y=s['y'] + 0.8, texto=s['text'].replace('\n', ' · '), tile=[s['x'], s['y']]) for s in m['signs']],
              objetos=[dict(x=i['x'] + 0.5, y=i['y'] + 0.7, item=i['item'], n=i.get('qty', 1), flag=i['flag'], oculto=i.get('hidden', False)) for i in m['items']],

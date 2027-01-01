@@ -32,6 +32,7 @@ var px_scale := 1.0   # ánimas a 3/4: con la cámara ×4, cada píxel del dibuj
 var tam := 1.0        # tamaño de la especie: crece con cada evolución (datos/tamanos.json)
 var estira := Vector2.ONE   # estirar y aplastar (poses de ataque), desde los pies
 var empuje := Vector2.ZERO  # pequeño avance o retroceso al atacar (px)
+var aura := Color(0, 0, 0, 0)   # halo bajo los pies (alfas: rojo)
 var z_bias := 0.0           # desempate de profundidad: si dos quedan en el mismo lugar, no se mezclan sus dibujos
 static var TAM := {}
 var appear := 1.0     # 0..1 al salir de la esfera
@@ -237,6 +238,21 @@ func _draw_emote() -> void:
 	draw_rect(Rect2(0, r.end.y - 1, 1, 2), Color.WHITE)
 	BitFont.draw(self, emote, r.position + Vector2(5 if emote == "!" else 3, 3), Color("#e83a3a") if emote == "!" else Color("#282030"))
 
+## marca de misión sobre la cabeza: "!" dorado (encargo nuevo) o "?" celeste (cumplido / entrega)
+var marca := ""
+func _draw_marca() -> void:
+	if marca == "" or emote_t > 0.0:
+		return
+	var top := -anchor.y * px_scale + 4.0 - hop - absf(sin(Time.get_ticks_msec() * 0.003)) * 2.0
+	var c := Vector2(0, top - 12)
+	var oro := marca == "!"
+	draw_circle(c, 7.5, Color("#2a1408"))
+	draw_circle(c, 6.0, Color("#ffcc34") if oro else Color("#68ccf8"))
+	draw_circle(c + Vector2(0, -1.5), 4.2, Color("#ffe478") if oro else Color("#b0eeff"))
+	draw_rect(Rect2(-2, c.y + 6, 5, 2), Color("#2a1408"))
+	draw_rect(Rect2(-1, c.y + 8, 3, 1), Color("#2a1408"))
+	BitFont.draw(self, marca, c + Vector2(-2 if oro else -3, -4), Color.WHITE, Color("#9a5208") if oro else Color("#0e3a70"))
+
 func _draw() -> void:
 	if emote_t > 0.0:
 		emote_t -= get_process_delta_time()
@@ -244,6 +260,7 @@ func _draw() -> void:
 		return
 	if in3d:
 		_draw_emote()
+		_draw_marca()
 		return
 	var tex := current_texture()
 	var a := clampf(appear, 0.0, 1.0)

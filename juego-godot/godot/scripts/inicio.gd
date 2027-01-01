@@ -25,7 +25,7 @@ func _ready() -> void:
 		bc.pressed.connect(func():
 			var d := Partida.cargar()
 			Config.continuar = true
-			Config.mapa = d.get("mapa", "villa")
+			Config.mapa = d.get("mapa", "villa_musgo")
 			Config.llegada = null
 			_empezar("jugar"))
 		hc.add_child(bc)
@@ -37,7 +37,7 @@ func _ready() -> void:
 		b.pressed.connect(func():
 			Config.inicial = k
 			Config.continuar = false
-			Config.mapa = "villa"
+			Config.mapa = "casa_jugador"   # como en el juego: empiezas en tu casa
 			Config.llegada = null
 			_empezar("jugar"))
 		h.add_child(b)

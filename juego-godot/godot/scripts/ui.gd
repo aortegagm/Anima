@@ -28,6 +28,15 @@ var moves: Array = []   # barra de ataques del jugador: {name, col, cd, max, key
 var dodge := {"cd": 0.0, "max": 1.6, "fl": 0.0}
 var moves_on := 0.0
 var t := 0.0
+# clima y hora (js/clock.js): gotas de lluvia, relámpagos, tinte del atardecer y reloj en la esquina
+var lluvia := 0          # cuántas gotas a la vez (0: no llueve)
+var tormenta := false
+var tinte := Color(0, 0, 0, 0)
+var reloj := ""          # "☼ 09:04" en el mundo; vacío en combate y menús
+var _gotas: Array = []
+var _salpicas: Array = []
+var _relampago := 0.0
+var _rng := RandomNumberGenerator.new()
 
 func _process(dt: float) -> void:
 	t += dt
@@ -57,7 +66,28 @@ func _process(dt: float) -> void:
 		mv.fl = maxf(0.0, mv.fl - dt)
 	dodge.cd = maxf(0.0, dodge.cd - dt)
 	dodge.fl = maxf(0.0, dodge.fl - dt)
+	_clima(dt)
 	queue_redraw()
+
+func _clima(dt: float) -> void:
+	while _gotas.size() < lluvia:
+		_gotas.append([_rng.randf_range(-20, W + 40), _rng.randf_range(-H, H), _rng.randf_range(260, 360), _rng.randi_range(5, 9)])
+	if _gotas.size() > lluvia:
+		_gotas.resize(lluvia)
+	for d in _gotas:
+		d[0] -= d[2] * 0.25 * dt
+		d[1] += d[2] * dt
+		if d[1] > H:
+			if _rng.randf() < 0.5:
+				_salpicas.append([d[0], _rng.randf_range(20, H), 0.0])
+			d[1] = _rng.randf_range(-40, -5)
+			d[0] = _rng.randf_range(-10, W + 60)
+	for sp in _salpicas:
+		sp[2] += dt
+	_salpicas = _salpicas.filter(func(sp): return sp[2] < 0.25)
+	_relampago = maxf(0.0, _relampago - dt)
+	if tormenta and lluvia > 0 and _rng.randf() < dt * 0.08:
+		_relampago = 0.35
 
 ## El jugador usa el ataque i (o la esquiva con i = -1): tarjeta encendida y recarga.
 func use(i: int) -> void:
@@ -109,9 +139,56 @@ func say(who: String, text: String, hold := 1.3) -> void:
 		espera -= get_process_delta_time()
 	_pasar = false
 
-func avanzar() -> void:
+func avanzar(atras := false) -> void:
+	if not opciones.is_empty():
+		_op_elegida = opciones.size() - 1 if atras else op_sel
+		return
 	if dlg_on:
 		_pasar = true
+
+## Pregunta con opciones (p. ej. Sí / No): devuelve el número de la elegida.
+## Se toca la opción, o se mueve con arriba/abajo y se elige con A; B elige la última (No, Cancelar).
+var opciones: Array = []
+var op_sel := 0
+var _op_elegida := -1
+var _op_rects: Array = []
+func preguntar(who: String, text: String, ops: Array) -> int:
+	dlg_name = who
+	dlg_text = text
+	dlg_shown = text.length()
+	dlg_on = true
+	opciones = ops
+	op_sel = 0
+	_op_elegida = -1
+	if OS.get_environment("BOT") != "":
+		await get_tree().create_timer(0.6).timeout
+		_op_elegida = 0
+	while _op_elegida < 0:
+		await get_tree().process_frame
+	var r := _op_elegida
+	opciones = []
+	_op_rects = []
+	blip.emit()
+	return r
+
+func _input(ev: InputEvent) -> void:
+	if opciones.is_empty():
+		return
+	if ev.is_action_pressed("ui_up"):
+		op_sel = (op_sel + opciones.size() - 1) % opciones.size()
+	elif ev.is_action_pressed("ui_down"):
+		op_sel = (op_sel + 1) % opciones.size()
+
+## un toque en la pantalla mientras hay opciones (lo llama controles.gd): elige la tocada
+func tocar(pos: Vector2) -> bool:
+	if opciones.is_empty():
+		return false
+	var q: Vector2 = get_global_transform_with_canvas().affine_inverse() * pos
+	for i in _op_rects.size():
+		if (_op_rects[i] as Rect2).grow(3).has_point(q):
+			op_sel = i
+			_op_elegida = i
+	return true
 
 func close_dialog() -> void:
 	dlg_on = false
@@ -153,6 +230,22 @@ func _box(r: Rect2, fill := PAPER) -> void:
 	draw_rect(Rect2(r.position + Vector2(2, r.size.y - 4), Vector2(r.size.x - 4, 2)), fill.darkened(0.12))
 
 func _draw() -> void:
+	# clima: tinte del amanecer/atardecer, velo gris de lluvia, gotas y relámpagos
+	if tinte.a > 0.01:
+		draw_rect(Rect2(0, 0, W, H), tinte)
+	if lluvia > 0:
+		draw_rect(Rect2(0, 0, W, H), Color(0.25, 0.31, 0.41, 0.22 if tormenta else 0.12))
+		for d in _gotas:
+			draw_line(Vector2(d[0], d[1]), Vector2(d[0] - d[3] * 0.25, d[1] + d[3]), Color(0.75, 0.85, 1.0, 0.55), 1.0)
+		for sp in _salpicas:
+			var r: float = 1.0 + sp[2] * 10.0
+			draw_arc(Vector2(sp[0], sp[1]), r, PI, TAU, 6, Color(0.8, 0.9, 1.0, 0.5 * (1.0 - sp[2] / 0.25)), 1.0)
+	if _relampago > 0.0:
+		draw_rect(Rect2(0, 0, W, H), Color(1, 1, 1, _relampago * 1.6))
+	if reloj != "" and bars < 0.1 and not dlg_on:
+		var rw := BitFont.width(reloj) + 10
+		draw_rect(Rect2(6, 6, rw, 15), Color(0.08, 0.06, 0.12, 0.55))
+		BitFont.draw(self, reloj, Vector2(11, 9), Color("#f4ecd8"))
 	# franjas de cine
 	if bars > 0.0:
 		var bh := roundf(bars * 26.0)
@@ -224,8 +317,21 @@ func _draw() -> void:
 				var part := shown.substr(used, ln.length())
 				BitFont.draw(self, part, r.position + Vector2(14, 12 + i * 14), INK, Color(0, 0, 0, 0.08))
 				used += ln.length() + 1
-			if dlg_shown >= dlg_text.length() and int(t * 3.0) % 2 == 0:
+			if dlg_shown >= dlg_text.length() and int(t * 3.0) % 2 == 0 and opciones.is_empty():
 				BitFont.draw(self, "▼", r.position + r.size - Vector2(18, 14), INK)
+			# opciones: una columna sobre la esquina derecha del diálogo
+			_op_rects = []
+			var ow := 0
+			for o in opciones:
+				ow = maxi(ow, BitFont.width(o))
+			ow += 30
+			for i in opciones.size():
+				var orr := Rect2(r.end.x - ow - 6, r.position.y - 6 - (opciones.size() - i) * 20, ow, 18)
+				_op_rects.append(orr)
+				_box(orr, Color("#fff8d8") if i == op_sel else PAPER)
+				if i == op_sel:
+					BitFont.draw(self, "▶", orr.position + Vector2(6, 5), Color("#c84a3a"))
+				BitFont.draw(self, opciones[i], orr.position + Vector2(18, 5), INK)
 	# texto grande (¡COMBATE!)
 	if big.size() > 0:
 		var k: float = big.t / big.dur

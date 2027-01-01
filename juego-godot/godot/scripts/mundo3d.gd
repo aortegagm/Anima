@@ -146,7 +146,7 @@ func build(lay: Dictionary, props_meta: Dictionary) -> void:
 	rng.seed = 17
 	sprite_sh = load("res://shaders/sprite3d.gdshader")
 	var interior: bool = L.get("interior", false)
-	var cueva: bool = L.get("cueva", false)
+	var cueva: bool = L.get("cueva", false) or L.get("cerrado", false)   # cerrado: grieta de volcán (sin bosque alrededor)
 	_ambiente(interior, cueva)
 	_suelo()
 	var m := Malla.new()
@@ -196,8 +196,14 @@ func _ambiente(interior := false, cueva := false) -> void:
 		e.fog_depth_end = 40.0
 		e.ambient_light_color = Color("#a8aed0")
 		e.ambient_light_energy = 0.95
+		if L.get("cerrado", false):   # grieta de volcán: luz cálida, rojiza
+			e.background_color = Color("#1a0c08")
+			e.fog_light_color = Color("#1a0c08")
+			e.ambient_light_color = Color("#e0b098")
 	we.environment = e
 	add_child(we)
+	env = e
+	_base = {"bg": e.background_color, "amb": e.ambient_light_color, "ae": e.ambient_light_energy, "fog": e.fog_light_color}
 	var sun := DirectionalLight3D.new()
 	sol = sun
 	sun.light_color = Color("#ffe2bc")             # sol de tarde, cálido
@@ -210,6 +216,49 @@ func _ambiente(interior := false, cueva := false) -> void:
 	sun.directional_shadow_max_distance = 48.0
 	sun.transform = Transform3D(Basis.looking_at(Vector3(0.5, -0.76, -0.42).normalized(), Vector3.UP), Vector3.ZERO)
 	add_child(sun)
+	_base["sol"] = sun.light_energy
+	_base["solc"] = sun.light_color
+
+# ---------------------------------------------------------------- hora del día y clima
+var env: Environment
+var _base := {}
+var _halos: Array = []    # [material, alfa de día, alfa de noche]
+var oscuridad := 0.0
+## a: oscuridad 0-0,72 (Reloj.luz), tinte: color del amanecer/atardecer, w: clima. Solo afuera.
+func hora(a: float, tinte: Color, w: String) -> void:
+	if env == null or L.get("interior", false) or L.get("cueva", false) or L.get("cerrado", false):
+		return
+	oscuridad = a
+	var k := a / 0.72                       # 0 de día, 1 de noche cerrada
+	var nub := 0.0
+	if w in ["nublado", "niebla"]:
+		nub = 0.35
+	elif w == "lluvia":
+		nub = 0.5
+	elif w == "tormenta":
+		nub = 0.7
+	var noche_c := Color("#1a2450")
+	env.background_color = _base.bg.lerp(Color("#5a6478"), nub * 0.8).lerp(Color("#0a1028"), k)
+	env.fog_light_color = _base.fog.lerp(Color("#8a94a4"), nub * 0.8).lerp(noche_c, k)
+	env.ambient_light_color = _base.amb.lerp(Color("#5a6aa8"), k)
+	env.ambient_light_energy = _base.ae * (1.0 - 0.35 * k) * (1.0 - 0.1 * nub)
+	if w == "niebla":
+		env.fog_light_color = Color("#9aa6ae").lerp(noche_c, k)
+		env.fog_density = 0.55
+		env.fog_depth_begin = 12.0
+		env.fog_depth_end = 48.0
+	var pm: ShaderMaterial = get_parent().post_mat if get_parent() and "post_mat" in get_parent() else null
+	if pm:   # sin rayos de sol de noche ni con el cielo cubierto
+		pm.set_shader_parameter("rays", (1.0 - k) * (1.0 - minf(1.0, nub * 1.6)))
+	sol.light_energy = _base.sol * (1.0 - 0.82 * k) * (1.0 - 0.55 * nub)
+	var sc: Color = _base.solc
+	if tinte.a > 0.0:
+		sc = sc.lerp(Color(tinte.r, tinte.g, tinte.b), minf(1.0, tinte.a * 2.2))
+	sol.light_color = sc.lerp(Color("#8ea0e0"), k)
+	sol.shadow_opacity = 1.0 - 0.6 * maxf(k, nub)
+	for h in _halos:   # los faroles se encienden al caer la tarde
+		var mt: StandardMaterial3D = h[0]
+		mt.albedo_color.a = lerpf(h[1], h[2], k)
 
 func _plano(texname: String, c: Vector3, size: Vector2, uv_scale: Vector2, shadows := false) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -227,7 +276,7 @@ func _plano(texname: String, c: Vector3, size: Vector2, uv_scale: Vector2, shado
 
 func _suelo() -> void:
 	var piso := _plano(L.get("suelo", "suelo_villa"), Vector3(W / 2.0, 0, Hh / 2.0), Vector2(W, Hh), Vector2.ONE)
-	if L.get("cueva", false):
+	if L.get("cueva", false) or L.get("cerrado", false):
 		(piso.material_override as StandardMaterial3D).albedo_color = Color(0.95, 0.95, 0.95)
 		var roca := _plano("piedra", Vector3(W / 2.0, -0.03, Hh / 2.0), Vector2(W + 50, Hh + 50), Vector2((W + 50) / 2.0, (Hh + 50) / 2.0))
 		(roca.material_override as StandardMaterial3D).albedo_color = Color(0.2, 0.17, 0.2)
@@ -368,6 +417,7 @@ func _luz(p: Vector3, energy := 1.3, rango := 3.6) -> void:
 	pm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	pm.albedo_texture = tex3("brillo")
 	pm.albedo_color = Color(1.0, 0.72, 0.42, 0.16 * energy)
+	_halos.append([pm, 0.16 * energy, 0.5 * energy])
 	pool.material_override = pm
 	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pool.position = Vector3(p.x, 0.03, p.z)
@@ -384,6 +434,7 @@ func _luz(p: Vector3, energy := 1.3, rango := 3.6) -> void:
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.albedo_texture = tex3("brillo")
 	m.albedo_color = Color(1.0, 0.78, 0.5, 0.85)
+	_halos.append([m, 0.55, 1.0])
 	m.no_depth_test = false
 	h.material_override = m
 	h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -429,7 +480,7 @@ func _deco() -> void:
 				_prop("arbusto", p + Vector3(0, 0.3, 0.05), 0.62)
 				continue
 			"grieta":
-				_grieta(p)
+				_grieta(p, Color(d.color) if d.has("color") else Color(0.75, 0.45, 1.0, 0.95))
 				continue
 		if d.has("s"):   # tamaño fijo (interiores: macetas, plantas)
 			_prop(k, p, float(d.s))
@@ -485,7 +536,49 @@ func _roca(m: Malla, p: Vector3, tint: Color, s := 1.0, grieta := false) -> void
 		m.box(gc, p + Vector3(-0.15, h * 0.35, r * 0.6), p + Vector3(0.03, h * 0.4, r * 0.68))
 
 ## Grieta Ánima: un portal que brilla en el aire
-func _grieta(p: Vector3) -> void:
+## puntos de recolección (bayas, minerales, hongos): lo que se recoge se esconde hasta que vuelve a crecer
+var nodos_rec := {}   # "x,y" -> Node3D con lo recogible
+func nodo_rec(x: int, y: int, k: String, listo: bool) -> void:
+	var g := Node3D.new()
+	g.position = Vector3(x + 0.5, 0, y + 0.5)
+	add_child(g)
+	var extra := Node3D.new()
+	g.add_child(extra)
+	var pm := Malla.new()
+	var pe := Malla.new()
+	match k:
+		"baya":
+			var antes := lotear
+			lotear = false   # el mapa ya está armado: este arbusto va suelto
+			_prop("arbusto", g.position, 0.8)
+			lotear = antes
+			for i in 9:
+				var a := i * 2.4
+				var e := 0.5 + (i % 3) * 0.35
+				var q := Vector3(cos(a) * sin(e) * 0.36, 0.42 + cos(e) * 0.28, sin(a) * sin(e) * 0.36 + 0.12)
+				pe.box(color_mat(Color("#e03050") if i % 3 else Color("#f070a0"), 0.25), q - Vector3(0.065, 0.065, 0.065), q + Vector3(0.065, 0.065, 0.065))
+		"mineral":
+			_roca(pm, Vector3.ZERO, Color("#7a7088"), 0.9)
+			for c in [[-0.12, 0.0, 0.5], [0.08, -0.05, 0.62], [0.2, 0.1, 0.4]]:
+				pe.box(color_mat(Color("#a0f0ff")), Vector3(c[0] - 0.05, 0.3, c[1] - 0.05), Vector3(c[0] + 0.05, 0.3 + c[2] * 0.6, c[1] + 0.05))
+		_:
+			for c in [[-0.18, 0.05, 1.0], [0.12, -0.1, 1.25], [0.22, 0.2, 0.8]]:
+				var s: float = c[2]
+				pe.box(color_mat(Color("#e8dcc0")), Vector3(c[0] - 0.04 * s, 0, c[1] - 0.04 * s), Vector3(c[0] + 0.04 * s, 0.2 * s, c[1] + 0.04 * s))
+				pe.box(color_mat(Color("#b07040")), Vector3(c[0] - 0.14 * s, 0.18 * s, c[1] - 0.14 * s), Vector3(c[0] + 0.14 * s, 0.28 * s, c[1] + 0.14 * s))
+	if not pm.st.is_empty():
+		pm.build(g, true)
+	if not pe.st.is_empty():
+		pe.build(extra, true)
+	extra.visible = listo
+	nodos_rec["%d,%d" % [x, y]] = extra
+
+func nodo_recogido(x: int, y: int) -> void:
+	var e = nodos_rec.get("%d,%d" % [x, y])
+	if e:
+		e.visible = false
+
+func _grieta(p: Vector3, col := Color(0.75, 0.45, 1.0, 0.95)) -> void:
 	var b := MeshInstance3D.new()
 	var qm := QuadMesh.new()
 	qm.size = Vector2(1.5, 2.0)
@@ -496,7 +589,7 @@ func _grieta(p: Vector3) -> void:
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	m.albedo_texture = tex3("fx_espiral")
-	m.albedo_color = Color(0.75, 0.45, 1.0, 0.95)
+	m.albedo_color = col
 	b.material_override = m
 	b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	b.position = p + Vector3(0, 1.05, 0)
@@ -762,6 +855,22 @@ func add_actor(a: Actor) -> void:
 	# cada figura queda un poquito más atrás que la anterior: dos en el mismo punto nunca se mezclan
 	actores.append({"a": a, "piv": piv, "quad": q, "mat": m, "blob": blob, "tex": null, "z": -0.004 * (actores.size() % 12)})
 
+func _halo() -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(1, 1)
+	qm.orientation = PlaneMesh.FACE_Y
+	mi.mesh = qm
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	sm.albedo_texture = tex3("fx_glow")
+	mi.material_override = sm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
+
 func to3(p: Vector2, h_px := 0.0) -> Vector3:
 	return Vector3(p.x / T.x, h_px / T.x / cos(deg_to_rad(pitch)), p.y / T.y)
 
@@ -774,6 +883,8 @@ func _process(_dt: float) -> void:
 		r.piv.visible = on
 		r.blob.visible = on and a.appear > 0.05
 		if not on:
+			if r.has("aura"):
+				r.aura.visible = false
 			continue
 		if t != r.tex:
 			r.tex = t
@@ -789,6 +900,17 @@ func _process(_dt: float) -> void:
 		var bw := a.shadow_w / 10.0 * clampf(1.0 - a.hop / 80.0, 0.3, 1.0) * clampf(a.appear, 0.0, 1.0)
 		r.blob.position = to3(ground) + Vector3(0, 0.02, 0)
 		r.blob.scale = Vector3(bw * 0.75, 1, bw * 0.5)
+		if a.aura.a > 0.0:   # halo rojo de los alfas, que late
+			if not r.has("aura"):
+				r.aura = _halo()
+			var k := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.005)
+			r.aura.visible = true
+			r.aura.position = to3(ground) + Vector3(0, 0.03, 0)
+			var hs := (0.9 + a.px_scale * 1.1) * clampf(a.appear, 0.0, 1.0)
+			r.aura.scale = Vector3(hs, 1, hs * 0.7)
+			(r.aura.material_override as StandardMaterial3D).albedo_color = Color(a.aura.r, a.aura.g, a.aura.b, a.aura.a * k)
+		elif r.has("aura"):
+			r.aura.visible = false
 
 # ---------------------------------------------------------------- cámara
 func aim(t2: Vector2, off := Vector2.ZERO) -> void:

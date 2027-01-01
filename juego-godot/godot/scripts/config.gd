@@ -8,6 +8,7 @@ static var inicial := "tofu"     # ánima inicial en la parte jugable
 static var mapa := "villa_musgo"
 ## nombres de los mapas de la prueba 6 -> los del juego completo
 const MAPA_VIEJO := {"villa": "villa_musgo", "gimnasio": "gym1"}       # mapa de la parte jugable (datos/<mapa>.json)
+static var grieta := {}          # la Grieta Ánima en la que estás: {tema, piso, semilla, nivel, ret: [mapa, x, y], L}
 static var llegada = null        # [x, y, vista] donde aparece el jugador al cambiar de mapa
 static var continuar := false
 static var aviso := ""           # mensaje para mostrar al llegar a un mapa    # cargar la partida guardada en vez de empezar una nueva

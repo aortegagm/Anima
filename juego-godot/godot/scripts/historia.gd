@@ -44,7 +44,7 @@ const REGALOS := {
 	"gift_candy": ["¡He encontrado esto en la montaña! A mí no me sirve. ¡Para ti!", [["caramelo", 1], ["cinta_veloz", 1]], "¡Los caramelos raros son deliciosos! Bueno, eso dicen las ánimas."],
 	"gift_ultra": ["¡Ahoy! Un viejo lobo de mar como yo ya no necesita esto. ¡Úsalo bien, joven entrenador!", [["superesfera", 5], ["baya_auto", 1]], "La Baya Auto cura a tu ánima automáticamente cuando está en apuros. ¡Una vez por combate!"],
 	"gift_forge": ["¡Bienvenido a mi forja! Toma, un recuerdo de Brasa.", [["garra_afilada", 1], ["mineral", 5]], "¡Cuida ese amuleto! Lo forjé con lava del volcán."],
-	"gift_wind": ["El viento de la cima trae cosas curiosas. Toma, para tu viaje.", [["pluma_viento", 1]], "Sopla fuerte aquí arriba, ¿verdad?"],
+	"gift_wind": ["¡He encontrado esto volando por el pueblo! ¡Para ti!", [["esfera_rapida", 3]], "¡Corre como el viento!"],
 }
 
 static func guion(j, g: Dictionary, a: Actor) -> bool:
@@ -108,22 +108,40 @@ static func guion(j, g: Dictionary, a: Actor) -> bool:
 			else:
 				await ui.say("Lía", "Si tus ánimas están heridas, ¡usa una Poción desde la mochila!")
 		"prof":
-			await ui.say("Profesora Ceiba", "¡Lo estás haciendo muy bien! Tu Códice tiene %d ánimas." % j.equipo.size())
-			await ui.say("Profesora Ceiba", "Recuerda: el estilo con el que luchas decide la forma final de muchas ánimas.")
+			return await prof(j)
+		"alba_block":
+			await alba_block(j)
+		"taller":
+			if not j.flags.get("taller_intro", false):
+				j.flags["taller_intro"] = true
+				await ui.say("Artesana", "¡Bienvenido al Taller! Con bayas, minerales y hongos que recojas por las rutas puedo fabricarte esferas y medicinas.")
+				await ui.say("Artesana", "Busca arbustos de bayas, vetas brillantes y corros de hongos. ¡Vuelven a crecer cada día!")
+			await ui.close_dialog()
+			await abrir_menu(j, "taller", [])
+		"training":
+			await ui.say(quien, "Este es el Campo de Práctica: aquí puedes entrenar sin perder nada.")
+		"nyx":
+			return await nyx(j, a)
+		"dng_boss":
+			return await jefe_grieta(j, g, a)
 		"legend":
-			var sp: String = g.get("criatura", "")
+			var cr = g.get("criatura", "")
+			var sp: String = cr[0] if cr is Array else String(cr)
+			var nv: int = int(cr[1]) if cr is Array else 35
 			if sp == "" or j.flags.get("leg_" + sp, false):
 				return true
-			await ui.say("", "¡%s! El aire tiembla. El legendario te observa..." % Jugar.ANIMA.get(sp, [sp])[0].to_upper())
+			j.m.shake = 8.0
+			await ui.say("", "¡%s! El aire tiembla. El legendario %s te observa..." % [Jugar.ANIMA.get(sp, [sp])[0].to_upper(), Jugar.ANIMA.get(sp, [sp])[0]])
 			await ui.close_dialog()
 			j._g_rival = {}
-			await j.combate(sp, int(g.get("js", {}).get("lv", 35)), j._centro_combate(), null)
+			j._salvaje_ahora = true
+			j._legendario = sp
+			a.faded = true
+			a.visible = false
+			await j.combate(sp, nv, j._centro_combate(), null)
 			return false
 		_:
-			if g.has("dice"):
-				await ui.say(quien, g.dice[0])
-			else:
-				await ui.say(quien, "…")
+			await ui.say(quien, dice(g))
 	return true
 
 ## reto de un líder de gimnasio
@@ -158,6 +176,8 @@ static func abrir_menu(j, que: String, lista: Array) -> void:
 	j.ctl.get_parent().add_child(mn)
 	if que == "tienda":
 		mn.abrir_tienda(j, lista)
+	elif que == "taller":
+		mn.abrir_taller(j)
 	else:
 		mn.abrir_pc(j)
 	await mn.cerrado
@@ -177,5 +197,269 @@ static func obstaculo(j, c: Dictionary) -> void:
 	await j.m.ui.say("", "%s ¡Tu ánima usa %s!" % [q[0], q[2]])
 	j.quitar(c.tile)
 
+## Grietas Ánima (js/dungeon.js): cada una pide una medalla o haber terminado el capítulo 1
+const GRIETA_PIDE := {"bosque": "badge1", "ruta3": "badge2", "ruta5": "chapter1_done"}
 static func grieta(j) -> void:
-	await j.m.ui.say("", "Una Grieta Ánima brilla en el aire. Adentro hay ánimas alfa y tesoros… (las grietas llegan en el siguiente paso)")
+	var ui = j.m.ui
+	var R := {}
+	for r in Jugar._js("rifts"):
+		if r.map == j.mapa:
+			R = r
+	if R.is_empty():
+		await ui.say("", "Una grieta brillante flota en el aire... pero está apagada.")
+		return
+	if not j.flags.get(GRIETA_PIDE.get(j.mapa, "badge1"), false):
+		await ui.say("", "Una grieta brillante flota en el aire...")
+		await ui.say("", R.needText)
+		return
+	var vivas := false
+	for e in j.equipo:
+		if int(e.hp) != 0:
+			vivas = true
+	if not vivas or not j.flags.get("got_starter", false):
+		await ui.say("", "Tus ánimas no están en condiciones de entrar.")
+		return
+	var T: Dictionary = Grieta.TEMAS[R.theme]
+	await ui.say("", "Una %s late con energía extraña..." % T.name)
+	await ui.say("", "Dicen que cada vez que entras su interior es distinto, y que en el fondo duerme un alfa colosal.")
+	var r: int = await ui.preguntar("", "No hay Centros Ánima dentro. ¿Entrar en la grieta?", ["Entrar", "No"])
+	if r != 0:
+		return
+	await ui.close_dialog()
+	await j.entrar_grieta(R.theme)
+
+## el alfa colosal del fondo de la grieta
+static func jefe_grieta(j, g: Dictionary, a: Actor) -> bool:
+	var ui = j.m.ui
+	var cr: Array = g.criatura
+	j.m.shake = 10.0
+	j.m.play_music("combate")
+	await ui.say("", "¡Un %s ALFA colosal custodia el fondo de la grieta!" % Jugar.ANIMA.get(cr[0], [cr[0]])[0])
+	await ui.say("", "Su aura roja hace temblar el suelo...")
+	await ui.close_dialog()
+	j._g_rival = {}
+	j._salvaje_ahora = true
+	j._jefe_grieta = g
+	a.faded = true
+	a.visible = false
+	await j.combate(cr[0], int(cr[1]), j._centro_abierto(Vector2(g.x, g.y)), null)
+	return false
+
+## venciste (o atrapaste) al alfa colosal: botín, Piedra Retorno y un portal de salida
+static func jefe_vencido(j, g: Dictionary) -> void:
+	var ui = j.m.ui
+	j.flags[g.oculto_si] = true
+	j._set_estado("dialogo")
+	var botin := Grieta.tesoro()
+	j.m.sfx("aparece", -4.0)
+	await ui.say("", "¡El alfa ha dejado un botín extraordinario!")
+	var partes: Array = []
+	for it in botin:
+		if Jugar.nombre_objeto(it[0]) == it[0]:
+			continue
+		j.dar(it[0], int(it[1]))
+		partes.append("%s ×%d" % [Jugar.nombre_objeto(it[0]), int(it[1])])
+	await ui.say("", "Recibes: %s." % ", ".join(partes))
+	j.stats["grietas"] = int(j.stats.get("grietas", 0)) + 1
+	if int(j.mochila.get("piedra_retorno", 0)) == 0:
+		j.dar("piedra_retorno", 1)
+		await ui.say("", "¡También encuentras una Piedra Retorno! Con ella podrás salir de cualquier grieta cuando quieras.")
+	# portal de salida donde estaba el jefe
+	j.m.L.disparadores.append({"x": int(floor(g.x)), "y": int(floor(g.y)), "w": 1, "h": 1, "script": "dng_exit"})
+	j.m.mundo._grieta(Vector3(g.x, 0, g.y - 0.2), Color(1.0, 0.85, 0.45, 0.95))
+	await ui.say("", "Se ha abierto un portal de salida.")
+	await ui.close_dialog()
+	j.guardar()
+	j._set_estado("mundo")
+
+
+## lo que dice alguien sin guion: su texto, o lo que dice en su rutina del día
+static func dice(g: Dictionary) -> String:
+	if g.has("dice") and not g.dice.is_empty():
+		return g.dice[0]
+	for r in g.get("js", {}).get("routine", []):
+		if r.has("say"):
+			return r.say[0]
+		for st in r.get("steps", []):
+			if st.has("say"):
+				return st.say[0]
+	return "¡Hola! Qué buen día para pasear con tu ánima."
+
+# ---------------------------------------------------------------- comienzo (laboratorio)
+static func prof(j) -> bool:
+	var ui = j.m.ui
+	var sp := "Profesora Ceiba"
+	if not j.flags.get("got_starter", false):
+		j.flags["met_prof"] = true
+		var nom: String = Jugar.ANIMA[j.inicial][0]
+		await ui.say(sp, "¡Ah, por fin llegas! Tu vecino ya está aquí, impaciente como siempre.")
+		j._armar_gente_de_nuevo()
+		await ui.say(sp, "Te prometí un ánima para tu viaje. Esta esfera guarda a %s. ¡Cuídalo mucho!" % nom)
+		j.flags["got_starter"] = true
+		j.comp.visible = true
+		j.comp.faded = false
+		j.comp.at(j.P.position / Main.T + Vector2(0.9, 0.2))
+		await j.m._release(j.comp)
+		j.m.play_music("victoria")
+		await ui.say("", "¡Recibiste a %s!" % nom)
+		var rk: String = Jugar._js("rival_pick").get(j.inicial, "buppa")
+		var rival: Actor = j.m.A.get("lab_rival")
+		await ui.say("Rival", "¡Entonces yo me quedo con este! ¡%s! ¡Vamos a ver de qué son capaces nuestras ánimas!" % Jugar.ANIMA.get(rk, [rk])[0])
+		j.flags["rival_inicial"] = rk
+		var g := {"id": "lab_rival", "nombre": "Rival", "entrenador": {"titulo": "Tu rival", "equipo": [[rk, 5]], "flag": "rival1_left",
+			"intro": ["¡Combatamos!"], "pierde": "¿Qué? ¡Imposible! Bah... Solo ha sido suerte. ¡Voy a ser el mejor entrenador de la región!",
+			"despues": "¡Nos vemos en el camino!", "premio": 0, "al_final": "prof_codice"}}
+		await ui.close_dialog()
+		await j._pelea_entrenador(g, rival)
+		return false
+	if j.flags.get("chapter1_done", false) and not j.flags.get("prof_legend_talk", false):
+		j.flags["prof_legend_talk"] = true
+		await ui.say(sp, "¡Lo has hecho de maravilla! He detectado tres señales de energía enormes en la región.")
+		await ui.say(sp, "Una en el Bosque Susurro, otra en la Ruta 3 y otra al final del muelle de Puerto Marea. Creo que son los guardianes legendarios.")
+		return true
+	if j.flags.get("prof_legend_talk", false) and not j.flags.get("prof_ch2_talk", false):
+		j.flags["prof_ch2_talk"] = true
+		await ui.say(sp, "¡Noticias! Han reabierto la Ruta 4, al sur de Puerto Marea. Más allá hay tres gimnasios más: Brasa, Céfiro y Aurora.")
+		return true
+	# recompensas por el Códice
+	var n: int = j.codice()
+	for r in [[5, "superesfera", 5], [10, "lente_foco", 1], [20, "piedra_sinergia", 1], [30, "ultraesfera", 5], [40, "maestra", 1], [55, "caramelo", 5]]:
+		if n >= r[0] and not j.flags.get("dexrw_%d" % r[0], false):
+			j.flags["dexrw_%d" % r[0]] = true
+			await ui.say(sp, "¡Ya has capturado %d tipos de ánimas! Toma esto como recompensa por tu investigación." % n)
+			j.dar(r[1], r[2])
+			await ui.say("", "¡Recibiste %s%s!" % [("%d × " % r[2]) if r[2] > 1 else "", Jugar.nombre_objeto(r[1])])
+			return true
+	await ui.say(sp, "Tu Códice tiene %d ánimas capturadas. Recuerda: el estilo con el que luchas decide la forma final de muchas ánimas." % n)
+	return true
+
+## después del primer combate con el rival: el Códice y las esferas
+static func prof_codice(j) -> void:
+	var ui = j.m.ui
+	j.curar_equipo()
+	var rv: Actor = j.m.A.get("lab_rival")
+	if rv:
+		await rv.walk([rv.position / Main.T + Vector2(0, 4)], 80.0)
+		rv.faded = true
+		rv.visible = false
+	await ui.say("Profesora Ceiba", "¡Qué combate tan emocionante! Toma: esto es el CÓDICE ÁNIMA. Registra las ánimas que captures.")
+	j.flags["got_dex"] = true
+	j.dar("esfera", 5)
+	await ui.say("", "¡Recibiste el Códice Ánima y 5 Esferas!")
+	await ui.say("Profesora Ceiba", "En combate, toca Atrapar para lanzar una esfera: es más fácil si el ánima salvaje tiene poca vida.")
+	await ui.say("Profesora Ceiba", "Ve al norte, pasando la Ruta 1, hasta Villa Musgo. ¡Allí está el primer gimnasio!")
+
+static func alba_block(j) -> void:
+	var ui = j.m.ui
+	var a: Actor = j.m.A.get("alba_block")
+	if a:
+		a.show_emote("!")
+	await ui.say("Ayudante", "¡Eh, espera! ¡No puedes salir del pueblo sin un ánima! Las ánimas salvajes de la hierba alta son peligrosas.")
+	await ui.say("Ayudante", "La Profesora Ceiba te espera en su laboratorio, al sur.")
+	await ui.close_dialog()
+	await j.P.walk([j.P.position / Main.T + Vector2(0, 1.2)], 90.0)
+
+# ---------------------------------------------------------------- disparadores (pisar un lugar)
+const RIVALES := {
+	"rival2": [["¡Espera! Así que tú también tienes la Medalla Peña.", "¡Mis ánimas se han hecho mucho más fuertes desde el laboratorio! ¡Te lo demostraré!"],
+		[["alondro", 16], ["voltin", 15], ["hongui", 15], ["$2", 18]], "¡Grr! ¡Otra vez! He oído que el Equipo Eclipse está en la Cueva Eco, al final de la Ruta 3."],
+	"rival3": [["Te estaba esperando. Tres medallas... Igual que yo.", "Este es nuestro combate definitivo. ¡Sin excusas!"],
+		[["alondro", 25], ["dinamo", 24], ["pedrusco", 24], ["setalon", 24], ["$3", 27]], "...He perdido. Eres increíble, de verdad. ¡La próxima vez ganaré yo!"],
+	"rival4": [["¡Sabía que vendrías por aquí!", "Cada combate nos cambia. ¡Veamos cuánto!"],
+		[["tormentor", 34], ["basaltor", 34], ["tesloria", 35], ["nimbo", 34], ["$3", 37]], "Has vuelto a ganar... Al otro lado del lago está la Gruta Umbral. Sin luz no verás nada. ¡Nos vemos en la torre!"],
+}
+
+static func disparador(j, t: Dictionary) -> void:
+	var s: String = t.script
+	var ui = j.m.ui
+	j._set_estado("dialogo")
+	j.ctl.dir = Vector2.ZERO
+	j.P.play("reposo")
+	if s == "dng_next":
+		Config.grieta.piso = int(Config.grieta.piso) + 1
+		await ui.say("", "Bajas al piso %d..." % int(Config.grieta.piso))
+		await ui.close_dialog()
+		await j.ir_piso("")
+		return
+	if s == "dng_exit":
+		await ui.say("", "Atraviesas el portal y vuelves a la superficie.")
+		await ui.close_dialog()
+		await j.salir_grieta("")
+		return
+	if s == "alba_block":
+		await alba_block(j)
+	elif RIVALES.has(s):
+		var r: Array = RIVALES[s]
+		var eq: Array = []
+		for e in r[1]:
+			if String(e[0]).begins_with("$"):
+				eq.append([forma_rival(j, int(String(e[0]).substr(1))), e[1]])
+			else:
+				eq.append(e)
+		var p: Vector2 = j.P.position / Main.T
+		var rv: Actor = j.m.actor("rival_temp", "gente", "rival", p + Vector2(-3.0, 0), "lado")
+		j.m.sfx("reto", -5.0)
+		rv.show_emote("!")
+		await rv.walk([p + Vector2(-1.1, 0)], 80.0)
+		j.P.face_to(rv.position)
+		var g := {"id": "rival_temp", "nombre": "Rival", "entrenador": {"titulo": "Tu rival", "equipo": eq, "flag": s + "_done",
+			"intro": r[0], "pierde": r[2], "despues": "¡Nos vemos!", "premio": 40 * int(eq[-1][1]),
+			"al_final": "fin_capitulo1" if s == "rival3" else "rival_se_va"}}
+		await j._pelea_entrenador(g, rv)
+		return
+	elif s == "vesper2":
+		var v: Actor = j.m.A.get("gu_vesper")
+		var g := {"id": "gu_vesper", "nombre": "Comandante Vesper", "entrenador": {"titulo": "Comandante Vesper",
+			"equipo": [["lunavela", 36], ["vampirax", 36], ["oniria", 37], ["penumbro", 37]], "flag": "vesper2_done",
+			"intro": ["Vaya, vaya. El niño de la Cueva Eco.", "Esta vez la oscuridad juega a mi favor. ¡El Gran Eclipse no se detendrá!"],
+			"pierde": "...Otra vez. Nyx no será tan amable. ¡Vámonos!", "despues": "", "premio": 60 * 37, "al_final": "se_van"}}
+		await j._pelea_entrenador(g, v)
+		return
+	await ui.close_dialog()
+	j._set_estado("mundo")
+
+## el inicial del rival, en la etapa que toca (2 o 3)
+static func forma_rival(j, etapa: int) -> String:
+	var k: String = j.flags.get("rival_inicial", "buppa")
+	for i in etapa - 1:
+		var e: Array = Jugar.EVO.get(k, [])
+		if e.is_empty():
+			break
+		k = e[0] if e[0] != "" else e[2].a
+	return k
+
+static func nyx(j, a: Actor) -> bool:
+	if j.flags.get("nyx_done", false):
+		await j.m.ui.say("Nyx", "Quizá... la luz y la sombra deban convivir.")
+		return true
+	var g := {"id": "te_nyx", "nombre": "Nyx", "entrenador": {"titulo": "Nyx", "lider": false,
+		"equipo": [["penumbro", 40], ["vampirax", 41], ["lunavela", 41], ["micelion", 41], ["eclipsor", 45]], "flag": "nyx_done",
+		"intro": ["Así que tú eres el famoso entrenador.", "Soy Nyx. Con el Gran Eclipse, todas las ánimas serán iguales en la oscuridad.", "No te dejaré estropearlo. ¡Contempla el poder de Eclipsor!"],
+		"pierde": "No... la oscuridad... se disipa...", "despues": "Quizá... la luz y la sombra deban convivir.", "premio": 60 * 45, "al_final": "fin_capitulo2"}}
+	await j._pelea_entrenador(g, a)
+	return false
+
+## lo que pasa al terminar ciertos combates (campo «al_final» del entrenador)
+static func al_final(j, que: String, g: Dictionary) -> void:
+	var ui = j.m.ui
+	match que:
+		"prof_codice":
+			await prof_codice(j)
+		"rival_se_va", "se_van":
+			var a: Actor = j.m.A.get(g.id)
+			if a:
+				await a.walk([a.position / Main.T + Vector2(-3, 0)], 80.0)
+				a.faded = true
+				a.visible = false
+		"fin_capitulo1":
+			j.flags["chapter1_done"] = true
+			j.m.play_music("victoria")
+			j.m.ui.show_big("¡FIN DEL CAPÍTULO 1!", Color("#ffe080"), 3.0)
+			await ui.say("", "Has derrotado a tres líderes, frustrado los planes del Equipo Eclipse y superado a tu rival.")
+			await ui.say("", "La Profesora Ceiba quiere hablar contigo en Pueblo Alba. ¡Y la Ruta 4, al sur del puerto, acaba de reabrir!")
+		"fin_capitulo2":
+			j.flags["chapter2_done"] = true
+			j.m.play_music("victoria")
+			j.m.ui.show_big("¡FIN DEL CAPÍTULO 2!", Color("#ffe080"), 3.0)
+			await ui.say("", "La luz vuelve a bañar la torre. Los eclipses han terminado y la Región Alba respira tranquila.")
+			await ui.say("", "Has conseguido seis medallas y detenido el Gran Eclipse. Más allá del norte espera la Liga Ánima... pero esa es otra historia.")

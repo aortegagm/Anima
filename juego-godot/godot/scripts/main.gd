@@ -10,6 +10,7 @@ var world: Node2D
 var ysort: Node2D
 var fx: Fx
 var post: ColorRect
+var post_mat: ShaderMaterial
 var ui: UI
 var cam: Node2D
 var mundo: Mundo3D
@@ -42,9 +43,13 @@ func _ready() -> void:
 		Config.mapa = OS.get_environment("MAPA")
 	if OS.get_environment("CONTINUAR") != "" and not Config.iniciado and Partida.existe():   # pruebas: seguir la partida guardada
 		Config.continuar = true
-		Config.mapa = Partida.cargar().get("mapa", "villa")
+		Config.mapa = Partida.cargar().get("mapa", "villa_musgo")
 		Config.iniciado = true
-	if jugando:   # los mapas del juego completo (datos/mapas, sacados del juego en JavaScript)
+	if jugando and Config.mapa == "dng" and Config.grieta.is_empty():   # partida guardada dentro: vuelves a la entrada
+		Config.mapa = "villa_musgo"
+	if jugando and Config.mapa == "dng":   # Grieta Ánima: el mapa se genera al azar (grieta.gd)
+		L = Config.grieta.L
+	elif jugando:   # los mapas del juego completo (datos/mapas, sacados del juego en JavaScript)
 		Config.mapa = Config.MAPA_VIEJO.get(Config.mapa, Config.mapa)
 		if not FileAccess.file_exists("res://datos/mapas/%s.json" % Config.mapa):
 			Config.mapa = "villa_musgo"
@@ -55,6 +60,8 @@ func _ready() -> void:
 	# el pueblo en 3D real; lo 2D (efectos, círculo del combate, textos) se dibuja encima, alineado
 	mundo = Mundo3D.new()
 	add_child(mundo)
+	if L.get("grieta", false):
+		mundo._tex[L.suelo] = Grieta.suelo(L)
 	mundo.build(L, meta)
 	fx3 = Efectos3D.new()
 	fx3.mundo = mundo
@@ -87,9 +94,10 @@ func _ready() -> void:
 	post.size = Vector2(1920, 1080)
 	post.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pm := ShaderMaterial.new()
+	post_mat = pm
 	pm.shader = load("res://shaders/hd2d.gdshader")
 	post.material = pm
-	if L.get("interior", false) or L.get("cueva", false):   # bajo techo no entran rayos de sol
+	if L.get("interior", false) or L.get("cueva", false) or L.get("cerrado", false):   # bajo techo no entran rayos de sol
 		pm.set_shader_parameter("rays", 0.0)
 	if L.get("cueva", false):
 		pm.set_shader_parameter("fog_col", Vector3(0.05, 0.04, 0.07))
@@ -163,7 +171,16 @@ func _cast() -> void:
 	if Config.modo == "jugar" or OS.get_environment("SALTAR") == "jugar":   # la gente de cada mapa sale de sus datos
 		actor("player", "gente", "player", Vector2(24.5, 20.15), "frente")
 		for g in L.get("gente", []):
-			actor(g.id, "gente", g.look, Vector2(g.x, g.y), g.vista)
+			if g.has("criatura"):   # legendarios y alfas colosales: se ven como el ánima
+				var cr = g.criatura
+				var an := actor(g.id, "animas", String(cr[0] if cr is Array else cr), Vector2(g.x, g.y), g.vista)
+				if g.id == "dng_boss":
+					an.px_scale *= 1.6
+					an.aura = Color(1.0, 0.12, 0.25, 0.8)
+				else:
+					an.px_scale *= 1.25
+			else:
+				actor(g.id, "gente", g.look, Vector2(g.x, g.y), g.vista)
 		return
 	actor("player", "gente", "player", Vector2(24.5, 20.15), "frente")
 	actor("abuela", "gente", "abuela", Vector2(9.5, 15.9), "frente")
@@ -809,7 +826,7 @@ func laboratorio() -> void:
 			var ms: float = await _medir(pr[1])
 			vals.append(ms)
 			await wait(1.3)
-		var marca := "   ⟵ TIRÓN" if vals.max() > 60.0 else ""
+		var marca := "   ← TIRÓN" if vals.max() > 60.0 else ""
 		lineas.append("%s:  %s%s" % [pr[0], "  ".join(vals.map(func(v): return "%.0f" % v)), marca])
 		print("LAB ", lineas[-1])
 	lineas.append("")

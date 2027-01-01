@@ -143,7 +143,7 @@ func _atras() -> void:
 		_popup = []
 	elif pant == "ficha":
 		pant = "equipo"
-	elif pant in ["tienda", "pc"]:
+	elif pant in ["tienda", "pc", "taller"]:
 		_cerrar()
 	elif pant != "pausa":
 		pant = "pausa"
@@ -417,6 +417,9 @@ func _draw() -> void:
 		"tarjeta": _tarjeta()
 		"tienda": _tienda()
 		"pc": _pc()
+		"gear": _gear()
+		"misiones": _misiones()
+		"taller": _taller()
 	_ox = 0.0
 	if _aviso_t > 0.0:
 		var w := ancho(_aviso) + 20
@@ -428,8 +431,11 @@ func _draw() -> void:
 
 # ---------------------------------------------------------------- pausa
 func _items_pausa() -> Array:
-	return [["ÁNIMAS", "equipo", "menu_equipo"], ["MOCHILA", "mochila", "menu_mochila"],
-		["CONSTELACIÓN", "constelacion", "nodo_esp"], ["FICHA", "tarjeta", "menu_ficha"], ["CERRAR", "cerrar", "menu_cerrar"]]
+	var it := [["ÁNIMAS", "equipo", "menu_equipo"], ["MOCHILA", "mochila", "menu_mochila"],
+		["CONSTELACIÓN", "constelacion", "nodo_esp"], ["EQUIPO", "gear", "it_amuleto"], ["MISIONES", "misiones", "menu_ficha"], ["FICHA", "tarjeta", "menu_ficha"], ["CERRAR", "cerrar", "menu_cerrar"]]
+	if j.mapa == "dng":
+		it.insert(1, ["ESCAPAR", "escapar", "it_cuerda"])
+	return it
 
 func _elegir_pausa(k: String) -> void:
 	j.m.sfx("blip", -6.0)
@@ -439,6 +445,11 @@ func _elegir_pausa(k: String) -> void:
 		"equipo":
 			_sel = 0
 			pant = "equipo"
+		"escapar": _escapar()
+		"gear":
+			_gsel = -1
+			_gfil = 0
+			pant = "gear"
 		_: pant = k
 
 func _pausa() -> void:
@@ -766,12 +777,50 @@ func _tocar_objeto(i: int) -> void:
 	if bolsillo(k) == 1:
 		_avisar("Úsala en un combate con un ánima salvaje (botón Atrapar).")
 		return
+	if k == "cuerda" or k == "piedra_retorno":
+		if j.mapa != "dng":
+			_avisar("Solo funciona dentro de una Grieta Ánima.")
+			return
+		_salir_con(k)
+		return
 	if not usable(k):
 		_avisar("Ahora no se puede usar.")
 		return
 	_popup_tit = ""
 	_popup_pos = Vector2(53 + 236, 130)
 	_popup = [["USAR", func(): _elegir_anima(k)], ["SALIR", func(): _popup = []]]
+
+## salir de la grieta: una habilidad (Mente o Roca), la Piedra Retorno o una Cuerda Huida
+func _escapar() -> void:
+	var ops := []
+	var es: Dictionary = j.escapista()
+	if not es.is_empty():
+		ops.append(["HABILIDAD (%s)" % _nombre(es.k).to_upper(), func(): _salir_con("habilidad")])
+	if int(j.mochila.get("piedra_retorno", 0)) > 0:
+		ops.append(["PIEDRA RETORNO", func(): _salir_con("piedra_retorno")])
+	if int(j.mochila.get("cuerda", 0)) > 0:
+		ops.append(["CUERDA HUIDA ×%d" % int(j.mochila.cuerda), func(): _salir_con("cuerda")])
+	if ops.is_empty():
+		_avisar("No tienes cómo escapar: hace falta una Cuerda Huida, la Piedra Retorno o un ánima Mente o Roca.")
+		return
+	ops.append(["CANCELAR", func(): _popup = []])
+	_popup = ops
+	_popup_tit = "¿Cómo sales de la grieta?"
+	_popup_pos = Vector2(150, 60)
+
+func _salir_con(como: String) -> void:
+	_popup = []
+	match como:
+		"habilidad":
+			var es: Dictionary = j.escapista()
+			var tp: Array = Jugar.ANIMA.get(es.k, ["", []])[1]
+			j._tras_menu = "¡%s usó %s! Salís de la grieta." % [_nombre(es.k), "Teletransporte" if "mente" in tp else "Excavar"]
+		"piedra_retorno":
+			j._tras_menu = "La Piedra Retorno brilla... ¡Sales de la grieta!"
+		"cuerda":
+			j.mochila.cuerda = int(j.mochila.cuerda) - 1
+			j._tras_menu = "¡Usaste la Cuerda Huida! Sales de la grieta."
+	_cerrar()
 
 func _elegir_anima(k: String) -> void:
 	j.guardar_lider()
@@ -1063,6 +1112,218 @@ func _pc() -> void:
 	if j.caja.size() > 7:
 		T("… y %d más" % (j.caja.size() - 7), 318, 228, "#a8d8ff", 1)
 	boton("SALIR", 362, 218, 56, 18, func(): _atras())
+
+# ---------------------------------------------------------------- taller
+var _rsel := 0
+func abrir_taller(jugar) -> void:
+	abrir(jugar)
+	pant = "taller"
+
+func _taller() -> void:
+	_hacer_cuero()
+	I(_cuero, 0, 0, 426, 240)
+	_ox = 53.0
+	caja(4, 4, 312, 20, "dark")
+	T("TALLER", 14, 10, "#ffe8a0")
+	T("Toca una receta para fabricarla", 306, 10, "#c8c0e0", 2)
+	var rs: Array = Recoleccion.RECETAS
+	for i in rs.size():
+		var r: Dictionary = rs[i]
+		var y: float = 28.0 + i * 19
+		var ok := Recoleccion.puede_hacer(j, r)
+		R(8, y, 304, 18, "#fff8e0" if i == _rsel else ("#f4eee2" if i % 2 == 0 else "#ebe4d6"))
+		I(icono_obj(r.out), 10, y + 1, 16, 16)
+		T("%s ×%d" % [obj(r.out)[0], int(r.qty)], 30, y + 2, "#2a2236" if ok else "#9a90a8")
+		var nx := 30.0
+		for k in r.need:
+			var tiene := int(j.mochila.get(k, 0))
+			var tx := "%s %d/%d" % [obj(k)[0], tiene, int(r.need[k])]
+			T(tx, nx, y + 10, "#3a8a40" if tiene >= int(r.need[k]) else "#c04848")
+			nx += ancho(tx) + 8
+		var ii: int = i
+		Z(8, y, 304, 18, func():
+			_rsel = ii
+			if Recoleccion.fabricar(j, Recoleccion.RECETAS[ii]):
+				j.m.sfx("aparece", -6.0)
+				_avisar("¡Fabricaste %s ×%d!" % [obj(Recoleccion.RECETAS[ii].out)[0], int(Recoleccion.RECETAS[ii].qty)])
+			else:
+				_blip()
+				_avisar("Te faltan materiales."))
+	boton("SALIR", 256, 218, 56, 18, func(): _atras())
+
+# ---------------------------------------------------------------- misiones
+func _misiones() -> void:
+	R(0, 0, 426, 240, "#2a2040")
+	_ox = 53.0
+	caja(4, 4, 312, 20, "dark")
+	T("MISIONES", 160, 10, "#ffffff", 1)
+	var L := Misiones.activas(j)
+	if L.is_empty():
+		T("No tienes misiones en curso.", 160, 90, "#c8c0e0", 1)
+		T("Busca a quien tenga un «!» sobre la cabeza,", 160, 106, "#8a82a8", 1)
+		T("o mira el tablón de los Centros Ánima.", 160, 118, "#8a82a8", 1)
+	for k in L.size():
+		var q: Dictionary = L[k]
+		var y: float = 30.0 + k * 46
+		var ok := Misiones.cumplida(j, q)
+		caja(8, y, 304, 42, "dark")
+		T(("? " if ok else "! ") + q.title, 16, y + 5, "#80e0ff" if ok else "#ffd048")
+		T(Misiones.texto_progreso(j, q), 304, y + 5, "#c8c0e0", 2)
+		var tx: String = ("Listo: vuelve con %s." % Misiones.QUIEN.get(q.giver, "quien lo pidió")) if ok else q.text
+		T(partir(tx, 290)[0], 16, y + 17, "#ffffff")
+		T("Pide: %s" % Misiones.QUIEN.get(q.giver, "Vecino"), 16, y + 29, "#8a82a8")
+	var hechas := Misiones.LISTA.filter(func(q): return Misiones.estado(j, q) == "done").size()
+	T("Completadas: %d de %d" % [hechas, Misiones.LISTA.size()], 160, 200, "#8a82a8", 1)
+	boton("VOLVER", 256, 216, 56, 18, func(): _atras())
+
+# ---------------------------------------------------------------- equipamiento del entrenador
+var _gsel := -1      # pieza elegida: 0..5 ranura puesta, 100+ i de la bolsa
+var _gfil := 0       # primera fila visible de la bolsa
+const GFILAS := 9
+func _gpieza():
+	if _gsel >= 100:
+		return j.gear.bolsa[_gsel - 100] if _gsel - 100 < j.gear.bolsa.size() else null
+	if _gsel >= 0:
+		return j.gear.eq.get(Botin.RANURAS[_gsel].k)
+	return null
+
+func _gear() -> void:
+	R(0, 0, 426, 240, "#221a30")
+	_ox = 0.0
+	# ranuras (izquierda)
+	caja(6, 4, 150, 18, "dark")
+	T("EQUIPO DEL ENTRENADOR", 12, 9, "#ffe8a0")
+	for i in Botin.RANURAS.size():
+		var sl: Dictionary = Botin.RANURAS[i]
+		var y: float = 26.0 + i * 21
+		var it = j.gear.eq.get(sl.k)
+		caja(6, y, 150, 19, "light" if _gsel != i else "dark")
+		T(sl.name, 11, y + 2, "#8a7a9a" if _gsel != i else "#c8b8e8")
+		if it:
+			T(Botin.nombre(it), 11, y + 10, Botin.color(it).darkened(0.35) if _gsel != i else Botin.color(it))
+		else:
+			T("—", 11, y + 10, "#b0a8c0")
+		var ii: int = i
+		Z(6, y, 150, 19, func():
+			_blip()
+			_gsel = ii
+			if j.gear.eq.has(Botin.RANURAS[ii].k):
+				_popup_tit = ""
+				_popup_pos = Vector2(160, y)
+				_popup = [["QUITAR", func(): _gquitar(ii)], ["CANCELAR", func(): _popup = []]])
+	# totales
+	var t := Botin.totales(j.gear.eq)
+	var lin: Array = []
+	for k in ["atk", "esp", "def", "hp", "vel", "crit", "cd", "syn", "exp", "botin"]:
+		if t.has(k):
+			lin.append(Botin.texto({"k": k, "v": t[k]}))
+	for k in t.tipo:
+		lin.append(Botin.texto({"k": "tipo", "t": k, "v": t.tipo[k]}))
+	for u in t.uniq:
+		lin.append("★ " + u.capitalize())
+	caja(6, 154, 150, 82, "dark")
+	T("Para todas tus ánimas:", 11, 158, "#ffd048")
+	for i in mini(lin.size(), 12):
+		T(lin[i], 11 + (i % 2) * 72, 168 + (i / 2) * 11, "#e8e0f8")
+	if lin.is_empty():
+		T("Nada equipado todavía.", 11, 170, "#a898c0")
+	# bolsa (derecha)
+	var b: Array = j.gear.bolsa
+	caja(162, 4, 258, 18, "dark")
+	T("BOLSA %d/%d" % [b.size(), Botin.MAX_BOLSA], 168, 9, "#a8d8ff")
+	T("Fragmentos: %d" % int(j.gear.frag), 414, 9, "#ffd048", 2)
+	_gfil = clampi(_gfil, 0, maxi(0, b.size() - GFILAS))
+	for r in mini(GFILAS, b.size() - _gfil):
+		var i := _gfil + r
+		var it: Dictionary = b[i]
+		var y: float = 26.0 + r * 15
+		var sel := _gsel == 100 + i
+		R(162, y, 258, 14, "#fff8e0" if sel else ("#f4eee2" if r % 2 == 0 else "#ebe4d6"))
+		R(162, y, 3, 14, Botin.color(it))
+		T(Botin.nombre(it), 168, y + 3, Botin.color(it).darkened(0.45))
+		var dif := Botin.puntaje(it) - Botin.puntaje(j.gear.eq.get(it.slot))
+		T(("+%d" % dif) if dif > 0 else (str(dif) if dif < 0 else "="), 414, y + 3, "#2a9a40" if dif > 0 else ("#c04040" if dif < 0 else "#8a7a9a"), 2)
+		var ii: int = i
+		Z(162, y, 258, 14, func():
+			_blip()
+			_gsel = 100 + ii
+			var rz: Dictionary = Botin.RAREZA[int(j.gear.bolsa[ii].rar)]
+			_popup_tit = ""
+			_popup_pos = Vector2(250, 30 + mini(r, 5) * 15)
+			_popup = [["EQUIPAR", func(): _gequipar(ii)], ["REFORJAR (%d frag.)" % int(rz.reforge), func(): _greforjar(ii)],
+				["DESMONTAR (+%d frag.)" % int(rz.frag), func(): _gdesmontar(ii)], ["CANCELAR", func(): _popup = []]])
+	if b.is_empty():
+		T("Los rivales a veces sueltan piezas. Los alfas y los jefes, casi siempre.", 168, 32, "#c8b8e8")
+	if _gfil > 0:
+		boton("▲", 392, 24 + GFILAS * 15, 26, 12, func(): _gfil -= GFILAS)
+	if _gfil + GFILAS < b.size():
+		boton("▼", 364, 24 + GFILAS * 15, 26, 12, func(): _gfil += GFILAS)
+	# detalle de la pieza elegida
+	var p = _gpieza()
+	caja(162, 166, 258, 52, "light")
+	if p:
+		var rz: Dictionary = Botin.RAREZA[int(p.rar)]
+		T(Botin.nombre(p), 168, 170, Botin.color(p).darkened(0.4))
+		T("%s · %s · Nv %d" % [rz.name, Botin.RANURAS.filter(func(x): return x.k == p.slot)[0].name, int(p.lv)], 414, 170, "#8a7a9a", 2)
+		var ef := [Botin.texto(p.base)]
+		for a in p.aff:
+			ef.append(Botin.texto(a))
+		T("  ".join(ef), 168, 181, "#2a2236")
+		var u := Botin.unico(p)
+		if not u.is_empty():
+			var ls := partir(u.desc, 244)
+			for i in mini(2, ls.size()):
+				T(ls[i], 168, 192 + i * 10, "#a05a10")
+	else:
+		T("Toca una pieza para verla, equiparla, reforjarla o desmontarla.", 168, 178, "#8a7a9a")
+	boton("SALIR", 362, 220, 56, 16, func(): _atras())
+
+func _gequipar(i: int) -> void:
+	_popup = []
+	var it: Dictionary = j.gear.bolsa[i]
+	j.gear.bolsa.remove_at(i)
+	if j.gear.eq.has(it.slot):
+		j.gear.bolsa.append(j.gear.eq[it.slot])
+	j.gear.eq[it.slot] = it
+	for s2 in Botin.RANURAS.size():
+		if Botin.RANURAS[s2].k == it.slot:
+			_gsel = s2
+	j.m.sfx("aparece", -6.0)
+	_avisar("Te equipas %s." % Botin.nombre(it))
+
+func _gquitar(s2: int) -> void:
+	_popup = []
+	var k: String = Botin.RANURAS[s2].k
+	if j.gear.bolsa.size() >= Botin.MAX_BOLSA:
+		_avisar("La bolsa está llena.")
+		return
+	j.gear.bolsa.append(j.gear.eq[k])
+	j.gear.eq.erase(k)
+	_gsel = -1
+
+func _greforjar(i: int) -> void:
+	_popup = []
+	var it: Dictionary = j.gear.bolsa[i]
+	var rz: Dictionary = Botin.RAREZA[int(it.rar)]
+	if int(rz.affixes) == 0:
+		_avisar("Las piezas comunes no tienen efectos que reforjar.")
+	elif int(j.gear.frag) < int(rz.reforge):
+		_avisar("Necesitas %d fragmentos (tienes %d)." % [int(rz.reforge), int(j.gear.frag)])
+	else:
+		j.gear.frag = int(j.gear.frag) - int(rz.reforge)
+		Botin.reforjar(it)
+		j.m.sfx("aparece", -6.0)
+		_avisar("¡Reforjada! Ahora es %s." % Botin.nombre(it))
+
+func _gdesmontar(i: int) -> void:
+	_popup = []
+	var it: Dictionary = j.gear.bolsa[i]
+	var f := int(Botin.RAREZA[int(it.rar)].frag)
+	j.gear.bolsa.remove_at(i)
+	j.gear.frag = int(j.gear.frag) + f
+	_gsel = -1
+	j.m.sfx("blip", -6.0)
+	_avisar("Desmontaste %s: +%d fragmentos." % [Botin.nombre(it), f])
 
 func _pc_mover(del_equipo: bool, i: int) -> void:
 	j.guardar_lider()

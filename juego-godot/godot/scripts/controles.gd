@@ -53,6 +53,8 @@ func _botones() -> Array:
 			out.append(["atrapar", Vector2(W - 600, H - 290), 62.0, "Atrapar", Color(1.0, 0.5, 0.45), 0.0])
 	return out
 
+var tocar_en := Callable()   # la pregunta con opciones del diálogo (ui.gd)
+
 func _input(ev: InputEvent) -> void:
 	if modo == "nada":
 		return
@@ -67,7 +69,8 @@ func _input(ev: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 					return
 			if modo == "dialogo":   # en un diálogo, tocar en cualquier parte también pasa el texto
-				boton.emit("a")
+				if not (tocar_en.is_valid() and tocar_en.call(p)):
+					boton.emit("a")
 				get_viewport().set_input_as_handled()
 				return
 			if p.x < 1920 * 0.5 and _joy_id < 0:
@@ -92,7 +95,8 @@ func _input(ev: InputEvent) -> void:
 				dir = Vector2.ZERO
 	elif ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and modo == "dialogo":
 		if Time.get_ticks_msec() - _toque_ms > 600:   # con el mouse (en el celular ya llegó el toque)
-			boton.emit("a")
+			if not (tocar_en.is_valid() and tocar_en.call(ev.position)):
+				boton.emit("a")
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		match ev.keycode:
 			KEY_E, KEY_ENTER, KEY_Z:

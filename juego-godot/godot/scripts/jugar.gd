@@ -49,7 +49,19 @@ static func nombre_mapa(id: String) -> String:
 		return ""
 	return String(Arte.json(f).get("nombre", ""))
 var _farol: OmniLight3D = null
+var _legendario := ""          # legendario con el que peleas ahora
+var _disp := -1                # disparador que pisas ahora (para no repetirlo)
 var caja: Array = []          # ánimas guardadas en la PC
+var _alfa := false             # el salvaje de ahora es un alfa (más fuerte, más grande, suelta mejor botín)
+var _jefe_grieta := {}         # el alfa colosal del fondo de la grieta (persona del mapa)
+## equipamiento del entrenador (botin.gd): lo puesto, la bolsa, los fragmentos y el número de la próxima pieza
+var gear := {"eq": {}, "bolsa": [], "frag": 0, "sig": 1}
+var _tras_menu := ""           # mensaje y salida de la grieta elegidos en el menú
+var _hora_t := 0.0
+var nodos_rec := {}            # recolección: "mapa:x:y" -> minuto en que vuelve a crecer
+var misiones := {}             # encargos: id -> active | done (misiones.gd)
+var _marcas_t := 0.0
+var stats := {}                # récords (grietas completadas…)
 
 # ---------------------------------------------------------------- ataques
 ## nombre, tipo, potencia, recarga (s), forma (dist = a distancia, cerca = cuerpo a cuerpo,
@@ -278,9 +290,15 @@ func _set_estado(e: String) -> void:
 	if OS.get_environment("BOT") != "":
 		print("jugar: ", estado, " -> ", e, "  t=%.1f" % (Time.get_ticks_msec() / 1000.0))
 	estado = e
+	if m and m.ui and m.mundo:
+		aplicar_hora()
 
 func empezar(main_node, ini: String) -> void:
 	m = main_node
+	if OS.get_environment("HORA") != "":   # para probar: HORA=20 (de noche), CLIMA=lluvia
+		Reloj.t = float(OS.get_environment("HORA")) * 60.0
+	if OS.get_environment("CLIMA") != "":
+		Reloj.clima = OS.get_environment("CLIMA")
 	inicial = ini
 	equipo = [{"k": ini, "nivel": nivel_yo, "exp": 0, "hp": -1}]
 	rng.randomize()
@@ -300,10 +318,13 @@ func empezar(main_node, ini: String) -> void:
 	capa.add_child(ctl)
 	m.add_child(capa)
 	ctl.boton.connect(_boton)
+	ctl.tocar_en = m.ui.tocar
 	for r in m.L.get("pasto", []):
 		m.mundo.pasto_alto(Rect2(r[0], r[1], r[2], r[3]))
 	# dónde aparece: al cambiar de mapa, en la entrada; al continuar, donde guardó; si no, al inicio
-	var donde: Array = m.L.get("inicio", [24.5, 20.6, "frente"])
+	var donde: Array = m.L.get("inicio", [2.5, 2.7, "frente"] if mapa == "casa_jugador" else [m.L.w / 2.0, m.L.h / 2.0, "frente"])
+	if guardada.is_empty() and mapa == "villa_musgo" and not m.L.has("inicio"):
+		donde = [24.5, 20.6, "frente"]
 	if Config.llegada != null:
 		donde = Config.llegada
 	elif not guardada.is_empty() and guardada.get("mapa", "") == mapa and guardada.has("pos"):
@@ -312,9 +333,16 @@ func empezar(main_node, ini: String) -> void:
 	Config.continuar = false
 	P.at(Vector2(donde[0], donde[1]))
 	P.face(donde[2] if donde.size() > 2 else "frente")
-	var atras := {"frente": Vector2(0, -1.2), "espalda": Vector2(0, 1.2), "lado": Vector2(-1.2, 0), "izq": Vector2(1.2, 0)}
+	var atras := {"frente": Vector2(1.0, -0.4), "espalda": Vector2(0.3, 1.2), "lado": Vector2(-1.2, 0), "izq": Vector2(1.2, 0)}
 	comp = m.actor("comp", "animas", inicial, Vector2(donde[0], donde[1]) + atras.get(P.view, Vector2(0, 0.7)), P.view)
 	comp.z_bias = -0.05   # si quedan en el mismo punto, tu ánima va detrás de ti
+	if guardada.is_empty() and mapa == "casa_jugador":
+		pass   # partida nueva: todavía no tienes ánima (te la da la Profesora)
+	elif not guardada.is_empty() and not flags.has("got_starter") and not guardada.get("flags", {}).has("met_prof"):
+		flags["got_starter"] = true   # partidas de antes de la historia: ya tenían su ánima
+	if not flags.get("got_starter", false):
+		comp.visible = false
+		comp.faded = true
 	if m.L.get("cueva", false):   # en las cuevas llevas una luz cálida (una sola luz real, la sigue)
 		_farol = OmniLight3D.new()
 		_farol.light_color = Color("#ffd8a0")
@@ -323,7 +351,11 @@ func empezar(main_node, ini: String) -> void:
 		_farol.shadow_enabled = false
 		m.mundo.add_child(_farol)
 	_armar_gente()
+	for n in Recoleccion.nodos(mapa):
+		m.mundo.nodo_rec(int(n[0]), int(n[1]), n[2], Recoleccion.listo(self, n))
+		m._obst.append(["recoleccion", n[0] + 0.15, n[1] + 0.25, n[0] + 0.85, n[1] + 0.8])
 	m.atq = Ataques.new(m.fx3, m)
+	aplicar_hora()
 	m.cam_follow = P
 	m.cam.position = P.position
 	m.cam_to(P.position / Main.T)
@@ -358,7 +390,13 @@ func estado_dict() -> Dictionary:
 	if not equipo.is_empty():
 		guardar_lider()
 	var p := P.position / Main.T if P else Vector2.ZERO
-	return {"mapa": mapa, "pos": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), P.view if P else "frente"],
+	var mp := mapa
+	var pos := [snappedf(p.x, 0.01), snappedf(p.y, 0.01), P.view if P else "frente"]
+	if mapa == "dng" and not Config.grieta.is_empty():   # dentro de una grieta se guarda la entrada
+		var r: Array = Config.grieta.ret
+		mp = r[0]
+		pos = [r[1], r[2], "frente"]
+	return {"mapa": mp, "pos": pos, "gear": gear.duplicate(true), "stats": stats.duplicate(), "misiones": misiones.duplicate(), "nodos": nodos_rec.duplicate(), "dia": Reloj.dia, "clima": Reloj.clima,
 		"equipo": equipo.duplicate(true), "mochila": mochila.duplicate(), "dinero": dinero,
 		"tableros": tableros.duplicate(true), "ataques": ataques.duplicate(true), "flags": flags.duplicate(),
 		"caja": caja.duplicate(true), "minutos": Reloj.t, "repelente": repelente_pasos}
@@ -393,6 +431,18 @@ func _aplicar(d: Dictionary) -> void:
 	for k in d.get("ataques", {}):
 		ataques[k] = Array(d.ataques[k])
 	flags = d.get("flags", {}).duplicate()
+	for k in flags.keys():   # cofres y jefes de grietas: se reinician al salir
+		if String(k).begins_with("dng_"):
+			flags.erase(k)
+	var gg: Dictionary = d.get("gear", {})
+	gear = {"eq": gg.get("eq", {}).duplicate(true), "bolsa": Array(gg.get("bolsa", [])).duplicate(true), "frag": int(gg.get("frag", 0)), "sig": int(gg.get("sig", 1))}
+	stats = d.get("stats", {}).duplicate()
+	misiones = d.get("misiones", {}).duplicate()
+	nodos_rec = d.get("nodos", {}).duplicate()
+	Reloj.dia = int(d.get("dia", Reloj.dia))
+	Reloj.clima = str(d.get("clima", Reloj.clima))
+	if flags.get("medalla_raiz", false):
+		flags["badge1"] = true
 
 func guardar() -> void:
 	if OS.get_environment("NO_GUARDAR") != "" or equipo.is_empty():
@@ -409,8 +459,9 @@ func cambiar_mapa(a: String, llegada: Array, aviso := "") -> void:
 	tw.tween_property(m.ui, "fade_a", 1.0, 0.35)
 	await tw.finished
 	var d := estado_dict()
-	d.mapa = a
-	d.pos = llegada
+	if a != "dng":   # a una grieta: la partida sigue apuntando a la entrada
+		d.mapa = a
+		d.pos = llegada
 	Partida.escribir(d)
 	if OS.get_environment("BOT") != "":
 		print("mapa: ", mapa, " -> ", a, " en ", llegada)
@@ -493,6 +544,8 @@ func _centro_pasto() -> Vector2:
 	var my := RY / Main.T.y
 	var cx := w / 2.0 if w < mx * 2.0 + 1.0 else clampf(p.x, mx + 0.5, w - mx - 0.5)
 	var cy := h / 2.0 if h < my * 2.0 + 1.0 else clampf(p.y, my + 0.5, h - my - 0.5)
+	if m.L.get("grieta", false) or m.L.get("cueva", false):
+		return _centro_abierto(p)
 	return Vector2(cx, cy)
 
 func _centro_combate() -> Vector2:
@@ -535,6 +588,36 @@ func _revisar_salidas(p: Vector2) -> bool:
 		cambiar_mapa(s.a, s.llegada)
 		return true
 	return false
+
+## disparadores del mapa (pisar un lugar): el rival que te alcanza, el ayudante que no te deja salir…
+func _revisar_disparadores(p: Vector2) -> bool:
+	var ds: Array = m.L.get("disparadores", [])
+	var en := -1
+	for i in ds.size():
+		var t: Dictionary = ds[i]
+		if p.x >= t.x and p.x < t.x + t.w and p.y >= t.y and p.y < t.y + t.h:
+			en = i
+			if i == _disp:
+				return false
+			if t.has("ifFlag") and not flags.get(t.ifFlag, false):
+				continue
+			if t.has("unlessFlag") and flags.get(t.unlessFlag, false):
+				continue
+			_disp = i
+			Historia.disparador(self, t)
+			return true
+	_disp = en
+	return false
+
+## cuántas especies atrapaste (Códice)
+func codice() -> int:
+	var vistas := {}
+	for k in flags:
+		if String(k).begins_with("atrapado_"):
+			vistas[String(k).substr(9)] = true
+	for e in equipo + caja:
+		vistas[e.k] = true
+	return vistas.size()
 
 ## al salir por un borde: el mismo punto en el mapa vecino, corrido según el juego (d)
 func _salir_borde(s: Dictionary, p: Vector2) -> void:
@@ -605,17 +688,32 @@ func medallas() -> int:
 			n += 1
 	return n
 
+## el objetivo actual, como en el juego (js/hud.js y js/chapter2.js)
 func objetivo() -> String:
-	var n := medallas()
-	var sig := ["Reta a Hiedra en el Gimnasio de Villa Musgo (Planta).", "Cruza el Bosque Susurro y reta a Bruna en Ciudad Roca (Roca).",
-		"Atraviesa la Cueva Eco hasta Puerto Marea y reta a Nerón (Agua).", "Baja por la Ruta 4 a Ciudad Brasa y reta a Ascua (Fuego).",
-		"Sube al Pico Céfiro y reta a Brisa (Viento).", "Cruza la Ruta 6 hasta Ciudad Aurora y reta a Selene (Mente).",
-		"Detén al Equipo Eclipse en lo alto de la Torre Eclipse."]
-	return sig[mini(n, sig.size() - 1)]
+	var f := func(k): return flags.get(k, false)
+	var lista := [
+		[not f.call("got_starter"), "Ve al laboratorio de la Profesora Ceiba, al sur del pueblo."],
+		[not f.call("badge1"), "Viaja al norte hasta Villa Musgo y gana la Medalla Raíz."],
+		[not f.call("badge2"), "Cruza la Ruta 2 y el Bosque Susurro hasta Ciudad Roca. Gana la Medalla Peña."],
+		[not f.call("vesper_done"), "Recorre la Ruta 3 y detén al Equipo Eclipse en la Cueva Eco."],
+		[not f.call("badge3"), "Gana la Medalla Oleaje en el gimnasio de Puerto Marea."],
+		[not f.call("chapter1_done"), "Alguien te espera al final del muelle de Puerto Marea."],
+		[not f.call("badge4"), "Viaja al sur desde Puerto Marea por la Ruta 4 y gana la Medalla Ascua en Ciudad Brasa."],
+		[not f.call("badge5"), "Cruza la volcánica Ruta 5 hasta Pico Céfiro y gana la Medalla Céfiro."],
+		[not f.call("vesper2_done"), "Cruza el lago de la Ruta 6 y atraviesa la Gruta Umbral."],
+		[not f.call("badge6"), "Gana la Medalla Aurora en Ciudad Aurora."],
+		[not f.call("nyx_done"), "Sube a la Torre Eclipse y detén a Nyx."],
+		[not f.call("trio_done"), "Busca a los tres guardianes legendarios de la región."],
+		[not f.call("leg_albora"), "Algo ha despertado en Pueblo Alba..."],
+	]
+	for o in lista:
+		if o[0]:
+			return o[1]
+	return "Completa el Códice Ánima."
 
 func _boton(b: String) -> void:
 	if (b == "a" or b == "b") and m.ui.dlg_on:
-		m.ui.avanzar()
+		m.ui.avanzar(b == "b")
 		return
 	if b == "a":
 		b = "hablar"
@@ -670,6 +768,13 @@ func _abrir_menu() -> void:
 	_menu = null
 	_set_estado("mundo")
 	guardar()
+	if _tras_menu != "":   # algo elegido en el menú que pasa en el mundo (salir de la grieta)
+		var que := _tras_menu
+		_tras_menu = ""
+		_set_estado("dialogo")
+		await m.ui.say("", que)
+		await m.ui.close_dialog()
+		await salir_grieta("")
 
 # ---------------------------------------------------------------- mundo
 func _process(dt: float) -> void:
@@ -678,6 +783,15 @@ func _process(dt: float) -> void:
 	match estado:
 		"mundo":
 			_caminar(dt)
+			Reloj.avanzar(dt)
+			_hora_t -= dt
+			if _hora_t <= 0.0:
+				_hora_t = 1.0
+				aplicar_hora()
+			_marcas_t -= dt
+			if _marcas_t <= 0.0:
+				_marcas_t = 1.0
+				marcas()
 			_guardar_t += dt
 			if _guardar_t > 20.0:
 				guardar()
@@ -715,7 +829,7 @@ func _libre(p: Vector2, bajando := false) -> bool:
 	# la gente no se atraviesa
 	for g in m.L.get("gente", []):
 		var a: Actor = m.A.get(g.id)
-		if a and not a.faded and a.visible and (a.position / Main.T - p).length() < 0.5:
+		if a and not a.faded and a.visible and (a.position / Main.T - p).length() < float(g.get("radio", 0.5)):
 			return false
 	return true
 
@@ -742,6 +856,8 @@ func _caminar(dt: float) -> void:
 		var antes := P.position / Main.T
 		P.position = p * Main.T
 		if _revisar_salidas(p):
+			return
+		if _revisar_disparadores(p):
 			return
 		if _en_pasto(p) and not m.L.get("salvajes", []).is_empty():
 			_paso += (p - antes).length()
@@ -798,6 +914,17 @@ func _seguir(dt: float) -> void:
 	if sep.length() < 1.0:
 		var n := sep.normalized() if sep.length() > 0.05 else Vector2(0.7, -0.7)
 		comp.position = comp.position.move_toward(P.position + n * 1.0 * Main.T, 90.0 * dt)
+	# quieto, justo detrás del jugador (al norte), su dibujo la tapaba a medias: se corre a un costado
+	if ctl and ctl.dir.length() < 0.05 and estado == "mundo" and sep.y < 0.2 and sep.y > -1.9 and absf(sep.x) < 0.8:
+		var lado := signf(sep.x) if absf(sep.x) > 0.05 else 1.0
+		var hacia: Vector2 = P.position + Vector2(lado * 0.95, clampf(sep.y, -0.6, 0.0)) * Main.T
+		if _libre(hacia / Main.T):
+			comp.position = comp.position.move_toward(hacia, 55.0 * dt)
+			if comp.action == "reposo":
+				comp.view = "lado" if lado < 0 else "izq"
+			_rastro.clear()
+			_rastro.append(comp.position)
+			return
 	var d := meta - comp.position
 	var dl := d.length()
 	var paso := 0.0
@@ -859,6 +986,11 @@ func _que_hay_cerca() -> Dictionary:
 		return {"tipo": "obstaculo", "ch": ch, "tile": tk}
 	if ch == "Ψ":
 		return {"tipo": "grieta"}
+	if ch == "Y":
+		return {"tipo": "tablon"}
+	for n in Recoleccion.nodos(mapa):
+		if frente.distance_to(Vector2(n[0] + 0.5, n[1] + 0.5)) < 0.8 or p.distance_to(Vector2(n[0] + 0.5, n[1] + 0.5)) < 0.7:
+			return {"tipo": "recoger", "n": n}
 	return {}
 
 func _hablar(c: Dictionary) -> void:
@@ -876,7 +1008,10 @@ func _hablar(c: Dictionary) -> void:
 			if g.has("entrenador") and not flags.get(g.entrenador.flag, false):
 				await _pelea_entrenador(g, a)
 				return
-			if g.has("entrenador"):
+			var mision: bool = await Misiones.hablar(self, g)
+			if mision:
+				marcas()
+			elif g.has("entrenador"):
 				await m.ui.say(g.nombre, g.entrenador.despues)
 			elif g.has("guion"):
 				var sigue: bool = await Historia.guion(self, g, a)
@@ -909,11 +1044,22 @@ func _hablar(c: Dictionary) -> void:
 			await Historia.obstaculo(self, c)
 		"grieta":
 			await Historia.grieta(self)
+		"tablon":
+			await Misiones.tablon(self)
+		"recoger":
+			await Recoleccion.recoger(self, c.n)
 	if estado == "dialogo":
 		await m.ui.close_dialog()
 		_set_estado("mundo")
 
 ## todo el equipo con la vida llena
+## pone las marcas de misión (! y ?) sobre la gente del mapa
+func marcas() -> void:
+	for g in m.L.get("gente", []):
+		var a: Actor = m.A.get(g.id)
+		if a:
+			a.marca = Misiones.marca(self, g.id)
+
 func curar_equipo() -> void:
 	_hp_yo = -1
 	for e in equipo:
@@ -976,8 +1122,32 @@ func _reanudar(g: Dictionary, a: Actor) -> void:
 		pts.append(Vector2(q[0], q[1]))
 	m._wander(a, pts, float(g.get("vel", 36)))
 
+## luz del día, clima y reloj de la esquina (se llama cada segundo en el mundo y al cambiar de estado)
+func aplicar_hora() -> void:
+	var lz := Reloj.luz()
+	var w := Reloj.clima_en(m.L)
+	var afuera: bool = not (m.L.get("interior", false) or m.L.get("cueva", false) or m.L.get("grieta", false))
+	m.mundo.hora(lz.a, lz.tinte, w)
+	m.ui.lluvia = (150 if w == "tormenta" else 90) if afuera and Reloj.es_lluvia(w) else 0
+	m.ui.tormenta = w == "tormenta"
+	var tn: Color = lz.tinte
+	m.ui.tinte = Color(tn.r, tn.g, tn.b, tn.a * 0.35) if afuera else Color(0, 0, 0, 0)
+	m.ui.reloj = "%s %s" % [Reloj.icono(w) if afuera else "☼" if Reloj.de_dia() else "☾", Reloj.texto()] if estado == "mundo" else ""
+
+## ánimas que salen aquí ahora: algunas solo de noche, de día o con lluvia
+func salvajes_ahora() -> Array:
+	var dia := Reloj.de_dia()
+	var w := Reloj.clima_en(m.L)
+	var out: Array = []
+	for s in m.L.get("salvajes", []):
+		var c: String = s[4] if s.size() > 4 else ""
+		if c == "noche" and dia or c == "dia" and not dia or c == "lluvia" and not Reloj.es_lluvia(w):
+			continue
+		out.append(s)
+	return out
+
 func _salvaje() -> void:
-	var lista: Array = m.L.get("salvajes", [])
+	var lista: Array = salvajes_ahora()
 	_g_rival = {}
 	if lista.is_empty():
 		return
@@ -994,7 +1164,12 @@ func _salvaje() -> void:
 	_salvaje_ahora = true
 	_g_rival = {}
 	_cola = []
-	await combate(elegido[0], rng.randi_range(int(elegido[1]), int(elegido[2])), _centro_pasto(), null)   # vuelve al empezar la pelea
+	var nv := rng.randi_range(int(elegido[1]), int(elegido[2]))
+	# a veces sale un alfa: más fuerte y más grande (en las grietas, mucho más a menudo)
+	_alfa = rng.randf() < (0.2 if m.L.get("grieta", false) else 0.06)
+	if _alfa:
+		nv = mini(100, int(elegido[2]) + 6)
+	await combate(elegido[0], nv, _centro_pasto(), null)   # vuelve al empezar la pelea   # vuelve al empezar la pelea
 
 # ---------------------------------------------------------------- combate
 var yo := {}
@@ -1044,6 +1219,7 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	await tw.finished
 	# todos a sus puestos
 	_cx = centro * Main.T
+	_arena_muros = m.L.get("cueva", false) or m.L.get("grieta", false)
 	m.arena_c = centro
 	m.arena_visible = true
 	P.at(centro + Vector2(-5.9, 0.1))
@@ -1063,6 +1239,16 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 		ri.atk *= 0.85
 	_por_especie(yo)
 	_por_especie(ri)
+	if _alfa or not _jefe_grieta.is_empty():   # alfa: un 10 % más fuerte, más grande y con halo rojo
+		ri.alfa = true
+		ri.atk *= 1.1
+		ri.def *= 1.1
+		ri.max = int(ri.max * (1.6 if not _jefe_grieta.is_empty() else 1.1))
+		ri.hp = ri.max
+		ri.nombre = ri.nombre + " alfa"
+		ri.escala = 1.35 if _jefe_grieta.is_empty() else 1.5
+		_rival_actor.px_scale *= ri.escala
+		_rival_actor.aura = Color(1.0, 0.12, 0.25, 0.8)
 	ri.strafe = -1.0
 	m.ign = comp
 	m.bur = _rival_actor
@@ -1076,7 +1262,7 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	if entrenador:
 		m.ui.show_big("¡%s te desafía!" % _g_rival.get("entrenador", {}).get("titulo", "Tomás"), Color("#ffd27a"), 1.3)
 	else:
-		m.ui.show_big("¡Un %s salvaje!" % ri.nombre, Color("#ffd27a"), 1.3)
+		m.ui.show_big(("¡Un %s colosal!" if not _jefe_grieta.is_empty() else ("¡Un %s!" if ri.get("alfa", false) else "¡Un %s salvaje!")) % ri.nombre, Color("#ff8080") if ri.get("alfa", false) else Color("#ffd27a"), 1.3)
 	await m._release(_rival_actor)
 	P.play("lanzar", true, 10.0)
 	await m.wait(0.25)
@@ -1088,7 +1274,11 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	if OS.get_environment("BOT") != "":
 		print("combate: salvaje=", _salvaje_ahora, " esfera=", _esfera())
 	_ctl_ataques()
-	m.ui.show_big("¡A pelear!", Color.WHITE, 0.9)
+	var wx := Reloj.clima_en(m.L)
+	if Reloj.es_lluvia(wx):
+		m.ui.show_big("¡A pelear!", Color.WHITE, 1.6, "Tormenta: Agua y Eléctrico se potencian" if wx == "tormenta" else "Lluvia: el Agua se potencia y el Fuego se debilita")
+	else:
+		m.ui.show_big("¡A pelear!", Color.WHITE, 0.9)
 	t_combate = 0.0
 	activo = true
 	_set_estado("combate")
@@ -1108,6 +1298,18 @@ func _armar_yo() -> void:
 	yo.max = int(round(yo.max * (1.0 + bo.hp + 0.06 * _tal(yo, "vitalidad"))))
 	yo.hp = mini(_hp_yo, yo.max) if _hp_yo > 0 else yo.max
 	yo.velx = 1.0 + bo.vel + (0.1 if _dato_obj(yo.obj).has("speed") else 0.0)
+	if equipo.is_empty() or equipo[0].get("alfa", false):   # alfa atrapado: un 10 % mejor
+		yo.atk *= 1.1
+		yo.def *= 1.1
+		yo.max = int(yo.max * 1.1)
+	# equipamiento del entrenador: porcentajes para todas tus ánimas
+	var gt := Botin.totales(gear.eq)
+	yo.gear = gt
+	yo.atk *= 1.0 + float(gt.get("atk", 0) + gt.get("esp", 0)) / 200.0
+	yo.def *= 1.0 + float(gt.get("def", 0)) / 100.0
+	yo.max = int(round(yo.max * (1.0 + float(gt.get("hp", 0)) / 100.0)))
+	yo.velx *= 1.0 + float(gt.get("vel", 0)) / 100.0
+	yo.hp = mini(_hp_yo, yo.max) if _hp_yo > 0 else yo.max
 
 func _ctl_ataques() -> void:
 	ctl.ataques = []
@@ -1153,6 +1355,7 @@ func _siguiente_mio() -> void:
 	comp.appear = 0.0
 	comp.view = "lado"
 	_armar_yo()
+	_ctl_ataques()
 	m.ign = comp
 	m.play_music("combate")
 	m.ui.show_big("¡Adelante, %s!" % yo.nombre, Color("#a8e0ff"), 1.3)
@@ -1205,14 +1408,15 @@ func _combate(dt: float) -> void:
 			mv.cd = maxf(0.0, mv.cd - dt)
 		f.esq_cd = maxf(0.0, f.esq_cd - dt)
 		f.invul = maxf(0.0, f.invul - dt)
-	for i in yo.movs.size():
+	for i in mini(yo.movs.size(), ctl.ataques.size()):
 		ctl.ataques[i].cd = yo.movs[i].cd
 	ctl.esquiva.cd = yo.esq_cd
 	if not activo:
 		return
 	yo.contra_t = maxf(0.0, yo.contra_t - dt)
-	if _tal(yo, "regen") > 0 and yo.hp < yo.max:
-		yo.regen += yo.max * 0.006 * _tal(yo, "regen") * dt
+	var savia: bool = yo.has("gear") and yo.gear.uniq.has("savia")
+	if (_tal(yo, "regen") > 0 or savia) and yo.hp < yo.max:
+		yo.regen += yo.max * 0.006 * (_tal(yo, "regen") + (1 if savia else 0)) * dt
 		if yo.regen >= 1.0:
 			yo.hp = mini(yo.max, yo.hp + int(yo.regen))
 			yo.regen -= int(yo.regen)
@@ -1276,8 +1480,22 @@ const MARGEN := Vector2(34, 12)
 func _dentro(p: Vector2) -> Vector2:
 	var e := (p - _cx) / (Vector2(RX, RY) - MARGEN)
 	if e.length() > 1.0:
-		return _cx + e.normalized() * (Vector2(RX, RY) - MARGEN)
+		p = _cx + e.normalized() * (Vector2(RX, RY) - MARGEN)
+	if _arena_muros:   # cuevas y grietas: tampoco se meten en las paredes (vuelven hacia el centro)
+		var k := 0
+		while k < 12 and not _pisable(p):
+			p = p.move_toward(_cx, 8.0)
+			k += 1
 	return p
+
+var _arena_muros := false
+func _pisable(p: Vector2) -> bool:
+	var q := p / Main.T
+	var x := int(floor(q.x))
+	var y := int(floor(q.y))
+	if y < 0 or y >= m.L.rows.size() or x < 0 or x >= String(m.L.rows[y]).length():
+		return false
+	return String(m.L.get("libres", ".:f")).contains(String(m.L.rows[y])[x])
 
 ## las dos ánimas no se meten una dentro de la otra
 func _separar(f: Dictionary) -> void:
@@ -1285,7 +1503,8 @@ func _separar(f: Dictionary) -> void:
 	if o.is_empty() or o.caido:
 		return
 	var d: Vector2 = (f.a.position - o.a.position) * Vector2(1, 2.2)
-	var minimo: float = 30.0 + 6.0 * (f.a.tam + o.a.tam)
+	# los alfas (más grandes) ocupan más lugar: así no se encima uno en el otro
+	var minimo: float = (30.0 + 6.0 * (f.a.tam + o.a.tam)) * maxf(float(f.get("escala", 1.0)), float(o.get("escala", 1.0)))
 	if d.length() < minimo:
 		var n := d.normalized() if d.length() > 0.5 else Vector2(-1 if f.lado == "izq" else 1, 0)
 		f.a.position = _dentro(o.a.position + n * minimo / Vector2(1, 2.2))
@@ -1299,9 +1518,12 @@ func _esquivar(f: Dictionary) -> void:
 		var away: Vector2 = f.a.position - o.a.position
 		d = Vector2(away.x, away.y * 1.6).normalized().orthogonal() * (1.0 if rng.randf() < 0.5 else -1.0)
 	f.dv = Vector2(d.x, d.y * 0.62).normalized() * 330.0
+	var espejismo: bool = f.has("gear") and f.gear.uniq.has("espejismo")
 	f.esq = 0.22
-	f.invul = 0.32
-	f.esq_cd = 1.0
+	f.invul = 0.42 if espejismo else 0.32
+	f.esq_cd = 0.75 if espejismo else 1.0
+	if f.has("gear") and f.gear.uniq.has("impulso"):
+		f.impulso = true
 	m.sfx("esquivar", -6.0)
 	m.fx3.polvo(f.a, 4)
 
@@ -1344,6 +1566,16 @@ func _lanzar(f: Dictionary, o: Dictionary, i: int) -> void:
 		return
 	var d: Array = MOV[mv.k]
 	mv.cd = d[3] * (1.0 - 0.06 * _tal(f, "celeridad")) / f.get("velx", 1.0)
+	if f == yo and yo.has("gear"):
+		mv.cd *= 1.0 - float(yo.gear.get("cd", 0)) / 100.0
+		if yo.gear.uniq.has("cronos"):
+			mv.cd *= 0.7
+		if yo.gear.uniq.has("eco") and rng.randf() < 0.12:
+			mv.cd = 0.1
+		if yo.gear.uniq.has("tempestad"):   # cada 4.º ataque, una onda gratis alrededor de tu ánima
+			yo.n_atq = int(yo.get("n_atq", 0)) + 1
+			if yo.n_atq % 4 == 0:
+				m.get_tree().create_timer(0.35).timeout.connect(_tempestad)
 	f.ult = mv.k
 	f.busy = 0.45
 	if f == yo and not equipo.is_empty():   # el estilo con que pelea decide algunas evoluciones
@@ -1444,6 +1676,17 @@ func _lanzar(f: Dictionary, o: Dictionary, i: int) -> void:
 		golpe(s, t)
 
 ## los ataques cuerpo a cuerpo corren hasta el rival si está lejos
+func _tempestad() -> void:
+	if not activo or yo.caido:
+		return
+	var c: Vector3 = m.fx3.pies(yo.a)
+	m.fx3.glow(c + Vector3(0, 0.4, 0), Color(0.6, 0.85, 1.0, 1), 2.6, 0.3, 1.2)
+	m.sfx("golpe", -9.0)
+	var ult: String = yo.ult
+	yo.ult = "zarpazo"
+	golpe_zona(yo.a, ri.a, c, 2.6)
+	yo.ult = ult
+
 func _acercarse(f: Dictionary, o: Dictionary) -> void:
 	var a: Actor = f.a
 	var t := 0.0
@@ -1499,15 +1742,41 @@ func golpe(src: Actor, dst: Actor) -> void:
 		extra *= 1.2   # amuleto de su tipo
 	if oo.has("taken"):
 		extra *= 0.85  # Escama Dura, Escudo Alfa
-	var critico := rng.randf() < 0.08 + 0.05 * _tal(f, "ferocidad") + (0.1 if of.has("critAdd") else 0.0)
+	var wx := Reloj.clima_en(m.L)   # lluvia: el Agua pega más y el Fuego menos; tormenta: también el Eléctrico
+	if Reloj.es_lluvia(wx):
+		extra *= 1.25 if d[1] == "agua" else (0.75 if d[1] == "fuego" else (1.2 if d[1] == "electrico" and wx == "tormenta" else 1.0))
+	var gf: Dictionary = f.get("gear", {})
+	var go: Dictionary = o.get("gear", {})
+	if not gf.is_empty():
+		extra *= 1.0 + float(gf.tipo.get(d[1], 0)) / 100.0
+		if gf.uniq.has("segador") and o.hp < o.max * 0.3:
+			extra *= 1.35
+		if gf.uniq.has("iniciativa") and not f.get("ya_pego", false):
+			extra *= 1.4
+		if f.get("impulso", false):
+			extra *= 1.3
+			f.impulso = false
+	if not go.is_empty() and go.uniq.has("centinela") and not o.get("ya_recibio", false):
+		extra *= 0.4
+	f.ya_pego = true
+	o.ya_recibio = true
+	var critico := rng.randf() < 0.08 + 0.05 * _tal(f, "ferocidad") + (0.1 if of.has("critAdd") else 0.0) + float(gf.get("crit", 0)) / 100.0
 	# el nivel pesa: cada nivel de diferencia es un 6 % más (o menos) de daño
 	var por_nivel := clampf(1.0 + 0.06 * (int(f.nivel) - int(o.nivel)), 0.55, 1.7)
 	var dmg := int(round(d[2] * 0.2 * f.atk / o.def * ef * extra * por_nivel * rng.randf_range(0.85, 1.0) * (1.5 if critico else 1.0))) + 1
 	if f == yo and cerca and _tal(yo, "furia") > 0:
 		for mv2 in yo.movs:
 			mv2.cd = maxf(0.0, mv2.cd - 0.2 * _tal(yo, "furia"))
+	if not go.is_empty() and go.uniq.has("fenix") and not o.get("fenix_usado", false) and o.hp - dmg <= 0:
+		o.fenix_usado = true   # Fénix: resiste un golpe mortal una vez por combate
+		dmg = maxi(0, o.hp - int(o.max * 0.3))
+		m.fx.pop_text(m.body(dst) + Vector2(0, -52), "¡Fénix!", Color("#ffb040"), true)
 	o.hp = maxi(0, o.hp - dmg)
 	m.ui.damage(o.lado, dmg)
+	if not gf.is_empty() and gf.uniq.has("vampiro"):
+		f.hp = mini(f.max, f.hp + int(ceil(dmg * 0.08)))
+	if not go.is_empty() and go.uniq.has("espinas") and cerca and f.hp > 1:
+		f.hp = maxi(1, f.hp - int(ceil(dmg * 0.15)))
 	dst.flash = 1.0
 	if not dst.once or dst.action == "golpe":
 		dst.play("golpe", true, 6.0)
@@ -1556,6 +1825,8 @@ func _atrapar() -> void:
 	elif bola == "esfera_pesada" and ri.nivel >= 25:
 		mult = 2.0
 	var prob := 1.0 if mult >= 100.0 else clampf((1.0 - float(ri.hp) / ri.max * 0.8) * (0.55 + tasa) * mult, 0.08, 0.97)
+	if ri.get("alfa", false) and mult < 100.0:
+		prob *= 0.6   # los alfas se resisten
 	var rival: Actor = ri.a
 	ri.busy = 99.0
 	P.play("disparar" if not P.frames("disparar", P.view).is_empty() else "reposo")
@@ -1606,7 +1877,17 @@ func _atrapar() -> void:
 	m.create_tween().tween_property(m.ui, "hp_on", 0.0, 0.3)
 	var nombre: String = ri.nombre
 	var nueva := {"k": ri.k, "nivel": ri.nivel, "exp": 0, "hp": -1}
+	if ri.get("alfa", false):
+		nueva.alfa = true
+		stats["alpha_win"] = int(stats.get("alpha_win", 0)) + 1
+		nombre = nombre.trim_suffix(" alfa") + " alfa"
+	_alfa = false
 	flags["atrapado_" + ri.k] = true
+	if _legendario != "":
+		flags["leg_" + _legendario] = true
+		_legendario = ""
+		if flags.get("leg_silvaneo", false) and flags.get("leg_auroros", false) and flags.get("leg_marealis", false):
+			flags["trio_done"] = true
 	var a_caja := equipo.size() >= MAX_EQUIPO
 	if not a_caja:
 		equipo.append(nueva)
@@ -1626,6 +1907,11 @@ func _atrapar() -> void:
 	_set_estado("dialogo")
 	await m.ui.say("", ("%s se guardó en la PC de los Centros Ánima." if a_caja else "%s se une a tu equipo. En el menú (Ánimas) puedes ponerla primera para que pelee.") % nombre)
 	await m.ui.close_dialog()
+	if not _jefe_grieta.is_empty():   # atrapaste al alfa colosal: también cuenta
+		var jg := _jefe_grieta
+		_jefe_grieta = {}
+		await Historia.jefe_vencido(self, jg)
+		return
 	_set_estado("mundo")
 
 func _fin(gana: Dictionary, pierde: Dictionary) -> void:
@@ -1652,7 +1938,12 @@ func _fin(gana: Dictionary, pierde: Dictionary) -> void:
 		_hp_yo = yo.hp
 		await m.wait(2.2)
 		P.play("reposo")
-		exp_yo += pierde.nivel * 9
+		if _salvaje_ahora:   # para las misiones
+			stats["win_" + mapa] = int(stats.get("win_" + mapa, 0)) + 1
+			if pierde.get("alfa", false):
+				stats["alpha_win"] = int(stats.get("alpha_win", 0)) + 1
+		var gt := Botin.totales(gear.eq)
+		exp_yo += int(round(pierde.nivel * 9 * (1.0 + float(gt.get("exp", 0)) / 100.0)))
 		for i in range(1, equipo.size()):   # el resto del equipo aprende mirando (la mitad)
 			var e: Dictionary = equipo[i]
 			if int(e.hp) == 0:
@@ -1670,6 +1961,23 @@ func _fin(gana: Dictionary, pierde: Dictionary) -> void:
 			comp.flash = 1.0
 			await m.wait(1.9)
 		await _evolucionar()
+		# botín de equipamiento: los salvajes sueltan poco; alfas, jefes y legendarios, mucho y mejor
+		var jefe: bool = not _jefe_grieta.is_empty() or (_entrenador != null and _cola.is_empty() and _g_rival.get("entrenador", {}).get("lider", false))
+		var pieza := Botin.soltar(int(pierde.nivel), _salvaje_ahora, pierde.get("alfa", false), jefe, _legendario != "",
+			m.L.get("grieta", false), gt, int(gear.sig))
+		if not pieza.is_empty():
+			gear.sig = int(gear.sig) + 1
+			var rz: Dictionary = Botin.RAREZA[int(pieza.rar)]
+			if gear.bolsa.size() < Botin.MAX_BOLSA:
+				gear.bolsa.append(pieza)
+				m.ui.show_big("¡Botín!", Botin.color(pieza), 2.0, "%s (%s)" % [Botin.nombre(pieza), rz.name])
+			else:
+				gear.frag = int(gear.frag) + int(rz.frag)
+				m.ui.show_big("¡Botín!", Botin.color(pieza), 2.0, "Bolsa llena: +%d fragmentos" % int(rz.frag))
+			m.sfx("aparece", -5.0)
+			if OS.get_environment("BOT") != "":
+				print("botín: ", Botin.nombre(pieza), " (", rz.name, ")")
+			await m.wait(2.1)
 		if _entrenador and not _cola.is_empty():
 			await _siguiente_rival()
 			return
@@ -1678,6 +1986,21 @@ func _fin(gana: Dictionary, pierde: Dictionary) -> void:
 		await m.wait(2.0)
 		if _vivos() > 0:
 			await _siguiente_mio()
+			return
+		if not _g_rival.is_empty() and _g_rival.entrenador.get("al_final", "") == "prof_codice":
+			# el primer combate con el rival sigue la historia aunque pierdas
+			await _volver(gana, pierde)
+			var g0 := _g_rival
+			_entrenador = null
+			_g_rival = {}
+			_cola = []
+			flags[g0.entrenador.flag] = true
+			_set_estado("dialogo")
+			await m.ui.say("Rival", "¡Ja! ¡Gané! ¡Soy un genio! ...Bueno, tampoco lo has hecho mal.")
+			await Historia.al_final(self, "prof_codice", g0)
+			await m.ui.close_dialog()
+			guardar()
+			_set_estado("mundo")
 			return
 		_hp_yo = -1
 		for e in equipo:
@@ -1690,6 +2013,8 @@ func _fin(gana: Dictionary, pierde: Dictionary) -> void:
 	if not g.is_empty() and gana == yo:
 		var e: Dictionary = g.entrenador
 		flags[e.flag] = true
+		if e.has("flag_extra"):
+			flags[e.flag_extra] = true
 		var premio := int(e.get("premio", 0))
 		dinero += premio
 		_set_estado("dialogo")
@@ -1705,10 +2030,20 @@ func _fin(gana: Dictionary, pierde: Dictionary) -> void:
 			_armar_gente_de_nuevo()
 		elif premio > 0:
 			await m.ui.say("", "Recibes %d monedas." % premio)
-		await m.ui.say(g.nombre, e.despues)
+		if String(e.get("despues", "")) != "" and not e.has("al_final"):
+			await m.ui.say(g.nombre, e.despues)
+		if e.has("al_final"):
+			await Historia.al_final(self, e.al_final, g)
 		await m.ui.close_dialog()
+	elif gana == yo and not _jefe_grieta.is_empty():
+		var jg := _jefe_grieta
+		_jefe_grieta = {}
+		await Historia.jefe_vencido(self, jg)
 	elif gana != yo:
 		# como en el juego: vuelves al último Centro Ánima (o a casa) y te curan
+		if mapa == "dng":
+			_cerrar_grieta()
+			_jefe_grieta = {}
 		var cura: String = flags.get("ultima_cura", "casa_jugador")
 		var donde := [7.5, 5.2, "frente"] if cura.begins_with("centro") else [6.5, 4.7, "frente"]
 		curar_equipo()
@@ -1803,13 +2138,10 @@ func _volver(gana: Dictionary, pierde: Dictionary) -> void:
 	comp.appear = 1.0
 	comp.faded = false
 	comp.play("reposo")
-	if gana != yo:
-		P.at(Vector2(18.0, 16.9))   # despiertas junto al pozo
-		P.face("frente")
-	elif not _pos_antes.is_empty():   # de vuelta adonde estabas antes del combate
+	if not _pos_antes.is_empty():   # de vuelta adonde estabas antes del combate (si perdiste, luego vas al centro)
 		P.position = _pos_antes[0]
 		P.view = _pos_antes[1]
-	if _entrenador and not _g_rival.is_empty():
+	if _entrenador and not _g_rival.is_empty() and _g_rival.has("x"):
 		_entrenador.at(Vector2(_g_rival.x, _g_rival.y))
 		_entrenador.face(_g_rival.vista)
 	elif _entrenador and not _pos_antes.is_empty():
@@ -1820,12 +2152,88 @@ func _volver(gana: Dictionary, pierde: Dictionary) -> void:
 	m.cam_follow = P
 	m.cam_speed = 4.0
 	m.mundo.dist = 20.0
-	m.play_music("pueblo")
+	m.play_music(m.L.get("musica", "pueblo"))
 	_salvaje_ahora = false
+	_alfa = false
 	ctl.puede_atrapar = false
 	var tw3: Tween = m.create_tween()
 	tw3.tween_property(m.ui, "fade_a", 0.0, 0.4)
 	await tw3.finished
+
+# ---------------------------------------------------------------- Grietas Ánima
+## nivel del equipo: el promedio de tus tres ánimas más fuertes
+func nivel_equipo() -> int:
+	guardar_lider()
+	var l: Array = []
+	for e in equipo:
+		l.append(int(e.nivel))
+	l.sort()
+	l.reverse()
+	var n := mini(3, l.size())
+	var t := 0
+	for i in n:
+		t += l[i]
+	return int(round(float(t) / maxi(1, n)))
+
+func entrar_grieta(tema: String) -> void:
+	var p := P.position / Main.T
+	Config.grieta = {"tema": tema, "piso": 1, "semilla": rng.randi_range(1000, 99999), "ret": [mapa, snappedf(p.x, 0.01), snappedf(p.y + 0.4, 0.01)]}
+	await ir_piso("")
+
+## genera el piso actual y entra (misma semilla, misma grieta; cada piso, distinto)
+func ir_piso(aviso: String) -> void:
+	var G: Dictionary = Config.grieta
+	var L2 := Grieta.generar(G.tema, int(G.piso), int(G.semilla) + int(G.piso) * 101, nivel_equipo())
+	G.L = L2
+	m.sfx("aparece", -6.0)
+	await cambiar_mapa("dng", L2.inicio, aviso)
+
+func _cerrar_grieta() -> void:
+	for k in flags.keys():
+		if String(k).begins_with("dng_"):
+			flags.erase(k)
+	Config.grieta = {}
+
+func salir_grieta(aviso: String) -> void:
+	if Config.grieta.is_empty():
+		return
+	var r: Array = Config.grieta.ret
+	_cerrar_grieta()
+	await cambiar_mapa(r[0], [r[1], r[2], "frente"], aviso)
+
+## ánimas que saben salir de una grieta: Teletransporte (Mente) o Excavar (Roca)
+func escapista() -> Dictionary:
+	for e in equipo:
+		if int(e.hp) != 0:
+			var tp: Array = ANIMA.get(e.k, ["", []])[1]
+			if "mente" in tp or "roca" in tp:
+				return e
+	return {}
+
+## en cuevas y grietas el combate se hace donde haya más espacio abierto cerca de ti
+func _centro_abierto(p: Vector2) -> Vector2:
+	var rx := RX / Main.T.x - 0.6
+	var ry := RY / Main.T.y - 0.4
+	var libres: String = m.L.get("libres", ".:f")
+	var mejor := p
+	var mv := -1
+	for dy in range(-5, 6):
+		for dx in range(-6, 7):
+			var c := Vector2(floor(p.x) + dx + 0.5, floor(p.y) + dy + 0.5)
+			var n := 0
+			for yy in range(int(-ry), int(ry) + 1):
+				for xx in range(int(-rx), int(rx) + 1):
+					if (xx * xx) / (rx * rx) + (yy * yy) / (ry * ry) > 1.0:
+						continue
+					var x := int(c.x) + xx
+					var y := int(c.y) + yy
+					if y >= 0 and y < m.L.rows.size() and x >= 0 and x < String(m.L.rows[y]).length() and libres.contains(String(m.L.rows[y])[x]):
+						n += 1
+			n -= int(absf(dx) + absf(dy))   # a igual espacio, lo más cerca
+			if n > mv:
+				mv = n
+				mejor = c
+	return mejor
 
 # ---------------------------------------------------------------- jugador automático
 ## Para grabar el video y probar sin celular: camina, habla, pelea con Tomás, entra al pasto y
@@ -1886,6 +2294,12 @@ func _pelear_bot() -> void:
 func _bot() -> void:
 	if OS.get_environment("BOT") == "todos":
 		await _bot_todos()
+		return
+	if OS.get_environment("BOT") == "historia":
+		await _bot_historia()
+		return
+	if OS.get_environment("BOT") == "grieta":
+		await _bot_grieta()
 		return
 	await m.wait(3.0)
 	if OS.get_environment("BOT") == "1":
@@ -2156,6 +2570,277 @@ func _bot() -> void:
 		m.get_tree().quit()
 
 ## Cada mapa se vuelve a armar al entrar, así que el jugador automático decide según el mapa y lo hecho.
+## BOT=historia: juega trozos de la historia en el mapa donde empieza (lab, gym1, tienda_musgo, centro_musgo)
+func _bot_historia() -> void:
+	await m.wait(1.5)
+	var fotos := OS.get_environment("FOTOS")
+	var foto := func(n: String):
+		if fotos != "":
+			m.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [fotos, n])
+	var hablar_con := func(id: String):
+		var g := _g(id)
+		var a: Actor = m.A.get(id)
+		P.at(a.position / Main.T + Vector2(0, 1.0))
+		P.face("espalda")
+		_hablar({"tipo": "persona", "g": g, "a": a})
+	match mapa:
+		"lab":
+			print("historia: got_starter=", flags.get("got_starter", false), " comp visible=", comp.visible)
+			hablar_con.call("prof")
+			await m.wait(6.0)
+			foto.call("lab_1")
+			await _avanzar_dialogos("combate")
+			foto.call("lab_2")
+			await _pelear_bot()
+			await _avanzar_dialogos("mundo")
+			foto.call("lab_3")
+			print("historia: got_starter=", flags.get("got_starter", false), " got_dex=", flags.get("got_dex", false),
+				" rival1_left=", flags.get("rival1_left", false), " esferas=", mochila.get("esfera", 0), " comp visible=", comp.visible, " estado=", estado)
+			print("historia: objetivo=", objetivo())
+		"gym1":
+			nivel_yo = int(OS.get_environment("NIVEL")) if OS.get_environment("NIVEL") != "" else 20
+			flags["got_starter"] = true
+			hablar_con.call("vm_leader" if _g("vm_leader").size() > 0 else _lider_id())
+			await _avanzar_dialogos("combate")
+			foto.call("gym_1")
+			while estado != "mundo" and is_inside_tree():
+				await _pelear_bot()
+				await _avanzar_dialogos("mundo")
+				if estado == "combate":
+					continue
+				break
+			foto.call("gym_2")
+			print("historia: badge1=", flags.get("badge1", false), " medallas=", medallas(), " amuleto=", mochila.get("amuleto_planta", 0), " dinero=", dinero, " mapa=", mapa, " estado=", estado)
+		"ruta2":   # recolección: tres puntos, y al volver a intentarlo ya no hay
+			flags["got_starter"] = true
+			var i := 0
+			for n in Recoleccion.nodos(mapa):
+				P.at(Vector2(n[0] - 0.35, n[1] + 0.55))
+				P.face("lado")
+				await m.wait(0.5)
+				var c := _que_hay_cerca()
+				print("recoleccion: cerca de ", n, " -> ", c.get("tipo", ""))
+				if i == 0:
+					foto.call("recoleccion_1")
+				_hablar(c)
+				await _avanzar_dialogos("mundo")
+				if i == 0:
+					foto.call("recoleccion_2")
+					_hablar(_que_hay_cerca())
+					await _avanzar_dialogos("mundo")
+				i += 1
+			print("recoleccion: mochila=", mochila, " nodos=", nodos_rec, " reloj=", Reloj.dia, " ", Reloj.texto())
+		"villa_musgo":   # misiones: ofrecer, marcas, cumplir y cobrar
+			flags["got_starter"] = true
+			flags["badge1"] = true
+			marcas()
+			print("misiones: marca pintora=", m.A.vm_artist.marca, " anciana=", m.A.vm_old.marca)
+			hablar_con.call("vm_artist")
+			await m.wait(8.0)
+			foto.call("mision_1")
+			await _avanzar_dialogos("mundo")
+			marcas()
+			print("misiones: estado=", misiones, " marca pintora=", m.A.vm_artist.marca)
+			_abrir_menu()
+			await m.wait(0.4)
+			_menu._elegir_pausa("misiones")
+			await m.wait(0.6)
+			foto.call("mision_2")
+			_menu._cerrar()
+			await m.wait(0.5)
+			stats["grietas"] = 1
+			marcas()
+			print("misiones: cumplida -> marca pintora=", m.A.vm_artist.marca)
+			await m.wait(0.6)
+			foto.call("mision_3")
+			var d0 := dinero
+			hablar_con.call("vm_artist")
+			await _avanzar_dialogos("mundo")
+			print("misiones: cobrada estado=", misiones, " dinero ", d0, " -> ", dinero, " llave=", mochila.get("llave_esencia", 0))
+		"tienda_musgo":
+			var d0 := dinero
+			var mn := Menu.new()
+			ctl.get_parent().add_child(mn)
+			mn.abrir_tienda(self, Historia._js_shops().musgo)
+			await m.wait(0.8)
+			foto.call("tienda_1")
+			mn._comprar("esfera")
+			mn._comprar("pocion")
+			mn._vender = true
+			mn._comprar("pocion")
+			await m.wait(0.5)
+			foto.call("tienda_2")
+			print("historia: tienda dinero ", d0, " -> ", dinero, " esferas=", mochila.get("esfera", 0), " pociones=", mochila.get("pocion", 0))
+			mn._cerrar()
+		"centro_musgo":
+			for k in ["rabin", "pipio", "larvita", "hongui", "semillin", "voltin"]:
+				equipo.append({"k": k, "nivel": 5, "exp": 0, "hp": -1})
+			var mn := Menu.new()
+			ctl.get_parent().add_child(mn)
+			mn.abrir_pc(self)
+			await m.wait(0.8)
+			mn._pc_mover(true, 2)
+			mn._pc_mover(true, 0)
+			await m.wait(0.5)
+			foto.call("pc_1")
+			print("historia: pc equipo=", equipo.size(), " caja=", caja.size(), " primero=", inicial, " comp=", comp.anima if "anima" in comp else "")
+			mn._cerrar()
+			await m.wait(0.5)
+			hablar_con.call(_g_guion("nurse"))
+			await _avanzar_dialogos("mundo")
+			print("historia: enfermera ultima_cura=", flags.get("ultima_cura", ""))
+			mochila["mineral"] = 5
+			mochila["baya"] = 4
+			hablar_con.call(_g_guion("taller"))
+			for _i in 60:
+				if estado == "menu":
+					break
+				await m.wait(0.5)
+			await m.wait(0.6)
+			var mn2: Menu = null
+			for ch in ctl.get_parent().get_children():
+				if ch is Menu:
+					mn2 = ch
+			if mn2:
+				mn2._rsel = 0
+				Recoleccion.fabricar(self, Recoleccion.RECETAS[0])
+				Recoleccion.fabricar(self, Recoleccion.RECETAS[5])
+				await m.wait(0.5)
+				foto.call("taller")
+				mn2._cerrar()
+			await _avanzar_dialogos("mundo")
+			print("taller: esferas=", mochila.get("esfera", 0), " pociones=", mochila.get("pocion", 0), " mineral=", mochila.get("mineral", 0), " baya=", mochila.get("baya", 0))
+		_:   # cualquier otro mapa: foto a la hora y con el clima pedidos (HORA=20 CLIMA=lluvia)
+			flags["got_starter"] = true
+			comp.visible = true
+			comp.faded = false
+			await m.wait(3.5)
+			print("vista: hora=", Reloj.texto(), " clima=", Reloj.clima_en(m.L), " salvajes=", salvajes_ahora().map(func(s): return s[0]))
+			foto.call("vista_%s_%s" % [mapa, OS.get_environment("CLIMA") if OS.get_environment("CLIMA") != "" else OS.get_environment("HORA")])
+	await m.wait(1.0)
+	m.get_tree().quit()
+
+## recorre una Grieta Ánima entera: entra desde el bosque, pelea con un alfa, baja los tres pisos,
+## vence al alfa colosal, mira el botín y la pantalla de equipo y sale por el portal
+func _bot_grieta() -> void:
+	await m.wait(1.5)
+	var fotos := OS.get_environment("FOTOS")
+	var foto := func(n: String):
+		if fotos != "":
+			m.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [fotos, n])
+	flags["got_starter"] = true
+	flags["badge1"] = true
+	if mapa != "dng" and int(stats.get("grietas", 0)) > 0:
+		print("grieta: de vuelta en ", mapa, " en ", P.position / Main.T, " grietas=", stats.get("grietas", 0), " piedra=", mochila.get("piedra_retorno", 0),
+			" bolsa=", gear.bolsa.size(), " equipado=", gear.eq.keys(), " flags dng=", flags.keys().filter(func(k): return String(k).begins_with("dng_")))
+		foto.call("z_vuelta")
+		await m.wait(0.5)
+		m.get_tree().quit()
+		return
+	if mapa != "dng":
+		nivel_yo = int(OS.get_environment("NIVEL")) if OS.get_environment("NIVEL") != "" else 24
+		if equipo.size() < 3:
+			equipo.append({"k": "guijin", "nivel": 20, "exp": 0, "hp": -1})
+			equipo.append({"k": "psiqui", "nivel": 21, "exp": 0, "hp": -1})
+		if OS.get_environment("TEMA") != "":
+			flags["badge2"] = true
+			await entrar_grieta(OS.get_environment("TEMA"))
+			return
+		P.at(Vector2(9.5, 6.7))
+		P.face("espalda")
+		var c := _que_hay_cerca()
+		print("grieta: cerca de la grieta -> ", c)
+		_hablar(c)
+		await m.wait(4.0)
+		foto.call("a_entrada")
+		return
+	var G: Dictionary = Config.grieta
+	print("grieta: piso ", G.piso, " (", m.L.nombre, ") inicio ", m.L.inicio, " lejos ", m.L.lejos, " cofres ", m.L.objetos.size(), " salvajes ", m.L.salvajes.size())
+	await m.wait(2.5)
+	foto.call("b_piso%d" % int(G.piso))
+	if int(G.piso) == 1:   # un alfa salvaje
+		var sv: Array = m.L.salvajes[0]
+		_alfa = true
+		_salvaje_ahora = true
+		_g_rival = {}
+		_cola = []
+		var ms0: int = int(mochila.get("esfera", 0))
+		combate(sv[0], int(sv[2]) + 6, _centro_pasto(), null)
+		await _esperar_estado("combate")
+		await m.wait(1.0)
+		foto.call("c_alfa")
+		await _pelear_bot()
+		await _avanzar_dialogos("mundo")
+		print("grieta: alfa terminado, equipo=", equipo.size(), " esferas ", ms0, "->", mochila.get("esfera", 0), " bolsa=", gear.bolsa.size())
+		# un cofre
+		if not m.L.objetos.is_empty():
+			var o: Dictionary = m.L.objetos[0]
+			P.at(Vector2(o.x, o.y))
+			_hablar({"tipo": "objeto", "o": o})
+			await _avanzar_dialogos("mundo")
+			print("grieta: cofre ", o.item, " x", o.n, " -> ", mochila.get(o.item, 0))
+	if int(G.piso) < 3:
+		var f: Vector2 = Vector2(m.L.lejos[0], m.L.lejos[1])
+		for d in [Vector2(0, 1), Vector2(0, -1), Vector2(1, 0), Vector2(-1, 0)]:
+			if _libre(f + d):
+				P.at(f + d)
+				break
+		await m.wait(0.3)
+		await _ir(f, 3.0)
+		return   # el disparador lleva al piso siguiente (y el bot sigue allí)
+	# fondo: el alfa colosal
+	var jefe: Actor = m.A.get("dng_boss")
+	P.at(jefe.position / Main.T + Vector2(0, 1.4))
+	P.face("espalda")
+	await m.wait(1.0)
+	foto.call("d_jefe")
+	for k in ORDEN_ESFERAS:   # se le vence peleando, sin atraparlo
+		mochila.erase(k)
+	nivel_yo = maxi(nivel_yo, 40)
+	_hablar({"tipo": "persona", "g": _g("dng_boss"), "a": jefe})
+	await _avanzar_dialogos("combate")
+	await m.wait(1.5)
+	foto.call("e_jefe_pelea")
+	await _pelear_bot()
+	var t := 0.0
+	while estado != "mundo" and t < 40.0:
+		m.ui.avanzar()
+		await m.wait(0.5)
+		t += 0.5
+		if estado == "combate":
+			await _pelear_bot()
+	foto.call("f_portal")
+	print("grieta: jefe vencido=", flags.get("dng_boss_%d" % (int(G.semilla) + 303), false), " grietas=", stats.get("grietas", 0), " bolsa=", gear.bolsa.size(), " mochila=", mochila)
+	# equipa lo mejor de la bolsa y abre la pantalla de equipo
+	_abrir_menu()
+	await m.wait(0.5)
+	_menu._elegir_pausa("gear")
+	if not gear.bolsa.is_empty():
+		_menu._gequipar(0)
+	await m.wait(0.8)
+	foto.call("g_equipo")
+	_menu._cerrar()
+	await m.wait(0.6)
+	_armar_yo()
+	print("grieta: con equipo atk=%.2f def=%.2f max=%d velx=%.2f" % [yo.atk, yo.def, yo.max, yo.velx])
+	# al portal
+	var pj: Vector2 = jefe.position / Main.T
+	P.at(pj + Vector2(0, 1.0))
+	await m.wait(0.3)
+	await _ir(Vector2(floor(pj.x) + 0.5, floor(pj.y) + 0.5), 3.0)
+
+func _lider_id() -> String:
+	for g in m.L.get("gente", []):
+		if String(g.get("guion", "")).begins_with("leader"):
+			return g.id
+	return ""
+
+func _g_guion(gn: String) -> String:
+	for g in m.L.get("gente", []):
+		if g.get("guion", "") == gn:
+			return g.id
+	return ""
+
 ## BOT=todos: pasa por los 51 mapas, saca una foto de cada uno y camina un poco (busca errores)
 func _bot_todos() -> void:
 	var ids: Array = []
