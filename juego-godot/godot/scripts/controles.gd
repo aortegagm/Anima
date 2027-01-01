@@ -159,6 +159,20 @@ func _draw() -> void:
 				draw_string_outline(f, b[1] + Vector2(-r - 40, r + 34), txt, HORIZONTAL_ALIGNMENT_CENTER, r * 2 + 80, 26, 6, Color(0, 0, 0, 0.8))
 				draw_string(f, b[1] + Vector2(-r - 40, r + 34), txt, HORIZONTAL_ALIGNMENT_CENTER, r * 2 + 80, 26, Color(1, 1, 1, 0.9))
 			continue
-		var fs := 26 if txt.length() > 9 else 30
-		draw_string_outline(f, b[1] + Vector2(-r, 10), txt, HORIZONTAL_ALIGNMENT_CENTER, r * 2, fs, 6, Color(0, 0, 0, 0.8))
-		draw_string(f, b[1] + Vector2(-r, 10), txt, HORIZONTAL_ALIGNMENT_CENTER, r * 2, fs, Color.WHITE)
+		# el nombre entero, nunca cortado: si no cabe en una línea va en dos, y si aún no cabe, más chico
+		var ancho_max := r * 2.0 - 14.0
+		var lineas: Array = [txt]
+		var fs := 30
+		if f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > ancho_max and txt.contains(" "):
+			var cut := txt.find(" ", txt.length() / 2 - 2)
+			if cut < 0:
+				cut = txt.rfind(" ")
+			lineas = [txt.substr(0, cut), txt.substr(cut + 1)]
+		for ln in lineas:
+			while fs > 18 and f.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > ancho_max:
+				fs -= 2
+		var y0 := 10.0 - (lineas.size() - 1) * fs * 0.5
+		for i in lineas.size():
+			var pos: Vector2 = b[1] + Vector2(-r, y0 + i * fs)
+			draw_string_outline(f, pos, lineas[i], HORIZONTAL_ALIGNMENT_CENTER, r * 2, fs, 6, Color(0, 0, 0, 0.8))
+			draw_string(f, pos, lineas[i], HORIZONTAL_ALIGNMENT_CENTER, r * 2, fs, Color.WHITE)

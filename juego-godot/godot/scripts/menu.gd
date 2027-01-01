@@ -35,7 +35,7 @@ static var _glifos := {}
 static var _tex := {}
 static var _cuero: Texture2D
 static var _puntos: Texture2D        # fondo de la vitrina (antes ~1600 rectángulos por cuadro)
-static var _cuadros: Texture2D       # mosaico del fondo de la ficha
+static var _cuadros := {}            # mosaicos de fondo (uno por par de colores)
 static var ESP := {}                 # datos de las especies (número, estadísticas, descripción, evolución)
 
 const TIPOS := {"normal": ["Normal", "NOR"], "fuego": ["Fuego", "FUE"], "agua": ["Agua", "AGU"], "planta": ["Planta", "PLA"],
@@ -611,16 +611,20 @@ func _equipo() -> void:
 # ---------------------------------------------------------------- ficha (Datos / Ataques / Evolución)
 ## mosaico que se desliza (como screenBg del juego): una sola imagen en vez de ~400 rectángulos
 func _fondo_cuadros(c1: String, c2: String) -> void:
-	if not _cuadros:
+	var key := c1 + c2
+	if not _cuadros.has(key):
 		var img := Image.create(458, 272, false, Image.FORMAT_RGBA8)
 		img.fill(Color(c1))
 		for y in range(0, 272, 16):
 			for x in range(0, 458, 16):
 				if ((x + y) / 16) % 2 == 0:
 					img.fill_rect(Rect2i(x, y, 8, 8), Color(c2))
-		_cuadros = ImageTexture.create_from_image(img)
+		_cuadros[key] = ImageTexture.create_from_image(img)
 	var o := fmod(_t * 8.0, 16.0)
-	I(_cuadros, o - 16, o - 16, 458, 272)
+	var ox := _ox
+	_ox = 0.0
+	I(_cuadros[key], o - 16, o - 16, 458, 272)
+	_ox = ox
 
 func _ficha() -> void:
 	var e: Dictionary = j.equipo[clampi(_sel, 0, j.equipo.size() - 1)]
@@ -1520,28 +1524,62 @@ func _codice() -> void:
 	boton("VOLVER", 362, 1, 60, 18, func(): _atras())
 	_ox = 53.0
 
+var _qpag := 0
 func _misiones() -> void:
-	R(0, 0, 426, 240, "#2a2040")
+	_fondo_cuadros("#2a2040", "#30264a")
 	_ox = 53.0
 	caja(4, 4, 312, 20, "dark")
-	T("MISIONES", 160, 10, "#ffffff", 1)
+	T("MISIONES", 14, 10, "#ffe8a0")
+	var hechas := Misiones.LISTA.filter(func(q): return Misiones.estado(j, q) == "done").size()
+	T("Completadas %d/%d" % [hechas, Misiones.LISTA.size()], 306, 10, "#a8a0c8", 2)
 	var L := Misiones.activas(j)
 	if L.is_empty():
-		T("No tienes misiones en curso.", 160, 90, "#c8c0e0", 1)
-		T("Busca a quien tenga un «!» sobre la cabeza,", 160, 106, "#8a82a8", 1)
-		T("o mira el tablón de los Centros Ánima.", 160, 118, "#8a82a8", 1)
-	for k in L.size():
-		var q: Dictionary = L[k]
-		var y: float = 30.0 + k * 46
+		caja(40, 80, 240, 56, "dark")
+		T("No tienes misiones en curso.", 160, 90, "#e8e0f8", 1)
+		T("Busca a quien tenga un «!» sobre la cabeza,", 160, 106, "#a8a0c8", 1)
+		T("o mira el tablón de los Centros Ánima.", 160, 118, "#a8a0c8", 1)
+	var por_pag := 3
+	var pags := maxi(1, ceili(L.size() / float(por_pag)))
+	_qpag = clampi(_qpag, 0, pags - 1)
+	for r in mini(por_pag, L.size() - _qpag * por_pag):
+		var q: Dictionary = L[_qpag * por_pag + r]
+		var y: float = 29.0 + r * 60
 		var ok := Misiones.cumplida(j, q)
-		caja(8, y, 304, 42, "dark")
-		T(("? " if ok else "! ") + q.title, 16, y + 5, "#80e0ff" if ok else "#ffd048")
-		T(Misiones.texto_progreso(j, q), 304, y + 5, "#c8c0e0", 2)
-		var tx: String = ("Listo: vuelve con %s." % Misiones.QUIEN.get(q.giver, "quien lo pidió")) if ok else q.text
-		T(partir(tx, 290)[0], 16, y + 17, "#ffffff")
-		T("Pide: %s" % Misiones.QUIEN.get(q.giver, "Vecino"), 16, y + 29, "#8a82a8")
-	var hechas := Misiones.LISTA.filter(func(q): return Misiones.estado(j, q) == "done").size()
-	T("Completadas: %d de %d" % [hechas, Misiones.LISTA.size()], 160, 200, "#8a82a8", 1)
+		caja(8, y, 304, 56, "light")
+		R(10, y + 2, 3, 52, "#50c070" if ok else "#e0a030")
+		T(q.title, 18, y + 5, "#2a2236")
+		var prog := Misiones.texto_progreso(j, q)
+		T(prog, 304, y + 5, "#3a8a40" if ok else "#8a6a30", 2)
+		var tx: String = ("¡Listo! Vuelve con %s." % Misiones.QUIEN.get(q.giver, "quien lo pidió")) if ok else q.text
+		var ls := partir(tx, 280)
+		for i in mini(2, ls.size()):
+			T(ls[i], 18, y + 15 + i * 9, "#3a8a40" if ok else "#4a4058")
+		# barra de avance (las de «lleva tal cosa» se miden con lo que tienes en la mochila)
+		var f := 1.0 if ok else 0.0
+		if not ok and q.has("prog"):
+			var pr := Misiones.progreso(j, q)
+			f = float(pr[0]) / maxf(1.0, pr[1])
+		elif not ok and q.has("deliver"):
+			var tot := 0.0
+			var ten := 0.0
+			for k in q.deliver:
+				tot += int(q.deliver[k])
+				ten += mini(int(q.deliver[k]), int(j.mochila.get(k, 0)))
+			f = ten / maxf(1.0, tot)
+		barra(18, y + 48, 110, 3, f, "#50c070" if ok else "#e0a030", "#d8ccb4")
+		T("Pide: %s" % Misiones.QUIEN.get(q.giver, "Vecino"), 304, y + 45, "#8a7a9a", 2)
+		var rw: Dictionary = q.get("reward", {})
+		var premio: Array = []
+		if rw.has("money"):
+			premio.append("$%d" % int(rw.money))
+		for k in rw.get("items", {}):
+			premio.append("%s ×%d" % [Jugar.nombre_objeto(k), int(rw.items[k])])
+		if not premio.is_empty():
+			T("Premio: " + ", ".join(premio), 18, y + 35, "#a07020")
+	if pags > 1:
+		T("%d/%d" % [_qpag + 1, pags], 160, 214, "#c8c0e0", 1)
+		boton("◀", 110, 210, 24, 16, func(): _qpag = posmod(_qpag - 1, pags))
+		boton("▶", 186, 210, 24, 16, func(): _qpag = posmod(_qpag + 1, pags))
 	boton("VOLVER", 256, 216, 56, 18, func(): _atras())
 
 # ---------------------------------------------------------------- equipamiento del entrenador
