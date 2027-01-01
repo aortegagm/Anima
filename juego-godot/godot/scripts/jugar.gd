@@ -1227,8 +1227,8 @@ var _hp_yo := -1              # vida que le queda a tu ánima entre combates (-1
 var _entrenador: Actor = null
 var _rival_actor: Actor = null
 var _cx := Vector2.ZERO       # centro del anillo (px)
-const RX := 204.0   # arena algo más amplia (antes 170 × 62)
-const RY := 74.0
+const RX := 182.0   # media anchura de la arena (rectangular, pedido de Alejandro; antes un óvalo 204 × 74)
+const RY := 64.0
 
 ## los 4 ataques de una especie (los de siempre, o los que eligió en la Constelación)
 func movs_de(k: String) -> Array:
@@ -1276,6 +1276,7 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	comp.at(centro + Vector2(-2.7, 0.2))
 	comp.view = "lado"
 	comp.appear = 0.0
+	comp.visible = true   # en combate tu ánima siempre está (antes de la historia podía seguir oculta)
 	if entrenador:
 		entrenador.at(centro + Vector2(5.9, 0.1))
 		entrenador.face("izq")
@@ -1296,7 +1297,7 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 		ri.max = int(ri.max * (1.6 if not _jefe_grieta.is_empty() else 1.1))
 		ri.hp = ri.max
 		ri.nombre = ri.nombre + " alfa"
-		ri.escala = 1.35 if _jefe_grieta.is_empty() else 1.5
+		ri.escala = 1.15 if _jefe_grieta.is_empty() else 1.3   # antes 1,35 / 1,5: el alfa tapaba media arena
 		_rival_actor.px_scale *= ri.escala
 		_rival_actor.aura = Color(1.0, 0.12, 0.25, 0.8)
 	ri.strafe = -1.0
@@ -1524,13 +1525,13 @@ func _mover(f: Dictionary, v: Vector2, dt: float) -> void:
 		elif a.action != "reposo":
 			a.play("reposo")
 
-## Los pies quedan dentro del óvalo con margen para el cuerpo (antes el límite era más grande que
-## el óvalo dibujado y las ánimas se salían un poco)
-const MARGEN := Vector2(34, 12)
+## Los pies quedan dentro del rectángulo dibujado, con margen para el cuerpo (ancho a los lados,
+## poco arriba y abajo), así ninguna ánima asoma fuera del borde
+const MARGEN := Vector2(30, 10)
 func _dentro(p: Vector2) -> Vector2:
-	var e := (p - _cx) / (Vector2(RX, RY) - MARGEN)
-	if e.length() > 1.0:
-		p = _cx + e.normalized() * (Vector2(RX, RY) - MARGEN)
+	var lim := Vector2(RX, RY) - MARGEN
+	p.x = clampf(p.x, _cx.x - lim.x, _cx.x + lim.x)
+	p.y = clampf(p.y, _cx.y - lim.y, _cx.y + lim.y)
 	if _arena_muros:   # cuevas y grietas: tampoco se meten en las paredes (vuelven hacia el centro)
 		var k := 0
 		while k < 12 and not _pisable(p):
@@ -1741,14 +1742,14 @@ func _acercarse(f: Dictionary, o: Dictionary) -> void:
 	var a: Actor = f.a
 	var t := 0.0
 	a.play("correr", false, 18.0)
-	while t < 0.35:
+	while t < 0.35 and is_inside_tree():
 		var d: Vector2 = o.a.position - a.position
 		if absf(d.x) < 44.0 and absf(d.y) < 14.0:
 			break
 		var meta: Vector2 = o.a.position + Vector2(-38.0 if d.x > 0 else 38.0, 0)
 		a.position = _dentro(a.position.move_toward(meta, 520.0 * get_process_delta_time()))
 		t += get_process_delta_time()
-		await m.get_tree().process_frame
+		await Engine.get_main_loop().process_frame
 
 ## main.gd pasa aquí los golpes de los ataques
 func _tal(f: Dictionary, k: String) -> int:
@@ -1886,11 +1887,11 @@ func _atrapar() -> void:
 	var esfera = m.fx3._bill("fx_glow", Color(1, 0.35, 0.3, 1), 0.7)
 	m.fx3.add_child(esfera)
 	var t := 0.0
-	while t < 0.5:
+	while t < 0.5 and is_inside_tree():
 		t += get_process_delta_time()
 		var k := clampf(t / 0.5, 0.0, 1.0)
 		esfera.position = a3.lerp(b3, k) + Vector3(0, sin(k * PI) * 1.6, 0)
-		await m.get_tree().process_frame
+		await Engine.get_main_loop().process_frame
 	m.fx3.glow(b3, Color(1, 0.4, 0.35, 1), 1.2, 0.2, 1.6)
 	m.sfx("aparece", -5.0)
 	var tw: Tween = m.create_tween()
@@ -2288,8 +2289,6 @@ func _centro_abierto(p: Vector2) -> Vector2:
 			var n := 0
 			for yy in range(int(-ry), int(ry) + 1):
 				for xx in range(int(-rx), int(rx) + 1):
-					if (xx * xx) / (rx * rx) + (yy * yy) / (ry * ry) > 1.0:
-						continue
 					var x := int(c.x) + xx
 					var y := int(c.y) + yy
 					if y >= 0 and y < m.L.rows.size() and x >= 0 and x < String(m.L.rows[y]).length() and libres.contains(String(m.L.rows[y])[x]):
@@ -2315,13 +2314,13 @@ func _ir(dest: Vector2, tope := 8.0) -> void:
 			break
 		ctl.dir = d.normalized()
 		t += get_process_delta_time()
-		await m.get_tree().process_frame
+		await Engine.get_main_loop().process_frame
 	ctl.dir = Vector2.ZERO
 	print("bot: llegó a ", P.position / Main.T, " (quería ", dest, ") estado ", estado)
 
 func _esperar_estado(e: String) -> void:
 	while estado != e and is_inside_tree():
-		await m.get_tree().process_frame
+		await Engine.get_main_loop().process_frame
 
 func _pelear_bot() -> void:
 	ctl.bot = true
@@ -2329,7 +2328,7 @@ func _pelear_bot() -> void:
 	var n := 0
 	var t := 0.0
 	while (estado == "combate" or estado == "trans") and is_inside_tree():
-		await m.get_tree().process_frame
+		await Engine.get_main_loop().process_frame
 		if estado != "combate" or not activo:
 			continue
 		t += get_process_delta_time()
@@ -2365,6 +2364,21 @@ func _bot() -> void:
 		return
 	if OS.get_environment("BOT") == "grieta":
 		await _bot_grieta()
+		return
+	if OS.get_environment("BOT") == "pantallas":
+		await _bot_pantallas()
+		return
+	if OS.get_environment("BOT") == "ver":   # se para en VER=x,y y deja correr el tiempo (fotos con FOTO_CADA)
+		flags["got_starter"] = true
+		var v := OS.get_environment("VER").split(",")
+		if v.size() == 2:
+			P.at(Vector2(float(v[0]), float(v[1])))
+		var cam := OS.get_environment("CAMINAR").split(",")   # CAMINAR=1,0: camina en esa dirección
+		if cam.size() == 2:
+			ctl.bot = true
+			ctl.dir = Vector2(float(cam[0]), float(cam[1]))
+		await m.wait(float(OS.get_environment("SEG")) if OS.get_environment("SEG") != "" else 10.0)
+		m.get_tree().quit()
 		return
 	await m.wait(3.0)
 	if OS.get_environment("BOT") == "1":
@@ -2437,8 +2451,10 @@ func _bot() -> void:
 		m.get_tree().quit()
 		return
 	if OS.get_environment("BOT") == "ataque":   # un combate corto para ver poses y tamaños (video)
+		flags["got_starter"] = true
 		var rv := OS.get_environment("RIVAL")
 		_salvaje_ahora = true
+		_alfa = OS.get_environment("ALFA") != ""
 		combate(rv if rv != "" else "burbujo", 6, _centro_pasto(), null)
 		await _esperar_estado("combate")
 		var fin := Time.get_ticks_msec() + 16000
@@ -2467,7 +2483,7 @@ func _bot() -> void:
 				ctl.dir = (q - P.position / Main.T).normalized()
 				llamadas.append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 				t += get_process_delta_time()
-				await m.get_tree().process_frame
+				await Engine.get_main_loop().process_frame
 		ctl.dir = Vector2.ZERO
 		llamadas.sort()
 		var r: Dictionary = m.medidor.resumen() if m.medidor else {}
@@ -2496,7 +2512,7 @@ func _bot() -> void:
 		await m.wait(0.8)
 		_boton("b")   # pasa al siguiente
 		while not listo[0]:
-			await m.get_tree().process_frame
+			await Engine.get_main_loop().process_frame
 		print("paseo: diálogo pasado en ", int((Engine.get_process_frames() - t0) / 30.0 * 1000), " ms de juego (sin apretar: ~", int((1.3 + 103 * 0.018 + 103 / 38.0) * 1000), ")")
 		await m.ui.close_dialog()
 		_set_estado("mundo")
@@ -3173,6 +3189,87 @@ func _recorrido() -> void:
 				await m.wait(6.0)
 				m.get_tree().quit()
 
+## BOT=pantallas: arma una partida avanzada y saca una foto de cada pantalla (FOTOS=carpeta)
+func _bot_pantallas() -> void:
+	var dir := OS.get_environment("FOTOS")
+	var solo := OS.get_environment("SOLO")   # SOLO=mapa,codice: solo esas
+	var foto := func(n: String):
+		await m.wait(0.9)
+		if dir != "":
+			m.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, n])
+	flags.merge({"got_starter": true, "got_dex": true, "badge1": true, "badge2": true, "badge3": true, "met_prof": true, "medalla_raiz": true}, true)
+	equipo = [{"k": inicial, "nivel": 24, "exp": 100, "hp": -1, "vinculo": 140},
+		{"k": "fogarzo", "nivel": 22, "exp": 0, "hp": 30, "vinculo": 90}, {"k": "aleton", "nivel": 21, "exp": 0, "hp": -1},
+		{"k": "semillin", "nivel": 12, "exp": 0, "hp": 0}, {"k": "voltin", "nivel": 18, "exp": 0, "hp": -1}, {"k": "guijin", "nivel": 20, "exp": 0, "hp": -1}]
+	caja = [{"k": "rabin", "nivel": 5, "exp": 0, "hp": -1}, {"k": "pipio", "nivel": 7, "exp": 0, "hp": -1}]
+	mochila = {"pocion": 5, "superpocion": 2, "esfera": 12, "superesfera": 3, "baya": 6, "mineral": 4, "hongo_seco": 2, "piedra_retorno": 1, "caramelo": 1, "repelente": 2}
+	dinero = 12450
+	for k in ["rabin", "pipio", "larvita", "hongui", "semillin", "voltin", "guijin", "aleton", "fogarzo", inicial, "umbrin", "burbujo"]:
+		vistos[k] = true
+	for k in ["rabin", "pipio", "semillin", "voltin", "guijin", "aleton", "fogarzo", inicial]:
+		flags["atrapado_" + k] = true
+	for v in ["pueblo_alba", "villa_musgo", "ciudad_roca", "ruta1", "ruta2", "ruta3", "bosque"]:
+		visitados[v] = true
+	misiones = {"q_grieta": "active", "q_bayas": "done", "q_hierba": "active"}
+	if gear.bolsa.is_empty():
+		for i in 4:
+			gear.bolsa.append(Botin.al_azar(20 + i * 3, 0.5, i, int(gear.sig) + i))
+		gear.sig = int(gear.sig) + 4
+	await m.wait(1.5)
+	var pants := ["pausa", "equipo", "ficha", "mochila", "gear", "misiones", "codice", "mapa", "tarjeta"]
+	for p in pants:
+		if solo != "" and not p in solo.split(","):
+			continue
+		_abrir_menu()
+		await m.wait(0.4)
+		if p == "ficha":
+			_menu._sel = 0
+			_menu.pant = "ficha"
+		elif p != "pausa":
+			_menu._elegir_pausa(p)
+		await foto.call(p)
+		if p in ["codice", "mapa", "mochila", "equipo", "ficha", "gear"]:   # otra foto con otra selección
+			_menu._input_fake_mover()
+			await foto.call(p + "_2")
+		if p == "ficha":
+			_menu._input_fake_mover()
+			await foto.call(p + "_3")
+		_menu._cerrar()
+		await m.wait(0.5)
+	if solo == "" or "constelacion" in solo.split(","):
+		_abrir_menu()
+		await m.wait(0.4)
+		_menu.abrir_constelacion()
+		await foto.call("constelacion")
+		if _menu._const:
+			var cst = _menu._const
+			for vez in 4:   # activa algunos nodos para ver cómo lucen
+				for n in cst.B.nodes:
+					if cst._estado(n) == "ok":
+						cst.elegir(n.id)
+						cst.activar_elegido()
+						await m.wait(0.5)
+						break
+			await foto.call("constelacion_act")
+			_menu._const._mover(1, 0)
+			await foto.call("constelacion_2")
+			_menu._const._atras()
+		await m.wait(0.6)
+		if _menu:
+			_menu._cerrar()
+		await m.wait(0.5)
+	for q in ["tienda", "taller", "altar", "pc"]:
+		if solo != "" and not q in solo.split(","):
+			continue
+		Historia.abrir_menu(self, q, ["pocion", "superpocion", "esfera", "superesfera", "repelente"])
+		await foto.call(q)
+		for ch in ctl.get_parent().get_children():
+			if ch is Menu:
+				ch._cerrar()
+		await m.wait(0.6)
+	print("pantallas: listo")
+	m.get_tree().quit()
+
 func _lider_id() -> String:
 	for g in m.L.get("gente", []):
 		if String(g.get("guion", "")).begins_with("leader"):
@@ -3347,5 +3444,5 @@ func _avanzar_dialogos(hasta: String) -> void:
 			await m.wait(0.9)
 			if m.ui.dlg_on:
 				_boton("a")
-		await m.get_tree().process_frame
+		await Engine.get_main_loop().process_frame
 		t += get_process_delta_time()

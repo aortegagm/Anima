@@ -181,7 +181,7 @@ func _cast() -> void:
 				var cr = g.criatura
 				var an := actor(g.id, "animas", String(cr[0] if cr is Array else cr), Vector2(g.x, g.y), g.vista)
 				if g.id == "dng_boss":
-					an.px_scale *= 1.6
+					an.px_scale *= 1.35
 					an.aura = Color(1.0, 0.12, 0.25, 0.8)
 				else:
 					an.px_scale *= 1.25
@@ -258,11 +258,23 @@ func _revisar_choques() -> void:
 					_choques[key] = true
 					print("CHOQUE t=%.1f %s pos=(%.2f, %.2f)" % [Time.get_ticks_msec() / 1000.0, key, p.x, p.y])
 
+static var _foto_n := 0
+var _foto_t := 0.0
+var _foto_cada := float(OS.get_environment("FOTO_CADA")) if OS.get_environment("FOTO_CADA") != "" else 0.0
 func _process(dt: float) -> void:
+	if _foto_cada > 0.0:   # FOTO_CADA=2 FOTOS=carpeta: una foto cada 2 s (para revisar sin grabar video)
+		_foto_t += dt
+		if _foto_t >= _foto_cada:
+			_foto_t = 0.0
+			_foto_n += 1
+			get_viewport().get_texture().get_image().save_png("%s/f%03d.png" % [OS.get_environment("FOTOS"), _foto_n])
 	if OS.get_environment("CHOQUES") != "":
 		_revisar_choques()
 	if cam_fight and ign and bur:
-		cam_target = (ign.position + bur.position) * 0.5 + Vector2(0, -14)
+		# la arena (rectangular) se ve entera: la cámara queda en su centro y solo se inclina un poco
+		# hacia donde están las ánimas
+		var medio := (ign.position + bur.position) * 0.5
+		cam_target = arena_c * T + (medio - arena_c * T) * 0.15 + Vector2(0, -14)
 	elif cam_follow:
 		cam_target = cam_follow.position + Vector2(0, -16)
 	cam.position = cam.position.lerp(cam_target, 1.0 - exp(-cam_speed * dt))
@@ -273,31 +285,71 @@ func _process(dt: float) -> void:
 		cam_off = Vector2.ZERO
 	mundo.aim(cam.position, cam_off)
 	world.transform = mundo.overlay()
+	var antes := arena_on
 	arena_on = move_toward(arena_on, 1.0 if arena_visible else 0.0, dt * 2.0)
 	arena.queue_redraw()
+	if arena_on != antes or (arena_on > 0.0 and Engine.get_process_frames() % 30 == 0):
+		# lo que tapa la arena se desvanece (shaders sprite3d y sprite3d_lote); hacia el sur se
+		# agranda porque lo alto de adelante tapa a las ánimas del borde de abajo
+		var rx := Jugar.RX / T.x + 0.6
+		var ry := Jugar.RY / T.y
+		RenderingServer.global_shader_parameter_set("arena_zona", Vector4(arena_c.x - rx, arena_c.y - ry - 0.6, arena_c.x + rx, arena_c.y + ry + 2.6))
+		RenderingServer.global_shader_parameter_set("arena_fade", ease(arena_on, 0.6))
 
 var arena_visible := false
 
 func _draw_arena() -> void:
 	if arena_on <= 0.0:
 		return
-	var c := arena_c * T
-	var rx := Jugar.RX * arena_on   # el mismo borde que limita a las ánimas (jugar.gd)
-	var ry := Jugar.RY * arena_on
-	var n := 64
-	var t := Time.get_ticks_msec() / 1000.0
-	for i in n:
-		if i % 2 == 0:
-			continue
-		var a0 := TAU * i / n + t * 0.15
-		var p := c + Vector2(cos(a0) * rx, sin(a0) * ry)
-		arena.draw_rect(Rect2(p.round(), Vector2(3, 2)), Color(1, 1, 1, 0.55 * arena_on))
+	# arena rectangular: fondo apenas oscurecido, borde doble con esquinas marcadas, línea central y
+	# puntos que recorren el borde (el mismo borde que limita a las ánimas, jugar.gd)
+	var c := (arena_c * T).round()
+	var k := ease(arena_on, 0.5)
+	var hx := Jugar.RX * k
+	var hy := Jugar.RY * k
+	var r := Rect2(c - Vector2(hx, hy), Vector2(hx, hy) * 2.0)
+	var al := arena_on
+	arena.draw_rect(r, Color(0.05, 0.08, 0.12, 0.16 * al))
+	arena.draw_rect(r, Color(1, 0.96, 0.78, 0.55 * al), false, 1.0)
+	arena.draw_rect(r.grow(-4), Color(1, 1, 1, 0.16 * al), false, 1.0)
+	# esquinas: escuadras más gruesas
+	var e := 14.0
+	var col := Color(1, 0.9, 0.55, 0.95 * al)
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			var q := c + Vector2(hx * sx, hy * sy)
+			arena.draw_line(q, q - Vector2(e * sx, 0), col, 2.0)
+			arena.draw_line(q, q - Vector2(0, e * 0.6 * sy), col, 2.0)
+	# línea central y círculo chico al medio
+	arena.draw_line(c + Vector2(0, -hy + 3), c + Vector2(0, hy - 3), Color(1, 1, 1, 0.22 * al), 1.0)
 	var pts := PackedVector2Array()
-	for i in 33:
-		var a := TAU * i / 32.0
-		pts.append((c + Vector2(cos(a) * (rx - 6), sin(a) * (ry - 3))).round())
-	arena.draw_polyline(pts, Color(1, 0.95, 0.7, 0.18 * arena_on), 1.0)
-	arena.draw_line((c + Vector2(0, -ry + 6)).round(), (c + Vector2(0, ry - 6)).round(), Color(1, 1, 1, 0.22 * arena_on), 1.0)
+	for i in 25:
+		var a := TAU * i / 24.0
+		pts.append(c + Vector2(cos(a) * 16.0, sin(a) * 7.0) * k)
+	arena.draw_polyline(pts, Color(1, 1, 1, 0.22 * al), 1.0)
+	# puntos que recorren el perímetro
+	var per := 4.0 * (hx + hy)
+	var t := fmod(Time.get_ticks_msec() / 1000.0 * 24.0, 24.0)
+	var d := t
+	while d < per:
+		arena.draw_rect(Rect2(_borde_rect(c, hx, hy, d).round() - Vector2(1, 1), Vector2(2, 2)), Color(1, 1, 1, 0.5 * al))
+		d += 24.0
+
+## punto del borde del rectángulo a la distancia d (recorrido en el sentido del reloj desde arriba a la izquierda)
+func _borde_rect(c: Vector2, hx: float, hy: float, d: float) -> Vector2:
+	var w := hx * 2.0
+	var h := hy * 2.0
+	var o := c - Vector2(hx, hy)
+	if d < w:
+		return o + Vector2(d, 0)
+	d -= w
+	if d < h:
+		return o + Vector2(w, d)
+	d -= h
+	if d < w:
+		return o + Vector2(w - d, h)
+	d -= w
+	return o + Vector2(0, h - d)
 
 func wait(s: float) -> void:
 	if not is_inside_tree():   # la escena ya se cambió (otro mapa): no hay a quién esperar
@@ -756,12 +808,12 @@ func _hops(a: Actor, n: int, h: float) -> void:
 ## Lanza cada parte de los ataques por separado, 3 veces cada una, y mide el cuadro más lento
 ## que viene después. Así se ve en el celular qué parte exacta da el tirón.
 func _medir(f: Callable) -> float:
-	await get_tree().process_frame
+	await Engine.get_main_loop().process_frame
 	var ult := Time.get_ticks_usec()
 	f.call()
 	var peor := 0.0
 	for i in 25:
-		await get_tree().process_frame
+		await Engine.get_main_loop().process_frame
 		var ahora := Time.get_ticks_usec()
 		peor = maxf(peor, (ahora - ult) / 1000.0)
 		ult = ahora

@@ -118,6 +118,16 @@ func _cerrar() -> void:
 	cerrado.emit()
 	queue_free()
 
+## jugador automático (fotos de pantallas): elige otra cosa en la pantalla actual
+func _input_fake_mover() -> void:
+	match pant:
+		"mochila": _bolsillo = (_bolsillo + 1) % BOLSILLOS.size(); _obj = 1
+		"equipo": _sel = 2
+		"ficha": _pag = (_pag + 1) % 3
+		"codice": _csel = 4
+		"mapa": _msel = "ciudad_roca"
+		"gear": _gsel = 0
+
 ## compatibilidad con el jugador automático
 func _mostrar(k: String) -> void:
 	_popup = []
@@ -650,7 +660,7 @@ func _ficha() -> void:
 		T("%d de %d" % [_sel + 1, j.equipo.size()], 58, 210, "#a098a8", 1)
 	T("Nº%03d" % int(esp.get("id", 0)), 12, 130, "#5a5068")
 	T(info[0], 12, 142, "#2a2236")
-	T("%s  Nv %d" % [info[0], e.nivel], 12, 154, "#5a5068")
+	T("Nv %d" % e.nivel, 12, 154, "#5a5068")
 	for i in info[1].size():
 		insignia(info[1][i], 12 + i * 33, 168)
 	var x0 := 118.0
@@ -736,7 +746,7 @@ func _ficha() -> void:
 		var a := ""
 		if not evo.is_empty():
 			a = evo[0]
-			txt = "Evoluciona a %s al Nv %d. (En el juego es al Nv 16; en esta prueba, antes.)" % [_nombre(a), evo[1]]
+			txt = "Evoluciona a %s al Nv %d." % [_nombre(a), evo[1]]
 		elif esp.get("evo") is Dictionary and esp.evo.has("to"):
 			a = esp.evo.to
 			txt = "Evoluciona a %s al Nv %d." % [_nombre(a), int(esp.evo.lv)]
@@ -1155,7 +1165,7 @@ func _altar() -> void:
 		D(cuadro(f.to, 0.0), 21, y + 16, 16, Color.WHITE if con else Color(0.16, 0.12, 0.26))
 		T(Quimeras.esp(f.to).name if con else "???", 40, y, ("#ffffff" if sel else "#d8c8f0") if con else "#5a4a78")
 		var st: String = "Receta oculta" if not con else ("¡Lista!" if ck.lista else ("Creada" if hecha else "Nv %d+" % int(f.lv)))
-		T(st, 40, y + 8, ("#80ff90" if int(_t * 3) % 2 else "#50d070") if con and ck.lista else "#7a6a98")
+		T(st, 40, y + 9, ("#80ff90" if int(_t * 3) % 2 else "#50d070") if con and ck.lista else "#7a6a98")
 		if hecha:
 			T("★", 136, y, "#ffd048", 2)
 		if f.has("time"):
@@ -1246,12 +1256,21 @@ func _taller() -> void:
 		var ok := Recoleccion.puede_hacer(j, r)
 		R(8, y, 304, 18, "#fff8e0" if i == _rsel else ("#f4eee2" if i % 2 == 0 else "#ebe4d6"))
 		I(icono_obj(r.out), 10, y + 1, 16, 16)
-		T("%s ×%d" % [obj(r.out)[0], int(r.qty)], 30, y + 2, "#2a2236" if ok else "#9a90a8")
-		var nx := 30.0
+		T("%s ×%d" % [obj(r.out)[0], int(r.qty)], 30, y + 6, "#2a2236" if ok else "#9a90a8")
+		if ok:
+			T("✓", 306, y + 6, "#3a8a40", 2)
+		var nx := 128.0
+		var largo := 0
+		for k in r.need:
+			largo += ancho("%s %d/%d" % [obj(k)[0], int(j.mochila.get(k, 0)), int(r.need[k])]) + 8
+		var corto := largo > 168   # no cabe con nombres: ícono y cantidad
 		for k in r.need:
 			var tiene := int(j.mochila.get(k, 0))
-			var tx := "%s %d/%d" % [obj(k)[0], tiene, int(r.need[k])]
-			T(tx, nx, y + 10, "#3a8a40" if tiene >= int(r.need[k]) else "#c04848")
+			var tx: String = ("%d/%d" if corto else String(obj(k)[0]) + " %d/%d") % [tiene, int(r.need[k])]
+			if corto:
+				I(icono_obj(k), nx, y + 3, 12, 12)
+				nx += 13
+			T(tx, nx, y + 6, "#3a8a40" if tiene >= int(r.need[k]) else "#c04848")
 			nx += ancho(tx) + 8
 		var ii: int = i
 		Z(8, y, 304, 18, func():
@@ -1273,65 +1292,133 @@ func P(pts: Array, col) -> void:
 		v.append(Vector2((_ox + p[0]) * S, p[1] * S))
 	draw_colored_polygon(v, Color(col))
 
+static var _nube: Texture2D
+## nube de niebla: opaca casi hasta el borde y luego se desvanece
+static func nube() -> Texture2D:
+	if _nube == null:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.85), Color(1, 1, 1, 0)])
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(1.0, 0.5)
+		t.width = 128
+		t.height = 128
+		_nube = t
+	return _nube
+
+## casita del mapa: paredes claras, techo del color del pueblo y una puerta
+func _casita(x: float, y: float, techo: Color, seen: bool) -> void:
+	R(x - 3, y - 1, 7, 5, "#2a2236")
+	R(x - 2, y, 5, 3, "#f4ead4" if seen else "#c8c0d0")
+	R(x, y + 1, 1, 2, "#6a4a30")
+	P([[x - 5, y], [x + 5, y], [x + 3, y - 4], [x - 3, y - 4]], "#2a2236")
+	P([[x - 4, y - 1], [x + 4, y - 1], [x + 2, y - 3], [x - 2, y - 3]], techo)
+	R(x - 2, y - 3, 3, 1, techo.lightened(0.35))
+
 func _mapa() -> void:
 	var D: Dictionary = Region.D
 	var aqui := Region.de(j.mapa)
 	if _msel == "" or not D.nodes.has(_msel):
 		_msel = aqui if aqui != "" else "pueblo_alba"
-	R(0, 0, 426, 240, "#3a6aa8")
+	# el dibujo de la región (tools/mapa_region.py); encima, lo que cambia según tu avance
+	_ox = 0.0
+	I(tex("mapa_region"), 0, 0, 426, 240)
+	for i in 26:   # brillos del mar que van y vienen
+		var f := sin(_t * 1.6 + i * 2.3)
+		if f > 0.55:
+			var wx := fmod(i * 71.0 + _t * 3.0, 426.0)
+			var wy := float((i * 43) % 240)
+			if wx < 60 or wx > 360 or wy > 205 or wy < 12:
+				R(wx, wy, 3, 1, Color(0.85, 0.95, 1, (f - 0.55) * 1.6))
+	var glow := Constelacion.glow()
+	for i in 3:   # sombras de nubes que cruzan despacio
+		var cx := fmod(_t * (5.0 + i * 2.0) + i * 160.0, 560.0) - 70.0
+		I(glow, cx - 50, 40 + i * 60 - 30, 100, 60, Color(0.05, 0.08, 0.2, 0.13))
 	_ox = 53.0
-	for i in 40:   # olas
-		R(fmod(i * 53 + _t * 6.0, 320.0), (i * 37) % 240, 4, 1, "#5a8ac8")
-	var land: Array = D.geo.LAND
-	P(land, "#d8c890")
-	P(land.map(func(p): return [p[0] + (5 if p[0] < 150 else -5), p[1] + (5 if p[1] < 120 else -5)]), "#8ab860")
-	for b in D.geo.BIOMES:   # bosques, montañas, volcán, lago
-		if b.k in ["volcano", "dusk"] and not j.flags.get("chapter1_done", false):
-			continue
-		var c: String = {"forest": "#4a8a3a", "mount": "#8a7a64", "volcano": "#8a4a38", "lake": "#5a8ac8", "dusk": "#7a6a98"}.get(b.k, "#4a8a3a")
-		C(b.x, b.y, b.r * 0.7, Color(Color(c), 0.55))
 	var V: Dictionary = j.visitados
-	for l in D.links:   # caminos
+	var ch1: bool = j.flags.get("chapter1_done", false)
+	var lineas_c := []
+	for l in D.links:   # caminos: borde oscuro y tierra clara; punteados si no los conoces
 		if not (D.nodes.has(l[0]) and D.nodes.has(l[1])) or not Region.visible(j, l[0]) or not Region.visible(j, l[1]):
 			continue
 		var A: Dictionary = D.nodes[l[0]]
 		var B: Dictionary = D.nodes[l[1]]
-		var seen: bool = V.has(l[0]) or V.has(l[1])
-		draw_line(Vector2((_ox + A.x) * S, A.y * S), Vector2((_ox + B.x) * S, B.y * S), Color("#f8f0d0" if seen else "#a8a080"), 3.0 * S / 2.0)
+		var pa := Vector2((_ox + A.x) * S, A.y * S)
+		var pb := Vector2((_ox + B.x) * S, B.y * S)
+		if V.has(l[0]) or V.has(l[1]):
+			draw_line(pa, pb, Color("#5a4428"), 3.2 * S / 2.0)
+			lineas_c.append([pa, pb])
+		else:
+			var n := int(pa.distance_to(pb) / (4.0 * S))
+			for q in n:
+				if q % 2 == 0:
+					draw_line(pa.lerp(pb, float(q) / n), pa.lerp(pb, float(q + 1) / n), Color(0.95, 0.9, 0.75, 0.7), 1.2 * S / 2.0)
+	for lc in lineas_c:
+		draw_line(lc[0], lc[1], Color("#f4e2a8"), 1.6 * S / 2.0)
+	if not ch1:   # lo que falta por descubrir, tapado de niebla (dos capas que se mueven distinto)
+		var nubes := []
+		for id in D.nodes:
+			if not Region.visible(j, id):
+				nubes.append([D.nodes[id].x, D.nodes[id].y, 30.0])
+		for b in D.geo.BIOMES:
+			if b.k in ["volcano", "dusk"]:
+				nubes.append([b.x, b.y, b.r * 1.3 + 8.0])
+		for capa in 2:
+			for i in nubes.size():
+				var nb: Array = nubes[i]
+				var r: float = nb[2]
+				var o := Vector2(sin(_t * (0.3 + capa * 0.2) + i * 1.3) * 5.0, cos(_t * 0.25 + i + capa) * 3.0)
+				I(nube(), nb[0] - r + o.x, nb[1] - r * 0.75 + o.y, r * 2, r * 1.5, Color(0.88, 0.9, 0.97, 0.8 if capa == 0 else 0.45))
 	for id in D.nodes:   # lugares
 		if not Region.visible(j, id):
 			continue
 		var nd: Dictionary = D.nodes[id]
 		var seen: bool = V.has(id)
+		var x: float = nd.x
+		var y: float = nd.y
 		match nd.kind:
 			"town":
-				R(nd.x - 6, nd.y - 6, 12, 12, "#2a2236")
-				R(nd.x - 5, nd.y - 5, 10, 10, D.geo.ROOFS.get(id, "#e85848") if seen else "#8a8098")
-				R(nd.x - 3, nd.y - 3, 4, 2, "#ffffff")
-				var idd: String = id
-				Z(nd.x - 10, nd.y - 10, 20, 20, func():
-					_msel = idd
-					_blip())
-			"cave", "tower":
-				P([[nd.x, nd.y - 7], [nd.x + 7, nd.y + 5], [nd.x - 7, nd.y + 5]], "#2a2236")
-				R(nd.x - 2, nd.y, 4, 5, "#806050" if seen else "#8a8098")
+				var techo := Color(D.geo.ROOFS.get(id, "#e85848")) if seen else Color("#8a8098")
+				R(x - 7, y + 3, 15, 2, Color(0, 0, 0, 0.28))
+				_casita(x - 3, y - 1, techo.darkened(0.15), seen)
+				_casita(x + 3, y + 1, techo, seen)
+			"cave":
+				P([[x - 7, y + 4], [x - 4, y - 4], [x + 1, y - 6], [x + 6, y - 2], [x + 7, y + 4]], "#2a2230")
+				P([[x - 6, y + 3], [x - 3, y - 3], [x + 1, y - 5], [x + 5, y - 2], [x + 6, y + 3]], "#8a7a6a" if seen else "#7a7488")
+				P([[x - 3, y + 3], [x - 2, y - 1], [x + 2, y - 1], [x + 3, y + 3]], "#140e18")
+			"tower":
+				R(x - 4, y + 4, 9, 2, Color(0, 0, 0, 0.28))
+				R(x - 3, y - 6, 6, 11, "#1e1628")
+				R(x - 2, y - 5, 4, 10, "#6a4a90" if seen else "#7a7488")
+				P([[x - 4, y - 6], [x, y - 13], [x + 4, y - 6]], "#1e1628")
+				P([[x - 3, y - 7], [x, y - 12], [x + 3, y - 7]], "#9a6ac0" if seen else "#8a8098")
+				R(x - 1, y - 3, 2, 2, "#ffe080" if int(_t * 2.0) % 2 == 0 else "#c0a040")
 			"forest":
-				for o in [[-5, 0], [3, -3], [2, 4]]:
-					R(nd.x + o[0] - 3, nd.y + o[1] - 3, 7, 7, "#1e4a24")
-					R(nd.x + o[0] - 2, nd.y + o[1] - 2, 5, 5, "#3c8a3a" if seen else "#7a8a7a")
+				C(x, y, 4, "#1e4a24")
+				C(x, y, 3, "#5ab048" if seen else "#8a9a8a")
 			_:
-				R(nd.x - 3, nd.y - 3, 6, 6, "#2a2236")
-				R(nd.x - 2, nd.y - 2, 4, 4, "#f8d048" if seen else "#a8a080")
-	if int(_t * 3.0) % 2 == 0:   # el lugar elegido parpadea
-		var sn: Dictionary = D.nodes[_msel]
-		R(sn.x - 8, sn.y - 8, 16, 2, "#ffd048")
-		R(sn.x - 8, sn.y + 6, 16, 2, "#ffd048")
-		R(sn.x - 8, sn.y - 8, 2, 16, "#ffd048")
-		R(sn.x + 6, sn.y - 8, 2, 16, "#ffd048")
-	if aqui != "" and D.nodes.has(aqui):   # tú estás aquí
+				C(x, y, 3, "#2a2236")
+				C(x, y, 2, "#f8d048" if seen else "#c8c0a0")
+		var idd: String = id
+		Z(x - 10, y - 10, 20, 20, func():
+			_msel = idd
+			_blip())
+	var sn: Dictionary = D.nodes[_msel]   # el lugar elegido: anillo dorado que late
+	var rr := 9.0 + sin(_t * 5.0) * 1.2
+	draw_arc(Vector2((_ox + sn.x) * S, sn.y * S), (rr + 0.6) * S, 0, TAU, 40, Color("#2a2236"), 1.4 * S)
+	draw_arc(Vector2((_ox + sn.x) * S, sn.y * S), rr * S, 0, TAU, 40, Color("#ffd048"), 0.9 * S)
+	if aqui != "" and D.nodes.has(aqui):   # tú estás aquí: alfiler rojo que rebota
 		var h: Dictionary = D.nodes[aqui]
-		var bob := sin(_t * 5.0) * 2.0
-		P([[h.x, h.y - 8 + bob], [h.x - 4, h.y - 15 + bob], [h.x + 4, h.y - 15 + bob]], "#ff4848")
+		var bob := absf(sin(_t * 4.0)) * -3.0
+		R(h.x - 2, h.y - 2, 5, 1, Color(0, 0, 0, 0.3))
+		P([[h.x, h.y - 5 + bob], [h.x - 3, h.y - 11 + bob], [h.x + 3, h.y - 11 + bob]], "#2a1018")
+		C(h.x, h.y - 12 + bob, 4, "#2a1018")
+		C(h.x, h.y - 12 + bob, 3, "#ff4848")
+		C(h.x - 1, h.y - 13 + bob, 1, "#ffb0a0")
+		P([[h.x, h.y - 6 + bob], [h.x - 2, h.y - 10 + bob], [h.x + 2, h.y - 10 + bob]], "#ff4848")
 	# cuadro con el lugar elegido
 	var sel: Dictionary = D.nodes[_msel]
 	var nom: String = Arte.json("res://datos/mapas/%s.json" % _msel).get("nombre", _msel)
@@ -1476,16 +1563,16 @@ func _gear() -> void:
 	T("EQUIPO DEL ENTRENADOR", 12, 9, "#ffe8a0")
 	for i in Botin.RANURAS.size():
 		var sl: Dictionary = Botin.RANURAS[i]
-		var y: float = 26.0 + i * 21
+		var y: float = 25.0 + i * 23
 		var it = j.gear.eq.get(sl.k)
-		caja(6, y, 150, 19, "light" if _gsel != i else "dark")
-		T(sl.name, 11, y + 2, "#8a7a9a" if _gsel != i else "#c8b8e8")
+		caja(6, y, 150, 21, "light" if _gsel != i else "dark")
+		T(sl.name, 11, y + 1.5, "#8a7a9a" if _gsel != i else "#c8b8e8")
 		if it:
-			T(Botin.nombre(it), 11, y + 10, Botin.color(it).darkened(0.35) if _gsel != i else Botin.color(it))
+			T(Botin.nombre(it), 11, y + 11, Botin.color(it).darkened(0.35) if _gsel != i else Botin.color(it))
 		else:
-			T("—", 11, y + 10, "#b0a8c0")
+			T("vacío", 11, y + 11, "#b0a8c0")
 		var ii: int = i
-		Z(6, y, 150, 19, func():
+		Z(6, y, 150, 21, func():
 			_blip()
 			_gsel = ii
 			if j.gear.eq.has(Botin.RANURAS[ii].k):
@@ -1502,12 +1589,12 @@ func _gear() -> void:
 		lin.append(Botin.texto({"k": "tipo", "t": k, "v": t.tipo[k]}))
 	for u in t.uniq:
 		lin.append("★ " + u.capitalize())
-	caja(6, 154, 150, 82, "dark")
-	T("Para todas tus ánimas:", 11, 158, "#ffd048")
-	for i in mini(lin.size(), 12):
-		T(lin[i], 11 + (i % 2) * 72, 168 + (i / 2) * 11, "#e8e0f8")
+	caja(6, 165, 150, 71, "dark")
+	T("Para todas tus ánimas:", 11, 169, "#ffd048")
+	for i in mini(lin.size(), 10):
+		T(lin[i], 11 + (i % 2) * 72, 180 + (i / 2) * 11, "#e8e0f8")
 	if lin.is_empty():
-		T("Nada equipado todavía.", 11, 170, "#a898c0")
+		T("Nada equipado todavía.", 11, 181, "#a898c0")
 	# bolsa (derecha)
 	var b: Array = j.gear.bolsa
 	caja(162, 4, 258, 18, "dark")
@@ -1556,7 +1643,9 @@ func _gear() -> void:
 			for i in mini(2, ls.size()):
 				T(ls[i], 168, 192 + i * 10, "#a05a10")
 	else:
-		T("Toca una pieza para verla, equiparla, reforjarla o desmontarla.", 168, 178, "#8a7a9a")
+		var lh := partir("Toca una pieza para verla, equiparla, reforjarla o desmontarla.", 244)
+		for i in lh.size():
+			T(lh[i], 168, 176 + i * 10, "#8a7a9a")
 	boton("SALIR", 362, 220, 56, 16, func(): _atras())
 
 func _gequipar(i: int) -> void:

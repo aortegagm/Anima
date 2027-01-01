@@ -441,8 +441,10 @@ func pies(a: Actor) -> Vector3:
 	return mundo.to3(a.position + a.slide + a.empuje)
 
 func _frame() -> float:
+	if not is_inside_tree():   # la escena ya cambió: devuelve un salto grande para que el efecto termine
+		return 999.0
 	await get_tree().process_frame
-	return get_process_delta_time()
+	return get_process_delta_time() if is_inside_tree() else 999.0
 
 # ---------------------------------------------------------------- golpes comunes
 func explosion(p: Vector3, s := 1.0) -> void:

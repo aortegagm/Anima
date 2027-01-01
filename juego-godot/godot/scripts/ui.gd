@@ -132,10 +132,10 @@ func say(who: String, text: String, hold := 1.3) -> void:
 			_pasar = false
 			dlg_shown = text.length()
 			break
-		await get_tree().process_frame
+		await Engine.get_main_loop().process_frame
 	var espera := hold + text.length() * 0.018
 	while espera > 0.0 and not _pasar:
-		await get_tree().process_frame
+		await Engine.get_main_loop().process_frame
 		espera -= get_process_delta_time()
 	_pasar = false
 
@@ -164,7 +164,7 @@ func preguntar(who: String, text: String, ops: Array) -> int:
 		await get_tree().create_timer(0.6).timeout
 		_op_elegida = 0
 	while _op_elegida < 0:
-		await get_tree().process_frame
+		await Engine.get_main_loop().process_frame
 	var r := _op_elegida
 	opciones = []
 	_op_rects = []

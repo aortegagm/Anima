@@ -74,6 +74,7 @@ func sprite_mat(t: Texture2D, tint := Color.WHITE, flip := false) -> ShaderMater
 		m.set_shader_parameter("tex", t)
 		m.set_shader_parameter("tint", tint)
 		m.set_shader_parameter("flip", flip)
+		m.set_shader_parameter("decor", true)
 		_mats[k] = m
 	return _mats[k]
 
@@ -149,6 +150,7 @@ func build(lay: Dictionary, props_meta: Dictionary) -> void:
 	var cueva: bool = L.get("cueva", false) or L.get("cerrado", false)   # cerrado: grieta de volcán (sin bosque alrededor)
 	_ambiente(interior, cueva)
 	_suelo()
+	_agua()
 	var m := Malla.new()
 	for b in L.buildings:
 		_casa(m, b)
@@ -258,6 +260,8 @@ func hora(a: float, tinte: Color, w: String) -> void:
 		sc = sc.lerp(Color(tinte.r, tinte.g, tinte.b), minf(1.0, tinte.a * 2.2))
 	sol.light_color = sc.lerp(Color("#8ea0e0"), k)
 	sol.shadow_opacity = 1.0 - 0.6 * maxf(k, nub)
+	if agua_mat:
+		agua_mat.set_shader_parameter("noche", k)
 	for h in _halos:   # los faroles se encienden al caer la tarde
 		var mt: StandardMaterial3D = h[0]
 		mt.albedo_color.a = lerpf(h[1], h[2], k)
@@ -297,6 +301,24 @@ func _suelo() -> void:
 	var hill := _plano("pasto_bosque", Vector3(15, 0, -14), Vector2(90, 30), Vector2(45, 15))
 	hill.rotation.x = deg_to_rad(HILL)
 	hill.position = Vector3(15, 15.0 * sin(deg_to_rad(HILL)) - 0.05, -1.0 - 15.0 * cos(deg_to_rad(HILL)))
+
+## Agua («~» en el mapa): una capa animada encima del suelo dibujado (antes quedaba quieta)
+var agua_mat: ShaderMaterial = null
+func _agua() -> void:
+	var m := Malla.new()
+	var n := 0
+	for y in L.rows.size():
+		var row := String(L.rows[y])
+		for x in row.length():
+			if row[x] == "~":
+				agua_mat = agua_mat if agua_mat else ShaderMaterial.new()
+				m.quad(agua_mat, Vector3(x, 0.012, y + 1), Vector3(x + 1, 0.012, y + 1), Vector3(x + 1, 0.012, y), Vector3(x, 0.012, y), Vector2(0, 0), Vector2(1, 1), Vector3.UP)
+				n += 1
+	if n == 0:
+		return
+	agua_mat.shader = load("res://shaders/agua.gdshader")
+	var mi := m.build(self, false)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _es_villa() -> bool:
 	return L.get("id", "villa") in ["villa", "villa_musgo"]
@@ -648,6 +670,22 @@ func _bosque() -> void:
 			continue
 		_prop("flores" if rng.randf() < 0.6 else "arbusto", fp, rng.randf_range(0.8, 1.2), Color.WHITE, rng.randf() < 0.5, false)
 	pts.sort_custom(func(a, b): return a.z < b.z)
+	# sin árboles casi en el mismo lugar: se encimaban y sus dibujos peleaban por delante y detrás
+	var quedan: Array = []
+	for p in pts:
+		var junto := false
+		for i in range(quedan.size() - 1, -1, -1):
+			var q: Vector3 = quedan[i]
+			if p.z - q.z > 0.5:
+				break
+			if absf(p.x - q.x) < 0.85 and absf(p.z - q.z) < 0.5:
+				junto = true
+				break
+		if not junto:
+			quedan.append(p)
+	pts = quedan
+	for i in pts.size():   # cada uno a una profundidad distinta (nunca dos en el mismo plano)
+		pts[i] = pts[i] + Vector3(0, 0, i * 0.0005)
 	for p in pts:
 		var y := 0.0
 		if p.z < -1.0:

@@ -30,6 +30,25 @@ const PRESTADO := {"mistofa": "tofu", "buclon": "buppa", "gatumbra": "parker"}
 const ETAPA := {"mistofa": 2, "buclon": 2, "gatumbra": 2}
 
 static var _datos: Dictionary = {}
+static var _glow: Texture2D      # halo redondo y suave (blanco al centro, transparente afuera)
+
+static func glow() -> Texture2D:
+	if _glow == null:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.35), Color(1, 1, 1, 0)])
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(1.0, 0.5)
+		t.width = 256
+		t.height = 256
+		_glow = t
+	return _glow
+
+func _brillo(p: Vector2, r: float, col: Color) -> void:
+	I(glow(), p.x - r, p.y - r, r * 2.0, r * 2.0, col)
 static var _cache: Dictionary = {}
 
 
@@ -451,22 +470,41 @@ func _aro(p: Vector2, r: float, col: Color, grosor: float) -> void:
 	draw_arc(p * S, r * S, 0, TAU, 48, col, grosor * S)
 
 func _nebulosa() -> void:
-	R(0, 0, 426, 240, "#080614")
+	R(0, 0, 426, 240, "#070512")
 	var tipos: Array = j.ANIMA[k][1]
 	var c1 := Color(j.TIPO_COL[tipos[0]])
 	var c2 := Color(j.TIPO_COL[tipos[mini(1, tipos.size() - 1)]])
 	var rr := RandomNumberGenerator.new()
 	rr.seed = hash(k)
-	for i in 14:
-		var cp := Vector2(120 + rr.randf() * 300, 20 + rr.randf() * 170)
-		var r := 20.0 + rr.randf() * 50.0
-		var col := (c2 if i % 3 == 0 else c1).lerp(Color("#1a1040"), 0.45 + rr.randf() * 0.3)
-		for s in 4:
-			C(cp.x + rr.randf() * 8, cp.y + rr.randf() * 8, r * (1.0 - s * 0.22), Color(col, 0.07))
-	for i in 160:
+	# nubes de color: halos grandes y suaves que respiran despacio
+	for i in 9:
+		var cp := Vector2(130 + rr.randf() * 290, 24 + rr.randf() * 160)
+		var r := 45.0 + rr.randf() * 60.0
+		var col := (c2 if i % 3 == 0 else c1).lerp(Color("#2a1860"), 0.35 + rr.randf() * 0.3)
+		_brillo(cp + Vector2(sin(_t * 0.2 + i) * 3.0, cos(_t * 0.17 + i) * 2.0), r, Color(col, 0.3 + 0.05 * sin(_t * 0.5 + i)))
+	# banda de polvo de estrellas cruzando en diagonal
+	for i in 70:
+		var u := rr.randf()
+		var q := Vector2(116 + u * 310, 190 - u * 150 + (rr.randf() - 0.5) * 50)
+		R(floorf(q.x), floorf(q.y), 1, 1, Color(0.8, 0.78, 1, 0.12 + rr.randf() * 0.2))
+	# la figura del ánima, grande y tenue, como el dibujo de una constelación
+	var fig := cuadro(k, 2.0)
+	if fig:
+		var cx := 270.0
+		D(fig, cx, 178 + sin(_t * 0.6) * 2.0, 150, Color(c1.lerp(Color(0.75, 0.72, 1), 0.5), 0.09))
+	for i in 150:
 		var b := rr.randf()
 		R(floorf(rr.randf() * 426), floorf(rr.randf() * 240), 1, 1, "#c8c0ff" if b > 0.9 else ("#5a5490" if b > 0.6 else "#2e2a50"))
-	# estrellas que titilan y se desplazan despacio
+	# estrellas grandes que titilan (cruz de luz)
+	for i in 9:
+		var sp := Vector2(120 + rr.randf() * 300, 22 + rr.randf() * 160)
+		var f := 0.5 + 0.5 * sin(_t * (1.3 + i * 0.2) + i * 2.1)
+		if f > 0.3:
+			var cc := Color(0.86, 0.84, 1, f * 0.8)
+			R(sp.x - 2, sp.y, 5, 1, Color(cc, f * 0.45))
+			R(sp.x, sp.y - 2, 1, 5, Color(cc, f * 0.45))
+			R(sp.x, sp.y, 1, 1, cc)
+	# estrellas chicas que titilan y se desplazan despacio
 	for i in 40:
 		if sin(_t * 2.0 + i * 1.7) > 0.5:
 			R(roundf(fmod(i * 97 + 13 + _t * (2 + i % 3), 310.0)) + 116, 20 + (i * 53 + 7) % 164, 1, 1, "#d8d0ff")
@@ -503,15 +541,24 @@ func _uniones() -> void:
 				else:
 					R(o.x, o.y + pa, 1, minf(4.0, largo - pa), Color(1, 1, 1, 0.9))
 			else:
-				var paso := 3.0 if (a or b) else 4.0
-				var w := 2.0 if (a or b) else 1.0
-				var col := "#6a60a0" if (a or b) else "#2e2a4c"
-				var d := 0.0
-				while d < largo:
+				if not (a or b):
 					if hor:
-						R(o.x + d, o.y, minf(w, largo - d), 1, col)
+						R(o.x, o.y, largo, 1, Color(0.36, 0.33, 0.6, 0.35))
 					else:
-						R(o.x, o.y + d, 1, minf(w, largo - d), col)
+						R(o.x, o.y, 1, largo, Color(0.36, 0.33, 0.6, 0.35))
+					continue
+				var paso := 4.0
+				var w := 2.0
+				var col := "#8a80d0"
+				var d := fmod(_t * 6.0, paso) - paso
+				while d < largo:
+					var d0 := maxf(0.0, d)
+					var ww := minf(w + minf(0.0, d), largo - d0)
+					if ww > 0.0:
+						if hor:
+							R(o.x + d0, o.y, ww, 1, col)
+						else:
+							R(o.x, o.y + d0, 1, ww, col)
 					d += paso
 
 func _icono(n: Dictionary) -> Texture2D:
@@ -534,6 +581,10 @@ func _nodo(n: Dictionary) -> void:
 	var fondo := Color("#0a0818")
 	var tipo: String = NODO[n.ch][0]
 	var r := 7.0 if tipo == "key" else (6.0 if tipo == "start" else (4.0 if tipo == "stat" else 5.0))
+	if tiene:
+		_brillo(p, r + 10.0, Color(col, 0.32 + 0.08 * sin(_t * 2.0 + n.id)))
+	elif e == "ok":
+		_brillo(p, r + 9.0, Color(col.lerp(Color.WHITE, 0.4), 0.3 + 0.2 * sin(_t * 5.0)))
 	if tipo == "key":
 		if tiene:
 			C(p.x, p.y, 11, Color(col, 0.25 + 0.1 * sin(_t * 3.0)))
@@ -600,7 +651,7 @@ func _lado() -> void:
 	R(115, 0, 1, 240, "#05040c")
 	R(0, 0, 114, 18, "#0a0816")
 	R(0, 18, 114, 1, "#2e2850")
-	T("Toca 2 veces: activar", 8, 6, "#6a6290")
+	T("TU ÁNIMA", 8, 6, "#8a82b8")
 	# retrato sobre un disco del color del tipo
 	var tc := Color(j.TIPO_COL[j.ANIMA[k][1][0]])
 	R(6, 24, 102, 64, tc.lerp(Color("#0c0a1a"), 0.75))
@@ -615,8 +666,8 @@ func _lado() -> void:
 	T("Nv %d" % j.nivel_yo, 106, 93, "#c8c0e0", 2)
 	T("Etapa", 8, 105, "#7a72a0")
 	for i in 3:
-		C(40 + i * 10, 108, 3, "#0a0818")
-		C(40 + i * 10, 108, 2, "#a0e0ff" if i < _etapa() else "#2a2448")
+		C(44 + i * 10, 108, 3, "#0a0818")
+		C(44 + i * 10, 108, 2, "#a0e0ff" if i < _etapa() else "#2a2448")
 	# Esencia
 	var pts := puntos(j.nivel_yo, B, own)
 	R(6, 117, 102, 26, "#14102a")

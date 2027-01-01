@@ -112,7 +112,7 @@ func dash_to(f: Dictionary, gap := 26.0, spd := 300.0) -> void:
 		if f.gh <= 0.0:
 			f.gh = 0.05
 			m.fx.ghost(a, a.current_texture(), a.anchor, a.px_scale, Color(1.0, 0.7, 0.4, 0.45))
-		await get_tree().process_frame
+		await Engine.get_main_loop().process_frame
 	f.vel = Vector2.ZERO
 
 func knock(f: Dictionary, from: Dictionary, power := 220.0, stun := 0.35) -> void:

@@ -28,6 +28,7 @@ var hop := 0.0        # salto (px, hacia arriba)
 var slide := Vector2.ZERO
 var flash := 0.0
 var shadow_w := 11.0
+const INICIALES := ["tofu", "mistofa", "arcanya", "buppa", "buclon", "monteriz", "parker", "gatumbra", "umbrapanter", "ignito", "fogarzo", "burbujo", "marolo"]
 var px_scale := 1.0   # ánimas a 3/4: con la cámara ×4, cada píxel del dibujo mide 3×3 en pantalla
 var tam := 1.0        # tamaño de la especie: crece con cada evolución (datos/tamanos.json)
 var estira := Vector2.ONE   # estirar y aplastar (poses de ataque), desde los pies
@@ -55,6 +56,8 @@ func setup(f: String, k: String) -> Actor:
 	if TAM.is_empty():
 		TAM = JSON.parse_string(FileAccess.get_file_as_string("res://datos/tamanos.json"))
 	tam = 1.0 if f == "gente" else float(TAM.get(k, 0.88))
+	if k in INICIALES:   # las iniciales y sus evoluciones, algo más chicas (pedido de Alejandro)
+		tam *= 0.88
 	px_scale = 1.0 if f == "gente" else 0.75 * tam
 	shadow_w = 10.0 if f == "gente" else (13.0 if k == "ignito" else 14.0)
 	if f == "animas" and k != "ignito" and k != "burbujo":

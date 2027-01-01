@@ -31,3 +31,14 @@ anti_aliasing/quality/msaa_3d=2
 [editor]
 
 movie_writer/mjpeg_quality=0.96
+
+[shader_globals]
+
+arena_zona={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+arena_fade={
+"type": "float",
+"value": 0.0
+}
