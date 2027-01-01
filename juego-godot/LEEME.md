@@ -1,4 +1,4 @@
-# Ánima en Godot (prueba 6)
+# Ánima en Godot (prueba 7)
 
 Proyecto nuevo del juego en Godot 4.8 + Blender, a partir de la prueba 5 (60 FPS en el S25+).
 Se va pasando el juego actual pieza por pieza; la lista completa está en `MECANICAS.md`.
@@ -37,6 +37,24 @@ Se va pasando el juego actual pieza por pieza; la lista completa está en `MECAN
   nuevos salen de `assets/personajes` (`blender/gente_js.py`). Al perder vuelves al pozo.
   La partida se guarda sola (al cambiar de mapa, tras cada combate, al cerrar el menú y cada 20 s;
   `godot/scripts/partida.gd`) y la pantalla de inicio ofrece «Continuar».
+- **Toda la región (prueba 7)**: los 51 mapas del juego en JavaScript, con su historia, gimnasios y rival.
+  - **Grietas Ánima** (`scripts/grieta.gd`): mazmorras de 3 pisos (bosque, caverna, volcán) que se
+    arman al azar; abajo espera un alfa colosal con tesoro. Se sale por el portal, con la Piedra
+    Retorno, la Cuerda Huida o la habilidad de un ánima (opción ESCAPAR del menú).
+  - **Alfas**: ánimas salvajes más grandes y fuertes (6 %, 20 % en grietas). Sueltan mejor botín.
+  - **Botín y EQUIPO** (`scripts/botin.gd`): piezas de equipo con rareza y bonos; se equipan,
+    reforjan o desmontan en el menú EQUIPO.
+  - **Misiones** (`scripts/misiones.gd`): «!» sobre quien tiene un encargo y «?» cuando está listo;
+    tablón en los Centros; pantalla MISIONES.
+  - **Recolección y Taller** (`scripts/recoleccion.gd`): arbustos de bayas, vetas y hongos que
+    vuelven a crecer cada día; la Artesana de los Centros fabrica esferas y medicinas.
+  - **Reloj y clima** (`scripts/reloj.gd`): el día dura 24 minutos; de noche se oscurece y se
+    encienden los faroles; lluvia, tormenta y niebla. Hay ánimas que solo salen de noche, de día o
+    con lluvia, y la lluvia potencia el Agua y debilita el Fuego.
+  - **Códice** y **Mapa de la región** (`scripts/region.gd`) con viaje en Carruaje Ánima.
+  - **Altar de Quimeras** (Ciudad Roca, `scripts/quimeras.gd`): dos ánimas con vínculo alto y un
+    catalizador se funden en una especie nueva. El vínculo sube al ganar, al subir de nivel y al caminar.
+  - Pruebas automáticas: `BOT=historia MAPA=…`, `BOT=grieta TEMA=caverna`, `HORA=22`, `CLIMA=lluvia`.
 - **Galería de ataques** (`scripts/ataques.gd`): 21 ataques con formas distintas: bumerán de hojas,
   tornado de área, remolino que arrastra, rayo desde el cielo con marca de aviso, cadena eléctrica,
   lluvia de brasas sobre una zona, terremoto, meteoro con sombra que avisa, raíces que brotan,

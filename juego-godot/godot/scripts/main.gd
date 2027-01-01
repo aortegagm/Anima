@@ -914,7 +914,7 @@ func galeria() -> void:
 		fx3._fin(pz)
 	_carteles()
 	if OS.get_environment("SOLO") == "":
-		ui.title = {"t": 0.0, "dur": 3.4, "lines": ["GALERÍA DE ATAQUES", "Prueba 6 · formas distintas para cada ataque", "Bumerán, remolinos, rayos, lluvia, meteoros, raíces…"]}
+		ui.title = {"t": 0.0, "dur": 3.4, "lines": ["GALERÍA DE ATAQUES", "Prueba 7 · formas distintas para cada ataque", "Bumerán, remolinos, rayos, lluvia, meteoros, raíces…"]}
 		await wait(3.6)
 	# [nombre, tipo, forma, quién ataca (i = Ignito, b = Burbujo), sonido, ataque]
 	var lista := [
@@ -1010,7 +1010,7 @@ func desfile() -> void:
 		l.custom_minimum_size = Vector2(320, 0)
 		capa.add_child(l)
 		slots.append([a, l, p])
-	ui.title = {"t": 0.0, "dur": 3.4, "lines": ["DESFILE DE ÁNIMAS", "Prueba 6 · las %d ánimas con dibujo, en el mundo 3D" % esp.size(), "Reposo, ataque, disparo, golpe y celebración"]}
+	ui.title = {"t": 0.0, "dur": 3.4, "lines": ["DESFILE DE ÁNIMAS", "Prueba 7 · las %d ánimas con dibujo, en el mundo 3D" % esp.size(), "Reposo, ataque, disparo, golpe y celebración"]}
 	await wait(3.0)
 	var g := 0
 	while g * 5 < esp.size():

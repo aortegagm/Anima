@@ -244,8 +244,8 @@ func _draw() -> void:
 		draw_rect(Rect2(0, 0, W, H), Color(1, 1, 1, _relampago * 1.6))
 	if reloj != "" and bars < 0.1 and not dlg_on:
 		var rw := BitFont.width(reloj) + 10
-		draw_rect(Rect2(6, 6, rw, 15), Color(0.08, 0.06, 0.12, 0.55))
-		BitFont.draw(self, reloj, Vector2(11, 9), Color("#f4ecd8"))
+		draw_rect(Rect2(6, 18, rw, 15), Color(0.08, 0.06, 0.12, 0.55))
+		BitFont.draw(self, reloj, Vector2(11, 21), Color("#f4ecd8"))
 	# franjas de cine
 	if bars > 0.0:
 		var bh := roundf(bars * 26.0)

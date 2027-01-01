@@ -1,6 +1,6 @@
 extends Control
 ## Pantalla de inicio de la versión web: el navegador solo deja sonar el audio después de un toque.
-## Prueba 6: se elige qué ver (jugar, galería de ataques, desfile de ánimas, video) y la calidad.
+## Prueba 7: se elige qué ver (jugar, galería de ataques, desfile de ánimas, video) y la calidad.
 
 var _cal_botones := {}
 
@@ -16,7 +16,7 @@ func _ready() -> void:
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(v)
 	v.add_child(_t("ÁNIMA · REGIÓN ALBA", 70, Color(1, 0.86, 0.5)))
-	v.add_child(_t("Prueba 6 · Villa Musgo, Ruta 1 y Gimnasio de Hiedra · galería de ataques y desfile de ánimas", 34, Color(0.85, 0.9, 1)))
+	v.add_child(_t("Prueba 7 · toda la región: historia, grietas y alfas, botín, misiones, taller, quimeras, día y noche", 34, Color(0.85, 0.9, 1)))
 	var res := Partida.resumen()
 	if res != "":
 		var hc := _fila(v)
