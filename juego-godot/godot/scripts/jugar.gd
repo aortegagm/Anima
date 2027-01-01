@@ -368,7 +368,7 @@ func empezar(main_node, ini: String) -> void:
 	m.cam_follow = P
 	m.cam_speed = 4.0
 	m.mundo.dist = 20.0
-	if m.medidor and not Config.recorrido:
+	if m.medidor:
 		m.medidor.fase = "cargando mapa"
 	m.ui.fade_a = 1.0
 	var cb3: Basis = m.mundo.cam3.global_transform.basis
@@ -383,8 +383,8 @@ func empezar(main_node, ini: String) -> void:
 		await Engine.get_main_loop().process_frame
 	if not is_inside_tree():
 		return
-	if m.medidor and not Config.recorrido:
-		m.medidor.fase = "pueblo"
+	if m.medidor:
+		m.medidor.fin_carga()
 	m.create_tween().tween_property(m.ui, "fade_a", 0.0, 0.35)
 	if not m.L.get("interior", false):
 		m.ui.title = {"t": 0.0, "dur": 3.0, "lines": [String(m.L.get("nombre", "")).to_upper(), "", objetivo() if m.L.has("salvajes") else ""]}

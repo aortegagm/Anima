@@ -98,7 +98,6 @@ func _ready() -> void:
 	add_child(post_layer)
 	post = ColorRect.new()
 	post.set_anchors_preset(Control.PRESET_FULL_RECT)   # toda la pantalla, aunque sea más ancha que 16:9
-	post.size = get_viewport().get_visible_rect().size
 	post.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pm := ShaderMaterial.new()
 	post_mat = pm

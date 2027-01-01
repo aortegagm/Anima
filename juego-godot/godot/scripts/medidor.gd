@@ -13,6 +13,7 @@ var fase := "pueblo":         # main.gd la cambia a "combate"
 		if v == "cargando mapa" and fase != v:
 			cargas[0] += 1
 		fase = v
+var _fase_previa := "pueblo"  # la parte que se medía antes de cambiar de zona (vuelve al terminar la carga)
 var cargas := [0, 0.0, 0.0]   # cambios de zona: cuántos, el cuadro más largo (ms), tiempo total (ms)
 var evento := "inicio":       # lo último que pasó (lo anota main.gd), para saber qué causa cada tirón
 	set(v):
@@ -30,7 +31,7 @@ static func limpiar() -> void:
 
 func _exit_tree() -> void:
 	if Config.recorrido:
-		_guardado = {"tiempos": tiempos, "por_fase": por_fase, "tirones": tirones_lista, "dib": dib_fase, "t0": t0, "cargas": cargas}
+		_guardado = {"tiempos": tiempos, "por_fase": por_fase, "tirones": tirones_lista, "dib": dib_fase, "t0": t0, "cargas": cargas, "fase": fase if fase != "cargando mapa" else _fase_previa}
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -51,6 +52,7 @@ func _ready() -> void:
 		dib_fase = _guardado.dib
 		t0 = _guardado.t0
 		cargas = _guardado.get("cargas", cargas)
+		_fase_previa = _guardado.get("fase", "pueblo")
 	if Config.recorrido:
 		fase = "cargando mapa"
 
@@ -96,6 +98,11 @@ func _process(_dt: float) -> void:
 			lbl.text = "%d FPS · calidad %s" % [roundi(cuadros * 1000.0 / acum), Config.calidad]
 		acum = 0.0
 		cuadros = 0
+
+## el mapa nuevo ya está a la vista: se sigue midiendo la parte de antes
+func fin_carga() -> void:
+	if fase == "cargando mapa":
+		fase = _fase_previa
 
 ## llamadas de dibujo promedio de cada parte (no depende del equipo: sirve para comparar)
 func dibujos_por_parte() -> Array:
@@ -173,8 +180,8 @@ func mostrar_resumen() -> void:
 		for f in donde:
 			partes.append("%s %d" % [f, donde[f]])
 		var txt := []
-		if partes:
-			txt.append("Tirones por parte: " + " · ".join(partes))
+		for i in range(0, partes.size(), 5):   # de a 5 por línea, para que quepa en cualquier pantalla
+			txt.append(("Tirones por parte: " if i == 0 else "") + " · ".join(partes.slice(i, i + 5)))
 		var peores := tirones_lista.duplicate()
 		peores.sort_custom(func(a, b): return a.ms > b.ms)
 		for x in peores.slice(0, 3):
@@ -203,6 +210,11 @@ func mostrar_resumen() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.reset_size()
 	panel.position = (get_viewport_rect().size - panel.size) * 0.5
+	var foto := OS.get_environment("FOTO_RESUMEN")   # pruebas: foto de la tabla y cierra
+	if foto != "":
+		await get_tree().create_timer(1.5).timeout
+		get_viewport().get_texture().get_image().save_png(foto)
+		get_tree().quit()
 
 ## recorrido de prueba desde cero (pantalla de inicio o «Ver de nuevo»)
 static func empezar_recorrido(tree: SceneTree) -> void:
