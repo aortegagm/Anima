@@ -386,7 +386,9 @@ func empezar(main_node, ini: String) -> void:
 		await m.ui.say("", av)
 		await m.ui.close_dialog()
 		_set_estado("mundo")
-	if OS.get_environment("BOT") != "":
+	if Config.recorrido:
+		_recorrido()
+	elif OS.get_environment("BOT") != "":
 		_bot()
 
 # ---------------------------------------------------------------- partida guardada y mapas
@@ -946,22 +948,25 @@ func _seguir(dt: float) -> void:
 			_rastro.pop_front()
 	var meta: Vector2 = _rastro[0]
 	var acum := 0.0
+	var tam := clampf(comp.tam, 1.0, 1.8)   # las ánimas evolucionadas, más grandes, guardan más distancia
 	for i in range(_rastro.size() - 1, 0, -1):
 		acum += ((_rastro[i] - _rastro[i - 1]) / Main.T).length()
-		if acum >= 1.35:   # un poco más de una casilla atrás: no se pega a tus piernas
+		if acum >= 1.35 * tam:   # un poco más de una casilla atrás: no se pega a tus piernas
 			meta = _rastro[i - 1]
 			break
 	# Antes se detenía y arrancaba varias veces por segundo (cada arranque volvía al primer cuadro
 	# de la caminata y parecía deslizarse). Ahora avanza parejo y solo se para si lleva un rato quieta.
 	# nunca encima del jugador: si se juntan (das la vuelta, chocas con ella), se corre a un lado
 	var sep := (comp.position - P.position) / Main.T
-	if sep.length() < 1.0:
+	if sep.length() < tam:
 		var n := sep.normalized() if sep.length() > 0.05 else Vector2(0.7, -0.7)
-		comp.position = comp.position.move_toward(P.position + n * 1.0 * Main.T, 90.0 * dt)
-	# quieto, justo detrás del jugador (al norte), su dibujo la tapaba a medias: se corre a un costado
-	if ctl and ctl.dir.length() < 0.05 and estado == "mundo" and sep.y < 0.2 and sep.y > -1.9 and absf(sep.x) < 0.8:
+		comp.position = comp.position.move_toward(P.position + n * tam * Main.T, 90.0 * dt)
+	# quieto, justo detrás del jugador (al norte) o delante (al sur), un dibujo tapaba al otro: se corre
+	# a un costado. También mientras hablas o estás en un menú (antes solo caminando), y con más margen
+	# delante, porque las ánimas grandes tapaban al jugador entero.
+	if ctl and (ctl.dir.length() < 0.05 or estado != "mundo") and sep.y < 1.4 * tam and sep.y > -1.9 and absf(sep.x) < 0.8 * tam:
 		var lado := signf(sep.x) if absf(sep.x) > 0.05 else 1.0
-		var hacia: Vector2 = P.position + Vector2(lado * 0.95, clampf(sep.y, -0.6, 0.0)) * Main.T
+		var hacia: Vector2 = P.position + Vector2(lado * 0.95 * tam, clampf(sep.y, -0.6, 0.0)) * Main.T
 		if _libre(hacia / Main.T):
 			comp.position = comp.position.move_toward(hacia, 55.0 * dt)
 			if comp.action == "reposo":
@@ -2951,6 +2956,222 @@ func _bot_grieta() -> void:
 	P.at(pj + Vector2(0, 1.0))
 	await m.wait(0.3)
 	await _ir(Vector2(floor(pj.x) + 0.5, floor(pj.y) + 0.5), 3.0)
+
+# ---------------------------------------------------------------- recorrido de prueba
+## Recorre solo las mecánicas del juego (misiones, recolección, noche y lluvia, un alfa, taller,
+## menús, una grieta con su jefe, niebla y el altar de quimeras) y al final muestra los FPS de
+## cada parte. Se abre desde «Recorrido de prueba» en la pantalla de inicio; usa su propia partida.
+func _fase(n: int, titulo: String, fase: String) -> void:
+	if m.medidor:
+		m.medidor.fase = fase
+	m.ui.title = {"t": 0.0, "dur": 2.6, "lines": ["%d · %s" % [n, titulo.to_upper()], "", "Recorrido de prueba · mide los FPS de cada parte"]}
+	await m.wait(2.2)
+
+func _seguir_recorrido(a: String, llegada: Array) -> void:
+	Config.recorrido_paso += 1
+	guardar()
+	await cambiar_mapa(a, llegada)
+
+## camina un poco en cada dirección; si salta un salvaje, lo pelea y sigue
+func _pasear_rec(dirs: Array) -> void:
+	ctl.bot = true
+	for d in dirs:
+		ctl.dir = d
+		await m.wait(1.4)
+		if estado != "mundo":
+			ctl.dir = Vector2.ZERO
+			await _esperar_estado("combate")
+			await _pelear_bot()
+			await _avanzar_dialogos("mundo")
+	ctl.dir = Vector2.ZERO
+	await m.wait(0.3)
+
+func _recorrido() -> void:
+	await m.wait(1.2)
+	var paso := Config.recorrido_paso
+	print("recorrido: paso ", paso, " en ", mapa)
+	match paso:
+		0:   # Villa Musgo: misiones
+			flags.merge({"got_starter": true, "got_dex": true, "badge1": true, "badge2": true, "met_prof": true}, true)
+			nivel_yo = 30
+			equipo = [{"k": inicial, "nivel": 30, "exp": 0, "hp": -1, "vinculo": 90},
+				{"k": "fogarzo", "nivel": 30, "exp": 0, "hp": -1, "vinculo": 130}, {"k": "aleton", "nivel": 29, "exp": 0, "hp": -1, "vinculo": 125}]
+			mochila["esfera"] = 10
+			Reloj.t = 10.0 * 60.0
+			Reloj.clima = "despejado"
+			aplicar_hora()
+			marcas()
+			await _fase(1, "Misiones", "misiones")
+			var a: Actor = m.A.get("vm_artist")
+			if a:
+				var pa: Vector2 = a.position / Main.T
+				P.at(pa + Vector2(0, 3.0))
+				await m.wait(0.6)
+				await _ir(pa + Vector2(0, 1.0), 4.0)
+				P.face("espalda")
+				_hablar({"tipo": "persona", "g": _g("vm_artist"), "a": a})
+				await _avanzar_dialogos("mundo")
+			marcas()
+			await m.wait(1.0)
+			await _seguir_recorrido("ruta2", [37.65, 6.55, "lado"])
+		1:   # Ruta 2: recolección
+			await _fase(2, "Recolección", "recolección")
+			var i := 0
+			for n in Recoleccion.nodos(mapa):
+				if i >= 2:
+					break
+				await _ir(Vector2(n[0] - 0.35, n[1] + 0.55), 7.0)
+				P.face("lado")
+				_hablar(_que_hay_cerca())
+				await _avanzar_dialogos("mundo")
+				i += 1
+			Reloj.t = 21.5 * 60.0
+			Reloj.clima = "lluvia"
+			await _seguir_recorrido("ruta1", Region.llegada("ruta1"))
+		2:   # Ruta 1 de noche, con lluvia: un alfa salvaje
+			await _fase(3, "Noche, lluvia y un alfa", "noche y lluvia")
+			await _pasear_rec([Vector2(0, -1)])
+			var lista := salvajes_ahora()
+			var sv: Array = lista[0] if not lista.is_empty() else ["rabin", 3, 5, 1]
+			_alfa = true
+			_salvaje_ahora = true
+			_g_rival = {}
+			_cola = []
+			if m.medidor:
+				m.medidor.fase = "combate con alfa"
+			for k in ORDEN_ESFERAS:   # se pelea hasta el final (sin atraparlo)
+				mochila.erase(k)
+			combate(sv[0], int(sv[2]) + 8, _centro_pasto(), null)
+			await _esperar_estado("combate")
+			await _pelear_bot()
+			await _avanzar_dialogos("mundo")
+			mochila["esfera"] = 10
+			Reloj.t = 11.0 * 60.0
+			Reloj.clima = "despejado"
+			await _seguir_recorrido("centro_musgo", [6.5, 8.7, "espalda"])
+		3:   # Centro: taller y pantallas del menú
+			await _fase(4, "Taller y menús", "taller y menús")
+			mochila["mineral"] = 4
+			mochila["baya"] = 4
+			var ta := _g_guion("taller")
+			if ta != "":
+				var at: Actor = m.A.get(ta)
+				P.at(at.position / Main.T + Vector2(0, 1.0))
+				P.face("espalda")
+				_hablar({"tipo": "persona", "g": _g(ta), "a": at})
+				for _i in 60:
+					if estado == "menu":
+						break
+					if m.ui.dlg_on:
+						_boton("a")
+					await m.wait(0.5)
+				await m.wait(0.8)
+				for ch in ctl.get_parent().get_children():
+					if ch is Menu:
+						Recoleccion.fabricar(self, Recoleccion.RECETAS[0])
+						await m.wait(1.2)
+						Recoleccion.fabricar(self, Recoleccion.RECETAS[5])
+						await m.wait(1.2)
+						ch._cerrar()
+				await _avanzar_dialogos("mundo")
+			for pant in ["codice", "mapa", "gear", "misiones", "equipo"]:
+				_abrir_menu()
+				await m.wait(0.6)
+				_menu._elegir_pausa(pant)
+				await m.wait(1.8)
+				_menu._cerrar()
+				await m.wait(0.5)
+			Config.recorrido_paso += 1
+			guardar()
+			await entrar_grieta("bosque")
+		4:   # Grieta, piso 1
+			await _fase(5, "Grieta Ánima", "grieta")
+			await _pasear_rec([Vector2(0, -1), Vector2(1, 0), Vector2(0, 1)])
+			Config.recorrido_paso += 1
+			Config.grieta.piso = 3
+			await ir_piso("")
+		5:   # Grieta, fondo: el alfa colosal
+			await _fase(6, "Jefe de la grieta", "jefe de grieta")
+			var jefe: Actor = m.A.get("dng_boss")
+			if jefe:
+				P.at(jefe.position / Main.T + Vector2(0, 3.2))
+				await m.wait(0.6)
+				await _ir(jefe.position / Main.T + Vector2(0, 1.6), 3.0)
+				P.face("espalda")
+				for k in ORDEN_ESFERAS:
+					mochila.erase(k)
+				nivel_yo = maxi(nivel_yo, 40)
+				_hablar({"tipo": "persona", "g": _g("dng_boss"), "a": jefe})
+				await _avanzar_dialogos("combate")
+				await _pelear_bot()
+				var t := 0.0
+				while estado != "mundo" and t < 40.0:
+					m.ui.avanzar()
+					await m.wait(0.5)
+					t += 0.5
+					if estado == "combate":
+						await _pelear_bot()
+				mochila["esfera"] = 10
+				Config.recorrido_paso += 1
+				guardar()
+				var pj: Vector2 = jefe.position / Main.T
+				P.at(pj + Vector2(0, 1.2))
+				await m.wait(0.5)
+				await _ir(Vector2(floor(pj.x) + 0.5, floor(pj.y) + 0.5), 4.0)   # el portal te saca
+				if mapa == "dng" and is_inside_tree():
+					await salir_grieta("")
+			else:
+				Config.recorrido_paso += 1
+				await salir_grieta("")
+		6:   # de vuelta en el Centro: al bosque con niebla
+			Reloj.t = 9.0 * 60.0
+			Reloj.clima = "nublado"
+			await m.wait(0.5)
+			await _seguir_recorrido("bosque", Region.llegada("bosque"))
+		7:   # Bosque con niebla
+			await _fase(7, "Niebla en el bosque", "niebla")
+			await _pasear_rec([Vector2(1, 0), Vector2(0, -1), Vector2(-1, 0)])
+			Reloj.clima = "despejado"
+			await _seguir_recorrido("ciudad_roca", Region.llegada("ciudad_roca"))
+		8:   # Ciudad Roca: altar de quimeras
+			await _fase(8, "Altar de quimeras", "altar")
+			var f: Dictionary = Quimeras.FUSIONES[0]
+			mochila[f.item] = 1
+			var al: Actor = m.A.get("cr_altar")
+			if al:
+				P.at(al.position / Main.T + Vector2(0, 2.6))
+				await m.wait(0.6)
+				await _ir(al.position / Main.T + Vector2(0, 1.0), 4.0)
+				P.face("espalda")
+				_hablar({"tipo": "persona", "g": _g("cr_altar"), "a": al})
+				for _i in 80:
+					if estado == "menu":
+						break
+					if m.ui.dlg_on:
+						_boton("a")
+					await m.wait(0.5)
+				await m.wait(1.5)
+				for ch in ctl.get_parent().get_children():
+					if ch is Menu:
+						ch._fusionar(f)
+						await m.wait(3.0)
+						ch._cerrar()
+				await _avanzar_dialogos("mundo")
+			await m.wait(1.0)
+			print("recorrido: fin. equipo=", equipo.map(func(e): return e.k))
+			if m.medidor:
+				print("RESUMEN ", m.medidor.resumen(), " POR_PARTE ", m.medidor.por_fase, " DIBUJOS ", m.medidor.dibujos_por_parte())
+				if OS.get_environment("GRABANDO") != "":
+					var dp: Array = m.medidor.dibujos_por_parte()
+					m.ui.title = {"t": 0.0, "dur": 9.0, "lines": ["FIN DEL RECORRIDO", "Dibujos por cuadro en cada parte:", " · ".join(dp.slice(0, 4)), " · ".join(dp.slice(4))]}
+					await m.wait(8.0)
+				else:
+					m.medidor.mostrar_resumen()
+			Config.recorrido = false   # la partida normal vuelve a guardar en su archivo
+			Config.recorrido_paso = 0
+			if OS.get_environment("BOT") != "":
+				await m.wait(6.0)
+				m.get_tree().quit()
 
 func _lider_id() -> String:
 	for g in m.L.get("gente", []):

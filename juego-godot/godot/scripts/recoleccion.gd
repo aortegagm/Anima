@@ -3,7 +3,7 @@ class_name Recoleccion
 ## Se recogen una vez por día del juego y vuelven a crecer al día siguiente.
 ## El Taller (Artesana de los Centros) fabrica esferas y medicinas con lo recogido.
 
-const NOMBRE := {"baya": "arbusto de bayas", "mineral": "veta de mineral", "hongo": "corro de hongos"}
+const NOMBRE := {"baya": "del arbusto de bayas", "mineral": "de la veta de mineral", "hongo": "del corro de hongos"}
 static var RECETAS: Array = Jugar._js("recipes")
 
 static func nodos(mapa: String) -> Array:
@@ -40,7 +40,7 @@ static func recoger(j, n: Array) -> void:
 		partes.append("%s ×%d" % [Jugar.nombre_objeto(it[0]), int(it[1])])
 	j.m.sfx("aparece", -8.0)
 	j.m.mundo.nodo_recogido(int(n[0]), int(n[1]))
-	await ui.say("", "Recoges del %s: %s." % [nom, ", ".join(partes)])
+	await ui.say("", "Recoges %s: %s." % [nom, ", ".join(partes)])
 	j.guardar()
 
 static func puede_hacer(j, r: Dictionary) -> bool:

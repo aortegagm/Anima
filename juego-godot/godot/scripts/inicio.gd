@@ -42,10 +42,15 @@ func _ready() -> void:
 			_empezar("jugar"))
 		h.add_child(b)
 	var h2 := _fila(v)
-	for c in [["Galería de ataques", "galeria"], ["Desfile de ánimas", "desfile"], ["Video de la prueba 5", "video"]]:
+	for c in [["Galería de ataques", "galeria"], ["Desfile de ánimas", "desfile"], ["Recorrido de prueba (FPS)", "recorrido"]]:
 		var b := _boton(c[0], Vector2(520, 96), 34)
 		var modo: String = c[1]
-		b.pressed.connect(func(): _empezar(modo))
+		if modo == "recorrido":   # recorre solo todas las mecánicas y al final muestra los FPS de cada parte
+			b.pressed.connect(func():
+				print("inicio: recorrido de prueba, calidad ", Config.calidad)
+				Medidor.empezar_recorrido(get_tree()))
+		else:
+			b.pressed.connect(func(): _empezar(modo))
 		h2.add_child(b)
 	var h3 := _fila(v)
 	h3.add_child(_t("Calidad:", 30, Color(0.75, 0.78, 0.85)))

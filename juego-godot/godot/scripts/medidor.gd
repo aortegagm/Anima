@@ -17,6 +17,15 @@ var evento_us := 0
 var por_fase := {}            # fase -> [suma de ms, cuadros]
 var tirones_lista: Array = [] # {ms, fase, evento, t}
 var t0 := 0
+var dib_fase := {}            # fase -> [suma de llamadas de dibujo, cuadros]
+static var _guardado := {}    # el recorrido de prueba cruza mapas: lo medido se junta aquí
+
+static func limpiar() -> void:
+	_guardado = {}
+
+func _exit_tree() -> void:
+	if Config.recorrido:
+		_guardado = {"tiempos": tiempos, "por_fase": por_fase, "tirones": tirones_lista, "dib": dib_fase, "t0": t0}
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -30,6 +39,14 @@ func _ready() -> void:
 	add_child(lbl)
 	ultimo = Time.get_ticks_usec()
 	t0 = ultimo
+	if Config.recorrido and not _guardado.is_empty():
+		tiempos = _guardado.tiempos
+		por_fase = _guardado.por_fase
+		tirones_lista = _guardado.tirones
+		dib_fase = _guardado.dib
+		t0 = _guardado.t0
+	if Config.recorrido:
+		fase = "cargando mapa"
 
 var _perfil := OS.get_environment("PERFIL") != ""
 var _dibujos := OS.get_environment("DIBUJOS") != ""
@@ -57,10 +74,27 @@ func _process(_dt: float) -> void:
 				tirones_lista.append({"ms": d, "fase": fase, "evento": evento, "t": (ahora - t0) / 1e6, "tras": (ahora - evento_us) / 1000.0 - d})
 	acum += d
 	cuadros += 1
+	var dib := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	if midiendo and fase != "cargando mapa":
+		var df: Array = dib_fase.get(fase, [0, 0])
+		dib_fase[fase] = [df[0] + dib, df[1] + 1]
 	if acum >= 500.0:
-		lbl.text = "%d FPS · calidad %s" % [roundi(cuadros * 1000.0 / acum), Config.calidad]
+		if Config.recorrido and OS.get_environment("GRABANDO") != "":   # en el video los FPS del servidor no dicen nada
+			lbl.text = "%d dibujos · %s" % [dib, fase]
+		elif Config.recorrido:
+			lbl.text = "%d FPS · %d dibujos · %s" % [roundi(cuadros * 1000.0 / acum), dib, fase]
+		else:
+			lbl.text = "%d FPS · calidad %s" % [roundi(cuadros * 1000.0 / acum), Config.calidad]
 		acum = 0.0
 		cuadros = 0
+
+## llamadas de dibujo promedio de cada parte (no depende del equipo: sirve para comparar)
+func dibujos_por_parte() -> Array:
+	var r := []
+	for f in dib_fase:
+		var dd: Array = dib_fase[f]
+		r.append("%s: %d" % [f, roundi(float(dd[0]) / maxi(1, dd[1]))])
+	return r
 
 func resumen() -> Dictionary:
 	var t := tiempos.duplicate()
@@ -114,8 +148,14 @@ func mostrar_resumen() -> void:
 		v.add_child(_texto("Tirones (pausas notorias): %d" % r.tirones, 38))
 		var fases := []
 		for f in por_fase:
-			fases.append("%s %d FPS" % [f, roundi(1000.0 * por_fase[f][1] / por_fase[f][0])])
-		v.add_child(_texto("Por parte: " + " · ".join(fases), 30, Color(0.8, 0.85, 0.95)))
+			if f == "cargando mapa":
+				continue
+			var dd: Array = dib_fase.get(f, [0, 1])
+			fases.append("%s: %d FPS (%d dibujos)" % [f, roundi(1000.0 * por_fase[f][1] / por_fase[f][0]), roundi(float(dd[0]) / maxi(1, dd[1]))])
+		var filas := []
+		for i in range(0, fases.size(), 2):
+			filas.append("   ·   ".join(fases.slice(i, i + 2)))
+		v.add_child(_texto("Por parte:\n" + "\n".join(filas), 28, Color(0.8, 0.85, 0.95)))
 		var peores := tirones_lista.duplicate()
 		peores.sort_custom(func(a, b): return a.ms > b.ms)
 		var txt := []
@@ -131,7 +171,10 @@ func mostrar_resumen() -> void:
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(h)
 	var b1 := _boton("Ver de nuevo")
-	b1.pressed.connect(func(): get_tree().reload_current_scene())
+	if _guardado.has("tiempos") or dib_fase.size() > 2:   # recorrido de prueba: se repite desde el principio
+		b1.pressed.connect(func(): Medidor.empezar_recorrido(get_tree()))
+	else:
+		b1.pressed.connect(func(): get_tree().reload_current_scene())
 	h.add_child(b1)
 	var b2 := _boton("Cambiar calidad")
 	b2.pressed.connect(func(): Config.iniciado = false; get_tree().change_scene_to_file("res://escenas/inicio.tscn"))
@@ -140,6 +183,20 @@ func mostrar_resumen() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.reset_size()
 	panel.position = (Vector2(1920, 1080) - panel.size) * 0.5
+
+## recorrido de prueba desde cero (pantalla de inicio o «Ver de nuevo»)
+static func empezar_recorrido(tree: SceneTree) -> void:
+	limpiar()
+	Config.recorrido = true
+	Config.recorrido_paso = 0
+	Partida.borrar()
+	Config.continuar = false
+	Config.mapa = "villa_musgo"
+	Config.llegada = null
+	Config.grieta = {}
+	Config.modo = "jugar"
+	Config.iniciado = true
+	tree.change_scene_to_file("res://escenas/main.tscn")
 
 func _texto(s: String, size: int, col := Color.WHITE) -> Label:
 	var l := Label.new()

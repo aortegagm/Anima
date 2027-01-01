@@ -6,13 +6,17 @@ class_name Partida
 const RUTA := "user://partida.json"
 const VERSION := 1
 
+## el recorrido de prueba usa su propio archivo: no toca tu partida
+static func ruta() -> String:
+	return "user://recorrido.json" if Config.recorrido else RUTA
+
 static func existe() -> bool:
-	return FileAccess.file_exists(RUTA) and not cargar().is_empty()
+	return FileAccess.file_exists(ruta()) and not cargar().is_empty()
 
 static func cargar() -> Dictionary:
-	if not FileAccess.file_exists(RUTA):
+	if not FileAccess.file_exists(ruta()):
 		return {}
-	var f := FileAccess.open(RUTA, FileAccess.READ)
+	var f := FileAccess.open(ruta(), FileAccess.READ)
 	if f == null:
 		return {}
 	var d = JSON.parse_string(f.get_as_text())
@@ -23,7 +27,7 @@ static func cargar() -> Dictionary:
 static func escribir(d: Dictionary) -> bool:
 	d["version"] = VERSION
 	d["fecha"] = Time.get_datetime_string_from_system()
-	var tmp := RUTA + ".tmp"
+	var tmp := ruta() + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		push_warning("partida: no se pudo guardar (%s)" % FileAccess.get_open_error())
@@ -31,12 +35,12 @@ static func escribir(d: Dictionary) -> bool:
 	f.store_string(JSON.stringify(d))
 	f.close()
 	# se escribe aparte y luego se reemplaza: si se corta a la mitad, la partida anterior sigue sana
-	DirAccess.rename_absolute(tmp, RUTA)
+	DirAccess.rename_absolute(tmp, ruta())
 	return true
 
 static func borrar() -> void:
-	if FileAccess.file_exists(RUTA):
-		DirAccess.remove_absolute(RUTA)
+	if FileAccess.file_exists(ruta()):
+		DirAccess.remove_absolute(ruta())
 
 ## Una línea para el botón «Continuar»: ánima, nivel, lugar y medallas.
 static func resumen() -> String:

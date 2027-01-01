@@ -55,6 +55,11 @@ Se va pasando el juego actual pieza por pieza; la lista completa está en `MECAN
   - **Altar de Quimeras** (Ciudad Roca, `scripts/quimeras.gd`): dos ánimas con vínculo alto y un
     catalizador se funden en una especie nueva. El vínculo sube al ganar, al subir de nivel y al caminar.
   - Pruebas automáticas: `BOT=historia MAPA=…`, `BOT=grieta TEMA=caverna`, `HORA=22`, `CLIMA=lluvia`.
+- **Recorrido de prueba (FPS)** (botón en la pantalla de inicio): recorre solo todas las mecánicas
+  (misiones, recolección, noche con lluvia y un alfa, taller y menús, una grieta con su jefe, niebla y
+  el altar) y al final muestra los FPS y las llamadas de dibujo de cada parte. Usa su propia partida
+  (`user://recorrido.json`), así que no toca la tuya. Desde la consola: `RECORRIDO=1 BOT=rec SALTAR=jugar`;
+  con `GRABANDO=1` muestra llamadas de dibujo en vez de FPS (para grabar video en el servidor).
 - **Galería de ataques** (`scripts/ataques.gd`): 21 ataques con formas distintas: bumerán de hojas,
   tornado de área, remolino que arrastra, rayo desde el cielo con marca de aviso, cadena eléctrica,
   lluvia de brasas sobre una zona, terremoto, meteoro con sombra que avisa, raíces que brotan,

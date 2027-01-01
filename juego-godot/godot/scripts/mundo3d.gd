@@ -240,8 +240,10 @@ func hora(a: float, tinte: Color, w: String) -> void:
 	var noche_c := Color("#1a2450")
 	env.background_color = _base.bg.lerp(Color("#5a6478"), nub * 0.8).lerp(Color("#0a1028"), k)
 	env.fog_light_color = _base.fog.lerp(Color("#8a94a4"), nub * 0.8).lerp(noche_c, k)
-	env.ambient_light_color = _base.amb.lerp(Color("#5a6aa8"), k)
-	env.ambient_light_energy = _base.ae * (1.0 - 0.35 * k) * (1.0 - 0.1 * nub)
+	env.ambient_light_color = _base.amb.lerp(Color("#7a8ad0"), k)   # de noche, azul claro: sin faroles no se veía nada
+	# de noche sube la luz ambiente (azul): el suelo y los personajes se ven igual, pero muros, casas y
+	# árboles dependen del sol y de noche quedaban negros
+	env.ambient_light_energy = _base.ae * (1.0 + 0.7 * k) * (1.0 - 0.08 * nub)
 	if w == "niebla":
 		env.fog_light_color = Color("#9aa6ae").lerp(noche_c, k)
 		env.fog_density = 0.55
@@ -250,7 +252,7 @@ func hora(a: float, tinte: Color, w: String) -> void:
 	var pm: ShaderMaterial = get_parent().post_mat if get_parent() and "post_mat" in get_parent() else null
 	if pm:   # sin rayos de sol de noche ni con el cielo cubierto
 		pm.set_shader_parameter("rays", (1.0 - k) * (1.0 - minf(1.0, nub * 1.6)))
-	sol.light_energy = _base.sol * (1.0 - 0.82 * k) * (1.0 - 0.55 * nub)
+	sol.light_energy = _base.sol * (1.0 - 0.7 * k) * (1.0 - 0.45 * nub)
 	var sc: Color = _base.solc
 	if tinte.a > 0.0:
 		sc = sc.lerp(Color(tinte.r, tinte.g, tinte.b), minf(1.0, tinte.a * 2.2))

@@ -32,6 +32,12 @@ var sfx_por_nombre := {}   # nombre -> su propio AudioStreamPlayer
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
+	if OS.get_environment("RECORRIDO") != "" and not Config.recorrido_env:   # recorrido de prueba desde la consola
+		Config.recorrido_env = true
+		Config.recorrido = true
+		Config.recorrido_paso = 0
+		Medidor.limpiar()
+		Partida.borrar()
 	if Config.es_web() and not Config.iniciado:   # en el navegador: primero la pantalla de inicio
 		get_tree().change_scene_to_file.call_deferred("res://escenas/inicio.tscn")
 		return
@@ -110,7 +116,7 @@ func _ready() -> void:
 	layer.add_child(ui)
 	ui.blip.connect(func(): sfx("blip", -14.0))
 	Config.aplicar(get_viewport(), mundo.sol, pm)
-	if Config.es_web() or OS.get_environment("MEDIR") != "" or OS.get_environment("PERFIL") != "" or OS.get_environment("DIBUJOS") != "":
+	if Config.es_web() or Config.recorrido or OS.get_environment("MEDIR") != "" or OS.get_environment("PERFIL") != "" or OS.get_environment("DIBUJOS") != "":
 		var ml := CanvasLayer.new()
 		ml.layer = 10
 		add_child(ml)

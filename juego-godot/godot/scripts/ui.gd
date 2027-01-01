@@ -160,7 +160,7 @@ func preguntar(who: String, text: String, ops: Array) -> int:
 	opciones = ops
 	op_sel = 0
 	_op_elegida = -1
-	if OS.get_environment("BOT") != "":
+	if OS.get_environment("BOT") != "" or Config.recorrido:
 		await get_tree().create_timer(0.6).timeout
 		_op_elegida = 0
 	while _op_elegida < 0:
@@ -319,14 +319,15 @@ func _draw() -> void:
 				used += ln.length() + 1
 			if dlg_shown >= dlg_text.length() and int(t * 3.0) % 2 == 0 and opciones.is_empty():
 				BitFont.draw(self, "▼", r.position + r.size - Vector2(18, 14), INK)
-			# opciones: una columna sobre la esquina derecha del diálogo
+			# opciones: una columna sobre el centro del diálogo (en la esquina derecha quedaban debajo
+			# de los botones A y B del celular, y en la izquierda está la palanca)
 			_op_rects = []
 			var ow := 0
 			for o in opciones:
 				ow = maxi(ow, BitFont.width(o))
 			ow += 30
 			for i in opciones.size():
-				var orr := Rect2(r.end.x - ow - 6, r.position.y - 6 - (opciones.size() - i) * 20, ow, 18)
+				var orr := Rect2(r.position.x + r.size.x * 0.5 - ow * 0.5, r.position.y - 6 - (opciones.size() - i) * 22, ow, 20)
 				_op_rects.append(orr)
 				_box(orr, Color("#fff8d8") if i == op_sel else PAPER)
 				if i == op_sel:
@@ -338,6 +339,7 @@ func _draw() -> void:
 		var sc := 3.0 if k > 0.12 else lerpf(6.0, 3.0, k / 0.12)
 		var a := 1.0 if k < 0.8 else (1.0 - k) / 0.2
 		var s: String = big.s
+		sc = minf(sc, (W - 16.0) / maxf(1.0, BitFont.width(s)))   # los textos largos se achican para caber
 		var w := BitFont.width(s) * sc
 		var y := 108.0
 		draw_rect(Rect2(0, y - 12, W, 52), Color(0, 0, 0, 0.55 * a))
