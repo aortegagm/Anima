@@ -32,8 +32,9 @@ func _ready() -> void:
 func _botones() -> Array:
 	# [nombre, centro, radio, texto, color, recarga 0..1]
 	var out := []
-	var W := 1920.0
-	var H := 1080.0
+	var vs := get_viewport_rect().size   # los botones van pegados a los bordes, sea cual sea el ancho
+	var W := vs.x
+	var H := vs.y
 	if modo == "mundo":
 		out.append(["menu", Vector2(W - 120, 120), 62.0, "Menú", Color(0.8, 0.85, 1.0), 0.0])
 		# A y B como en el juego en JavaScript: A (verde) habla, B (rojo) corre mientras lo apretás
@@ -73,7 +74,7 @@ func _input(ev: InputEvent) -> void:
 					boton.emit("a")
 				get_viewport().set_input_as_handled()
 				return
-			if p.x < 1920 * 0.5 and _joy_id < 0:
+			if p.x < get_viewport_rect().size.x * 0.5 and _joy_id < 0:
 				_joy_id = ev.index
 				_joy_c = p
 				_joy_p = p

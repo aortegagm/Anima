@@ -204,7 +204,7 @@ func abrir(jugar) -> void:
 	B = tablero(k)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	position = Vector2.ZERO
-	set_deferred("size", Vector2(1920, 1080))   # su padre es una capa (no un Control): sin esto mide 0 y no recibe toques
+	set_deferred("size", get_viewport().get_visible_rect().size)   # su padre es una capa (no un Control): sin esto mide 0 y no recibe toques
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if B.is_empty():
@@ -430,6 +430,7 @@ func _process(dt: float) -> void:
 
 # ---------------------------------------------------------------- dibujo
 func _draw() -> void:
+	_marco()
 	_zonas = []
 	_ox = 0.0
 	if B.is_empty():

@@ -31,10 +31,18 @@ func _ready() -> void:
 		"calidad": func(q: String): Config.calidad = q,
 	}
 	add_child(t)
-	t.set_deferred("size", Vector2(1920, 1080))
+	t.set_deferred("size", get_viewport().get_visible_rect().size)
 
 func _empezar(modo: String) -> void:
 	print("inicio: modo ", modo, " calidad ", Config.calidad)
 	Config.modo = modo
 	Config.iniciado = true
 	get_tree().change_scene_to_file("res://escenas/main.tscn")
+
+## pruebas: FOTO_TITULO=archivo.png guarda una foto del título a los 3 s y cierra (sirve con cualquier tamaño de ventana)
+func _process(_dt: float) -> void:
+	var f := OS.get_environment("FOTO_TITULO")
+	if f != "" and Time.get_ticks_msec() > 9000 and not has_meta("foto"):
+		set_meta("foto", true)
+		get_viewport().get_texture().get_image().save_png(f)
+		get_tree().quit()

@@ -47,6 +47,7 @@ func _hacer(k: String, arg = null) -> void:
 			acciones[k].call(arg)
 
 func _draw() -> void:
+	_marco()
 	_zonas.clear()
 	_ox = 0.0
 	Z(0, 0, 426, 240, func(): pass)
@@ -66,9 +67,9 @@ func _fondo() -> void:
 	R(0, 0, 426, 240, "#0a0c18")
 	var m := tex("mapa_region")
 	if m:
-		var z := 1.6
-		var ox := -60.0 - sin(_t * 0.05) * 50.0
-		var oy := -40.0 - cos(_t * 0.04) * 25.0
+		var z := 1.9   # más grande que la pantalla, para que cubra también celulares alargados
+		var ox := -130.0 - sin(_t * 0.05) * 50.0
+		var oy := -60.0 - cos(_t * 0.04) * 25.0
 		I(m, ox, oy, 426 * z, 240 * z, Color(0.55, 0.6, 0.78))
 	# oscurece arriba y abajo para que se lean el logo y los botones
 	for i in 12:
@@ -89,7 +90,7 @@ func _logo() -> void:
 	var s := "ÁNIMA"
 	var w := ancho(s) * esc
 	var x := 213.0 - w / 2.0
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(esc, esc))
+	draw_set_transform(_off, 0.0, Vector2(esc, esc))
 	var bx := x / esc
 	var by := y / esc
 	for o in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1), Vector2(1, 1), Vector2(0, 2), Vector2(1, 2)]:
@@ -99,7 +100,7 @@ func _logo() -> void:
 	var fase := fmod(_t * 0.35, 1.6)
 	if fase < 1.0:
 		T(s, bx, by - 0.25, Color(1, 1, 0.9, 0.35 * sin(fase * PI)))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_set_transform(_off, 0.0, Vector2.ONE)
 	var sub := "REGIÓN ALBA"
 	var ys := y + 40.0
 	R(213 - 60, ys + 3, 30, 1, Color("#ffd870", 0.6))

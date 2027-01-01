@@ -91,7 +91,7 @@ func abrir(jugar) -> void:
 	_cargar()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	position = Vector2.ZERO
-	set_deferred("size", Vector2(1920, 1080))   # su padre es una capa (no un Control): sin esto mide 0 y no recibe toques
+	set_deferred("size", get_viewport().get_visible_rect().size)   # su padre es una capa (no un Control): sin esto mide 0 y no recibe toques
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	j.guardar_lider()
@@ -182,7 +182,7 @@ func _gui_input(ev: InputEvent) -> void:
 	if pos.x < 0:
 		return
 	accept_event()
-	var v := pos / S
+	var v := (pos - _off) / S
 	for i in range(_zonas.size() - 1, -1, -1):
 		var z: Array = _zonas[i]
 		if (z[0] as Rect2).has_point(v):
@@ -221,16 +221,48 @@ func _input(ev: InputEvent) -> void:
 	elif pant == "equipo" and k in [KEY_ENTER, KEY_SPACE, KEY_Z]:
 		_tocar_anima(_sel)
 
+## El dibujo es de 1920×1080 (426×240 puntos); si la pantalla es más ancha (o más alta), va al centro.
+var _off := Vector2.ZERO
+var _vs := Vector2(1920, 1080)
+func _marco() -> void:
+	_vs = get_viewport_rect().size
+	_off = ((_vs - Vector2(1920, 1080)) * 0.5).floor()
+	draw_set_transform(_off, 0.0, Vector2.ONE)
+	if size != _vs:   # se giró el celular o cambió la ventana
+		set_deferred("size", _vs)
+
+## un rectángulo que ocupa todo el ancho (o el alto) del dibujo se alarga hasta el borde de la pantalla
+func _a_borde(r: Rect2) -> Rect2:
+	if r.position.x <= 0.0 and r.end.x >= 1917.0:
+		r.position.x = -_off.x
+		r.size.x = _vs.x
+	if r.position.y <= 0.0 and r.end.y >= 1080.0:
+		r.position.y = -_off.y
+		r.size.y = _vs.y
+	return r
+
 func Z(x: float, y: float, w: float, h: float, f: Callable) -> void:
 	_zonas.append([Rect2(_ox + x, y, w, h), f])
 
 # ================================================================ dibujo básico (en puntos del juego)
 func R(x: float, y: float, w: float, h: float, col) -> void:
-	draw_rect(Rect2((_ox + x) * S, y * S, w * S, h * S), Color(col))
+	var r := Rect2((_ox + x) * S, y * S, w * S, h * S)
+	if _off != Vector2.ZERO:
+		r = _a_borde(r)
+	draw_rect(r, Color(col))
 
 func I(t: Texture2D, x: float, y: float, w: float, h: float, mod := Color.WHITE) -> void:
 	if t:
-		draw_texture_rect(t, Rect2((_ox + x) * S, y * S, w * S, h * S), false, mod)
+		var r := Rect2((_ox + x) * S, y * S, w * S, h * S)
+		if _off != Vector2.ZERO and _a_borde(r) != r:   # fondo de pantalla completa: copias alrededor
+			if t == tex("mapa_region"):
+				draw_rect(_a_borde(r), Color("#1f4a78"))   # el mar
+			else:
+				for dx in [-1, 0, 1]:
+					for dy in [-1, 0, 1]:
+						if dx != 0 or dy != 0:
+							draw_texture_rect(t, Rect2(r.position + Vector2(dx * r.size.x, dy * r.size.y), r.size), false, mod)
+		draw_texture_rect(t, r, false, mod)
 
 ## dibujo de un ánima o personaje con su proporción, centrado y apoyado en «base»
 func D(t: Texture2D, cx: float, base: float, alto: float, mod := Color.WHITE) -> void:
@@ -425,6 +457,7 @@ func _lista() -> Array:
 
 # ================================================================ pantallas
 func _draw() -> void:
+	_marco()
 	_zonas.clear()
 	_ox = 0.0
 	Z(0, 0, 426, 240, func(): pass)   # los toques fuera de los botones no pasan al juego
@@ -621,10 +654,16 @@ func _fondo_cuadros(c1: String, c2: String) -> void:
 					img.fill_rect(Rect2i(x, y, 8, 8), Color(c2))
 		_cuadros[key] = ImageTexture.create_from_image(img)
 	var o := fmod(_t * 8.0, 16.0)
-	var ox := _ox
-	_ox = 0.0
-	I(_cuadros[key], o - 16, o - 16, 458, 272)
-	_ox = ox
+	# en puntos de pantalla, cubriendo también los bordes de un celular alargado
+	var t: Texture2D = _cuadros[key]
+	var x := -_off.x - 72.0 + fposmod(o * S, 72.0)
+	while x < _vs.x - _off.x:
+		var y := -_off.y - 72.0 + fposmod(o * S, 72.0)
+		while y < _vs.y - _off.y:
+			# 448×256 del mosaico = 28×16 cuadros exactos: las copias calzan sin costura
+			draw_texture_rect_region(t, Rect2(x, y, 2016, 1152), Rect2(0, 0, 448, 256))
+			y += 1152.0
+		x += 2016.0
 
 func _ficha() -> void:
 	var e: Dictionary = j.equipo[clampi(_sel, 0, j.equipo.size() - 1)]

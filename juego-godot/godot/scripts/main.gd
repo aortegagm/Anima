@@ -97,7 +97,8 @@ func _ready() -> void:
 	post_layer.layer = 1
 	add_child(post_layer)
 	post = ColorRect.new()
-	post.size = Vector2(1920, 1080)
+	post.set_anchors_preset(Control.PRESET_FULL_RECT)   # toda la pantalla, aunque sea más ancha que 16:9
+	post.size = get_viewport().get_visible_rect().size
 	post.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pm := ShaderMaterial.new()
 	post_mat = pm
@@ -114,6 +115,8 @@ func _ready() -> void:
 	add_child(layer)
 	ui = UI.new()
 	layer.add_child(ui)
+	if jugando:
+		ui.fade_a = 1.0   # el mapa nuevo se arma tapado (jugar.gd lo destapa cuando ya está listo)
 	ui.blip.connect(func(): sfx("blip", -14.0))
 	Config.aplicar(get_viewport(), mundo.sol, pm)
 	if Config.es_web() or Config.recorrido or OS.get_environment("MEDIR") != "" or OS.get_environment("PERFIL") != "" or OS.get_environment("DIBUJOS") != "":

@@ -5,8 +5,8 @@ extends Node2D
 
 signal blip
 
-const W := 480
-const H := 270
+var W := 480.0   # en puntos (la capa está agrandada 4 veces); sigue al ancho de la pantalla
+var H := 270.0
 const INK := Color("#282030")
 const PAPER := Color("#f8f4e8")
 
@@ -39,6 +39,9 @@ var _relampago := 0.0
 var _rng := RandomNumberGenerator.new()
 
 func _process(dt: float) -> void:
+	var vs := get_viewport_rect().size / 4.0
+	W = vs.x
+	H = vs.y
 	t += dt
 	dlg_open = move_toward(dlg_open, 1.0 if dlg_on else 0.0, dt * 6.0)
 	if dlg_on and dlg_shown < dlg_text.length():

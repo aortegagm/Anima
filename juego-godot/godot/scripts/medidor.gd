@@ -8,7 +8,12 @@ var lbl: Label
 var acum := 0.0
 var cuadros := 0
 var midiendo := true
-var fase := "pueblo"          # main.gd la cambia a "combate"
+var fase := "pueblo":         # main.gd la cambia a "combate"
+	set(v):
+		if v == "cargando mapa" and fase != v:
+			cargas[0] += 1
+		fase = v
+var cargas := [0, 0.0, 0.0]   # cambios de zona: cuántos, el cuadro más largo (ms), tiempo total (ms)
 var evento := "inicio":       # lo último que pasó (lo anota main.gd), para saber qué causa cada tirón
 	set(v):
 		evento = v
@@ -25,7 +30,7 @@ static func limpiar() -> void:
 
 func _exit_tree() -> void:
 	if Config.recorrido:
-		_guardado = {"tiempos": tiempos, "por_fase": por_fase, "tirones": tirones_lista, "dib": dib_fase, "t0": t0}
+		_guardado = {"tiempos": tiempos, "por_fase": por_fase, "tirones": tirones_lista, "dib": dib_fase, "t0": t0, "cargas": cargas}
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -45,6 +50,7 @@ func _ready() -> void:
 		tirones_lista = _guardado.tirones
 		dib_fase = _guardado.dib
 		t0 = _guardado.t0
+		cargas = _guardado.get("cargas", cargas)
 	if Config.recorrido:
 		fase = "cargando mapa"
 
@@ -65,7 +71,10 @@ func _process(_dt: float) -> void:
 		var med: float = ult[30]
 		if d > med * 2.2 and d > med + 6.0:
 			print("PERFIL t=%.2f %.1f ms (normal %.1f) proceso %.1f ms fase=%s tras %s" % [(ahora - t0) / 1e6, d, med, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, fase, evento])
-	if midiendo and d < 1000.0:
+	if midiendo and fase == "cargando mapa":   # con la pantalla en negro: se anota aparte, no es un tirón al jugar
+		cargas[1] = maxf(cargas[1], d)
+		cargas[2] += d
+	elif midiendo and d < 1000.0:
 		tiempos.append(d)
 		if tiempos.size() > 30:
 			var pf: Array = por_fase.get(fase, [0.0, 0])
@@ -156,13 +165,24 @@ func mostrar_resumen() -> void:
 		for i in range(0, fases.size(), 2):
 			filas.append("   ·   ".join(fases.slice(i, i + 2)))
 		v.add_child(_texto("Por parte:\n" + "\n".join(filas), 28, Color(0.8, 0.85, 0.95)))
+		# dónde fueron los tirones (solo jugando: los cambios de zona van aparte, tapados)
+		var donde := {}
+		for x in tirones_lista:
+			donde[x.fase] = donde.get(x.fase, 0) + 1
+		var partes := []
+		for f in donde:
+			partes.append("%s %d" % [f, donde[f]])
+		var txt := []
+		if partes:
+			txt.append("Tirones por parte: " + " · ".join(partes))
 		var peores := tirones_lista.duplicate()
 		peores.sort_custom(func(a, b): return a.ms > b.ms)
-		var txt := []
 		for x in peores.slice(0, 3):
-			txt.append("%.0f ms en %s (s %.0f, %.0f ms después de %s)" % [x.ms, x.fase, x.t, maxf(x.tras, 0.0), x.evento])
+			txt.append("%.0f ms en %s (%.0f ms después de %s)" % [x.ms, x.fase, maxf(x.tras, 0.0), x.evento])
+		if cargas[0] > 0:
+			txt.append("Cambios de zona: %d, tapados con pantalla negra (%.1f s en promedio)" % [cargas[0], cargas[2] / 1000.0 / cargas[0]])
 		if txt:
-			v.add_child(_texto("Peores tirones:\n" + "\n".join(txt), 24, Color(0.7, 0.74, 0.82)))
+			v.add_child(_texto("\n".join(txt), 24, Color(0.7, 0.74, 0.82)))
 		v.add_child(_texto("Calidad: %s" % Config.calidad, 32, Color(0.8, 0.85, 0.95)))
 		var nota := "Va fluido." if r.prom >= 50 else ("Se puede jugar, con algo de tirones." if r.prom >= 28 else "Va lento en este equipo.")
 		v.add_child(_texto(nota, 34, Color(0.7, 1, 0.7) if r.prom >= 50 else Color(1, 0.8, 0.5)))
@@ -182,7 +202,7 @@ func mostrar_resumen() -> void:
 	add_child(panel)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.reset_size()
-	panel.position = (Vector2(1920, 1080) - panel.size) * 0.5
+	panel.position = (get_viewport_rect().size - panel.size) * 0.5
 
 ## recorrido de prueba desde cero (pantalla de inicio o «Ver de nuevo»)
 static func empezar_recorrido(tree: SceneTree) -> void:

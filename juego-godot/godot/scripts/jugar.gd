@@ -368,12 +368,24 @@ func empezar(main_node, ini: String) -> void:
 	m.cam_follow = P
 	m.cam_speed = 4.0
 	m.mundo.dist = 20.0
+	if m.medidor and not Config.recorrido:
+		m.medidor.fase = "cargando mapa"
+	m.ui.fade_a = 1.0
 	var cb3: Basis = m.mundo.cam3.global_transform.basis
 	var piezas: Array = []
 	m.atq.precalentar(m.mundo.cam3.global_position - cb3.z * 12.0, piezas)
 	await m.fx3.precalentar()
 	for pz in piezas:
 		m.fx3._fin(pz)
+	# Tapado con negro, el mapa se dibuja unos cuadros: así el navegador prepara sus texturas y
+	# sombreadores sin que se vea la pausa. Después se destapa.
+	for i in 4:
+		await Engine.get_main_loop().process_frame
+	if not is_inside_tree():
+		return
+	if m.medidor and not Config.recorrido:
+		m.medidor.fase = "pueblo"
+	m.create_tween().tween_property(m.ui, "fade_a", 0.0, 0.35)
 	if not m.L.get("interior", false):
 		m.ui.title = {"t": 0.0, "dur": 3.0, "lines": [String(m.L.get("nombre", "")).to_upper(), "", objetivo() if m.L.has("salvajes") else ""]}
 	_aplicar_quitados()
