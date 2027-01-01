@@ -48,6 +48,10 @@ static func resumen() -> String:
 		return ""
 	var e: Dictionary = eq[0]
 	var nombre: String = Jugar.ANIMA[e.k][0] if Jugar.ANIMA.has(e.k) else String(e.k)
-	var lugar: String = Jugar.NOMBRE_MAPA.get(d.get("mapa", "villa"), "")
-	var med := "  ·  1 medalla" if d.get("flags", {}).get("medalla_raiz", false) else ""
+	var lugar: String = Jugar.nombre_mapa(d.get("mapa", "villa_musgo"))
+	var nm := 0
+	for i in 6:
+		if d.get("flags", {}).get("badge%d" % (i + 1), false) or (i == 0 and d.get("flags", {}).get("medalla_raiz", false)):
+			nm += 1
+	var med := ("  ·  %d medalla%s" % [nm, "" if nm == 1 else "s"]) if nm > 0 else ""
 	return "%s Nv %d  ·  %s%s" % [nombre, int(e.nivel), lugar, med]

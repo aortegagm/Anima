@@ -5,7 +5,9 @@ static var calidad := "alta"      # "alta" (como el video) o "media"
 static var iniciado := false     # ya se pasó por la pantalla de inicio
 static var laboratorio := false
 static var inicial := "tofu"     # ánima inicial en la parte jugable
-static var mapa := "villa"       # mapa de la parte jugable (datos/<mapa>.json)
+static var mapa := "villa_musgo"
+## nombres de los mapas de la prueba 6 -> los del juego completo
+const MAPA_VIEJO := {"villa": "villa_musgo", "gimnasio": "gym1"}       # mapa de la parte jugable (datos/<mapa>.json)
 static var llegada = null        # [x, y, vista] donde aparece el jugador al cambiar de mapa
 static var continuar := false
 static var aviso := ""           # mensaje para mostrar al llegar a un mapa    # cargar la partida guardada en vez de empezar una nueva

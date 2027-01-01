@@ -44,7 +44,13 @@ func _ready() -> void:
 		Config.continuar = true
 		Config.mapa = Partida.cargar().get("mapa", "villa")
 		Config.iniciado = true
-	L = Arte.json("res://datos/%s.json" % (Config.mapa if jugando else "villa"))
+	if jugando:   # los mapas del juego completo (datos/mapas, sacados del juego en JavaScript)
+		Config.mapa = Config.MAPA_VIEJO.get(Config.mapa, Config.mapa)
+		if not FileAccess.file_exists("res://datos/mapas/%s.json" % Config.mapa):
+			Config.mapa = "villa_musgo"
+		L = Arte.json("res://datos/mapas/%s.json" % Config.mapa)
+	else:
+		L = Arte.json("res://datos/villa.json")
 	var meta: Dictionary = Arte.json("res://arte/props.json")
 	# el pueblo en 3D real; lo 2D (efectos, círculo del combate, textos) se dibuja encima, alineado
 	mundo = Mundo3D.new()
@@ -83,6 +89,10 @@ func _ready() -> void:
 	var pm := ShaderMaterial.new()
 	pm.shader = load("res://shaders/hd2d.gdshader")
 	post.material = pm
+	if L.get("interior", false) or L.get("cueva", false):   # bajo techo no entran rayos de sol
+		pm.set_shader_parameter("rays", 0.0)
+	if L.get("cueva", false):
+		pm.set_shader_parameter("fog_col", Vector3(0.05, 0.04, 0.07))
 	post_layer.add_child(post)
 	var layer := CanvasLayer.new()
 	layer.layer = 2
@@ -193,12 +203,13 @@ func play_music(name: String) -> void:
 		music.play()
 
 # ---------------------------------------------------------------- cámara
+var quitados := {}      # casillas cuyo obstáculo ya se quitó (Cortar, Romper): jugar.gd las marca
 var _obst: Array = []   # para CHOQUES=1: rectángulos sólidos (x0, z0, x1, z1) en casillas
 var _choques := {}
 func _armar_obst() -> void:
 	if _obst.is_empty():
 		for d in L.deco:
-			if d.get("solid", false):
+			if d.get("solid", false) and not (d.has("tile") and quitados.has("%d,%d" % [d.tile[0], d.tile[1]])):
 				_obst.append([d.k, d.x - 0.3, d.y - 0.25, d.x + 0.3, d.y + 0.25])
 		for b in L.buildings:
 			_obst.append([b.sprite, b.x, b.y, b.x + b.w, b.y + b.h])
@@ -248,8 +259,8 @@ func _draw_arena() -> void:
 	if arena_on <= 0.0:
 		return
 	var c := arena_c * T
-	var rx := 180.0 * arena_on   # ver RX/RY en jugar.gd
-	var ry := 60.0 * arena_on
+	var rx := Jugar.RX * arena_on   # el mismo borde que limita a las ánimas (jugar.gd)
+	var ry := Jugar.RY * arena_on
 	var n := 64
 	var t := Time.get_ticks_msec() / 1000.0
 	for i in n:

@@ -146,17 +146,22 @@ func build(lay: Dictionary, props_meta: Dictionary) -> void:
 	rng.seed = 17
 	sprite_sh = load("res://shaders/sprite3d.gdshader")
 	var interior: bool = L.get("interior", false)
-	_ambiente(interior)
+	var cueva: bool = L.get("cueva", false)
+	_ambiente(interior, cueva)
 	_suelo()
 	var m := Malla.new()
 	for b in L.buildings:
 		_casa(m, b)
 	if interior:
 		_paredes(m)
+	_bloques(m)
 	m.build(self)
+	lotear = true
 	_deco()
-	if not interior:
+	if not interior and not cueva:
 		_bosque()
+	_cerrar_lotes()
+	if not interior and not cueva:
 		_fondo()
 	cam3 = Camera3D.new()
 	cam3.fov = 26.0
@@ -165,7 +170,7 @@ func build(lay: Dictionary, props_meta: Dictionary) -> void:
 	add_child(cam3)
 	cam3.make_current()
 
-func _ambiente(interior := false) -> void:
+func _ambiente(interior := false, cueva := false) -> void:
 	var we := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
@@ -184,12 +189,19 @@ func _ambiente(interior := false) -> void:
 		e.fog_enabled = false
 		e.ambient_light_color = Color("#d8d0c0")
 		e.ambient_light_energy = 0.75
+	if cueva:      # cueva: fondo negro, luz fría y tenue
+		e.background_color = Color("#0c0a10")
+		e.fog_light_color = Color("#0c0a10")
+		e.fog_depth_begin = 14.0
+		e.fog_depth_end = 40.0
+		e.ambient_light_color = Color("#a8aed0")
+		e.ambient_light_energy = 0.95
 	we.environment = e
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sol = sun
 	sun.light_color = Color("#ffe2bc")             # sol de tarde, cálido
-	sun.light_energy = 0.95
+	sun.light_energy = 0.95 * (0.7 if cueva else 1.0) * (1.0 - float(L.get("oscuro", 0.0)))
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.2
@@ -215,6 +227,11 @@ func _plano(texname: String, c: Vector3, size: Vector2, uv_scale: Vector2, shado
 
 func _suelo() -> void:
 	var piso := _plano(L.get("suelo", "suelo_villa"), Vector3(W / 2.0, 0, Hh / 2.0), Vector2(W, Hh), Vector2.ONE)
+	if L.get("cueva", false):
+		(piso.material_override as StandardMaterial3D).albedo_color = Color(0.95, 0.95, 0.95)
+		var roca := _plano("piedra", Vector3(W / 2.0, -0.03, Hh / 2.0), Vector2(W + 50, Hh + 50), Vector2((W + 50) / 2.0, (Hh + 50) / 2.0))
+		(roca.material_override as StandardMaterial3D).albedo_color = Color(0.2, 0.17, 0.2)
+		return
 	if L.get("interior", false):
 		(piso.material_override as StandardMaterial3D).albedo_color = Color(0.95, 0.95, 0.95)
 		# afuera de la sala: piso de madera oscura (el vestíbulo), para que nunca se vea el vacío
@@ -231,7 +248,20 @@ func _suelo() -> void:
 	hill.position = Vector3(15, 15.0 * sin(deg_to_rad(HILL)) - 0.05, -1.0 - 15.0 * cos(deg_to_rad(HILL)))
 
 func _es_villa() -> bool:
-	return L.get("id", "villa") == "villa"
+	return L.get("id", "villa") in ["villa", "villa_musgo"]
+
+## muros de cueva, acantilados, bordillos y muebles (datos/mapas/*.json: [x0, z0, x1, z1, y0, y1, textura, tinte])
+func _bloques(m: Malla) -> void:
+	for b in L.get("bloques", []):
+		var mt: StandardMaterial3D = mat(b[6])
+		var tint := Color(b[7])
+		if tint != Color.WHITE:
+			var k := "%s_%s" % [b[6], b[7]]
+			if not _mats.has(k):
+				_mats[k] = mat(b[6]).duplicate()
+				_mats[k].albedo_color = tint
+			mt = _mats[k]
+		m.box(mt, Vector3(b[0], b[4], b[1]), Vector3(b[2], b[5], b[3]), Vector2(2, 2))
 
 ## Interior: paredes de tablas en las casillas «Z» de los bordes (la de abajo, baja, para no tapar).
 func _paredes(m: Malla) -> void:
@@ -278,7 +308,51 @@ func prop_tex(k: String) -> Texture2D:
 
 func _prop(k: String, p: Vector3, s := 1.0, tint := Color.WHITE, flip := false, shadows := true) -> Node3D:
 	var an: Array = meta[k].anchor
+	if lotear:   # al armar el mapa: se juntan y se dibujan todos los iguales de una vez
+		_lote(prop_tex(k), p, Vector2(an[0], an[1]), s, 1.25 * s, tint, flip, shadows)
+		return null
 	return _sprite(prop_tex(k), p, Vector2(an[0], an[1]), s, 1.25 * s, tint, flip, shadows)
+
+# ---------------------------------------------------------------- dibujos en lote
+## Cada árbol, arbusto o flor suelto era una pieza aparte que la tarjeta gráfica dibujaba por separado
+## (en Villa Musgo, unas 700 por cuadro). Ahora los que usan el mismo dibujo van juntos en una sola.
+var lotear := false
+var _lotes := {}
+func _lote(t: Texture2D, p: Vector3, anchor: Vector2, sx: float, sy: float, tint: Color, flip: bool, shadows: bool) -> void:
+	var key := "%d_%s" % [t.get_instance_id(), shadows]
+	if not _lotes.has(key):
+		_lotes[key] = {"t": t, "an": anchor, "sh": shadows, "xf": [], "c": []}
+	var sz := t.get_size()
+	var off := Vector3((sz.x / 2 - anchor.x) / 32.0, (anchor.y - sz.y / 2) / 32.0, 0)
+	if flip:
+		off.x = -off.x
+	_lotes[key].xf.append(Transform3D(Basis().scaled(Vector3(sx, sy, sx)), p) * Transform3D(Basis(), off))
+	_lotes[key].c.append(Color(tint.r, tint.g, tint.b, 1.0 if flip else 0.0))
+
+func _cerrar_lotes() -> void:
+	var sh: Shader = load("res://shaders/sprite3d_lote.gdshader")
+	for key in _lotes:
+		var lt: Dictionary = _lotes[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		var qm := QuadMesh.new()
+		qm.size = (lt.t as Texture2D).get_size() / 32.0
+		mm.mesh = qm
+		mm.instance_count = lt.xf.size()
+		for i in lt.xf.size():
+			mm.set_instance_transform(i, lt.xf[i])
+			mm.set_instance_custom_data(i, lt.c[i])
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		m.set_shader_parameter("tex", lt.t)
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if lt.sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+	_lotes = {}
+	lotear = false
 
 func _luz(p: Vector3, energy := 1.3, rango := 3.6) -> void:
 	# Antes cada farol tenía una luz real; en el celular cada luz obliga a volver a pintar todo el suelo,
@@ -316,10 +390,50 @@ func _luz(p: Vector3, energy := 1.3, rango := 3.6) -> void:
 	h.position = p
 	add_child(h)
 
+## obstáculos que se quitan con una habilidad de campo (Cortar, Romper): casilla -> nodo
+var quitables := {}
+
 func _deco() -> void:
+	var pm := Malla.new()
 	for d in L.deco:
 		var k: String = d.k
 		var p := Vector3(d.x, 0, d.y)
+		if d.has("quitar"):
+			var piezas := Malla.new()
+			if k == "roca":
+				_roca(piezas, p, Color(d.get("tint", "#8a7e72")), float(d.get("s", 1.0)), d.get("grieta", false))
+				quitables["%d,%d" % [d.tile[0], d.tile[1]]] = piezas.build(self)
+			else:
+				var saved := lotear
+				lotear = false
+				quitables["%d,%d" % [d.tile[0], d.tile[1]]] = _prop(k, p, float(d.get("s", 1.0)))
+				lotear = saved
+			continue
+		match k:
+			"roca":
+				_roca(pm, p, Color(d.get("tint", "#8a7e72")), float(d.get("s", 1.0)), d.get("grieta", false))
+				continue
+			"barril":
+				_barril(pm, mat("madera_clara"), p + Vector3(0, 0, -0.2))
+				continue
+			"buzon":
+				pm.box(color_mat(Color("#5a4632")), p + Vector3(-0.05, 0, -0.05), p + Vector3(0.05, 0.75, 0.05))
+				pm.box(color_mat(Color("#c84a3a")), p + Vector3(-0.2, 0.7, -0.15), p + Vector3(0.2, 1.0, 0.15))
+				continue
+			"estatua":
+				pm.box(mat("piedra_clara"), p + Vector3(-0.38, 0, -0.38), p + Vector3(0.38, 0.35, 0.38), Vector2(1, 1))
+				pm.box(mat("piedra_clara"), p + Vector3(-0.22, 0.35, -0.22), p + Vector3(0.22, 1.5, 0.22), Vector2(1, 2))
+				continue
+			"maceta":
+				pm.box(color_mat(Color("#b8643a")), p + Vector3(-0.22, 0, -0.22), p + Vector3(0.22, 0.38, 0.22))
+				_prop("arbusto", p + Vector3(0, 0.3, 0.05), 0.62)
+				continue
+			"grieta":
+				_grieta(p)
+				continue
+		if d.has("s"):   # tamaño fijo (interiores: macetas, plantas)
+			_prop(k, p, float(d.s))
+			continue
 		if d.has("s"):   # tamaño fijo (interiores: macetas, plantas)
 			_prop(k, p, float(d.s))
 			continue
@@ -335,6 +449,61 @@ func _deco() -> void:
 			_prop(k, p)
 		if k == "farol":
 			_luz(p + Vector3(0, (meta.farol.anchor[1] - 9) / 32.0 * 1.25, 0.15), 1.5, 4.0)
+
+	_cerrar_deco(pm)
+
+func _cerrar_deco(pm: Malla) -> void:
+	pm.build(self)
+
+## roca de pocos lados, con la textura de piedra (y una grieta clara si se puede romper)
+func _roca(m: Malla, p: Vector3, tint: Color, s := 1.0, grieta := false) -> void:
+	var k := "roca_" + tint.to_html()
+	if not _mats.has(k):
+		_mats[k] = mat("piedra").duplicate()
+		_mats[k].albedo_color = tint
+	var mt: StandardMaterial3D = _mats[k]
+	var r := 0.42 * s
+	var h := 0.62 * s
+	var n := 7
+	var semilla := int(p.x * 13.0 + p.z * 7.0)
+	var top := p + Vector3(0.04, h, -0.02)
+	for i in n:
+		var a0 := TAU * i / n
+		var a1 := TAU * (i + 1) / n
+		var r0 := r * (0.85 + 0.3 * fmod(abs(sin(semilla + i * 1.7)), 1.0))
+		var r1 := r * (0.85 + 0.3 * fmod(abs(sin(semilla + (i + 1) % n * 1.7)), 1.0))
+		var b0 := p + Vector3(cos(a0) * r0, 0, sin(a0) * r0 * 0.8)
+		var b1 := p + Vector3(cos(a1) * r1, 0, sin(a1) * r1 * 0.8)
+		var m0 := p + Vector3(cos(a0) * r0 * 0.75, h * 0.6, sin(a0) * r0 * 0.6)
+		var m1 := p + Vector3(cos(a1) * r1 * 0.75, h * 0.6, sin(a1) * r1 * 0.6)
+		var nn := Vector3(cos((a0 + a1) / 2), 0.4, sin((a0 + a1) / 2)).normalized()
+		m.quad(mt, b0, b1, m1, m0, Vector2(float(i) / n, 0.5), Vector2(float(i + 1) / n, 0), nn)
+		m.tri(mt, m0, m1, top, Vector2(0, 0.5), Vector2(0.5, 0.5), Vector2(0.25, 0), (nn + Vector3.UP).normalized())
+	if grieta:
+		var gc := color_mat(Color("#f0e0b0"))
+		m.box(gc, p + Vector3(-0.03, 0.08, r * 0.62), p + Vector3(0.03, h * 0.7, r * 0.7))
+		m.box(gc, p + Vector3(-0.15, h * 0.35, r * 0.6), p + Vector3(0.03, h * 0.4, r * 0.68))
+
+## Grieta Ánima: un portal que brilla en el aire
+func _grieta(p: Vector3) -> void:
+	var b := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(1.5, 2.0)
+	b.mesh = qm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	m.albedo_texture = tex3("fx_espiral")
+	m.albedo_color = Color(0.75, 0.45, 1.0, 0.95)
+	b.material_override = m
+	b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	b.position = p + Vector3(0, 1.05, 0)
+	add_child(b)
+	var tw := b.create_tween().set_loops()
+	tw.tween_property(b, "rotation:z", TAU, 3.0).from(0.0)
+	_luz(p + Vector3(0, 0.6, 0.2), 1.6, 3.5)
 
 func _bosque() -> void:
 	var kinds := ["arbol1", "arbol2", "arbol3", "arbol1", "pino1", "pino2", "pino1"]
@@ -415,6 +584,9 @@ const ESTILO := {
 	"casa_a": {"muro": "tablas_cafe", "techo": "tejas_cafe", "puerta": "puerta", "ventana": "ventana_verde", "porche": true, "borde": "#6a4428", "chimenea": true, "barriles": true},
 	"casa_b": {"muro": "tablas_verde", "techo": "tejas_verde", "puerta": "puerta", "ventana": "ventana_roja", "borde": "#5a4a3a", "chimenea": true, "ventanas": 3},
 	"gimnasio": {"muro": "tablas_gym", "techo": "tejas_gym", "puerta": "puerta_gym", "ventana": "ventana", "borde": "#6a5a44", "gym": true},
+	"lab": {"muro": "yeso", "techo": "tejas_azul", "puerta": "puerta_doble", "ventana": "ventana", "borde": "#5a7aa0", "chimenea": false, "ventanas": 3},
+	"forja": {"muro": "piedra", "techo": "tejas_rojo", "puerta": "puerta", "ventana": "ventana_roja", "borde": "#4a3a34", "chimenea": true, "barriles": true},
+	"torre": {"muro": "tablas_gym", "techo": "tejas_azul", "puerta": "puerta_gym", "ventana": "ventana", "borde": "#2a2440", "gym": true},
 }
 
 func _casa(m: Malla, b: Dictionary) -> void:
@@ -587,7 +759,8 @@ func add_actor(a: Actor) -> void:
 	blob.material_override = sm
 	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(blob)
-	actores.append({"a": a, "piv": piv, "quad": q, "mat": m, "blob": blob, "tex": null})
+	# cada figura queda un poquito más atrás que la anterior: dos en el mismo punto nunca se mezclan
+	actores.append({"a": a, "piv": piv, "quad": q, "mat": m, "blob": blob, "tex": null, "z": -0.004 * (actores.size() % 12)})
 
 func to3(p: Vector2, h_px := 0.0) -> Vector3:
 	return Vector3(p.x / T.x, h_px / T.x / cos(deg_to_rad(pitch)), p.y / T.y)
@@ -612,7 +785,7 @@ func _process(_dt: float) -> void:
 		var s := a.px_scale * clampf(a.appear, 0.0, 1.0)
 		r.piv.scale = Vector3(s * a.estira.x, s * ky * a.estira.y, s)
 		var ground := a.position + a.slide + a.empuje
-		r.piv.position = to3(ground, a.hop)
+		r.piv.position = to3(ground, a.hop) + Vector3(0, 0, a.z_bias + r.z)
 		var bw := a.shadow_w / 10.0 * clampf(1.0 - a.hop / 80.0, 0.3, 1.0) * clampf(a.appear, 0.0, 1.0)
 		r.blob.position = to3(ground) + Vector3(0, 0.02, 0)
 		r.blob.scale = Vector3(bw * 0.75, 1, bw * 0.5)

@@ -32,6 +32,7 @@ var px_scale := 1.0   # ánimas a 3/4: con la cámara ×4, cada píxel del dibuj
 var tam := 1.0        # tamaño de la especie: crece con cada evolución (datos/tamanos.json)
 var estira := Vector2.ONE   # estirar y aplastar (poses de ataque), desde los pies
 var empuje := Vector2.ZERO  # pequeño avance o retroceso al atacar (px)
+var z_bias := 0.0           # desempate de profundidad: si dos quedan en el mismo lugar, no se mezclan sus dibujos
 static var TAM := {}
 var appear := 1.0     # 0..1 al salir de la esfera
 var faded := false

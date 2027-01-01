@@ -1,1 +1,4880 @@
-{"tofu": {"id": 69, "stats": {"hp": 42, "atk": 45, "def": 45, "esp": 65, "vel": 62}, "desc": "Una gatita blanca y curiosa. Cuando ronronea, a su alrededor brillan chispitas de luz.", "evo": {"lv": 16, "to": "mistofa"}, "hab": null}, "buppa": {"id": 72, "stats": {"hp": 50, "atk": 58, "def": 58, "esp": 40, "vel": 50}, "desc": "Un perrito de pelo rizado, blanco y chocolate. Entre sus rizos se le quedan piedritas que usa para defenderse.", "evo": {"lv": 16, "to": "buclon"}, "hab": null}, "parker": {"id": 75, "stats": {"hp": 42, "atk": 62, "def": 40, "esp": 50, "vel": 66}, "desc": "Un gatito gris oscuro de mirada desafiante. Se esconde en las sombras y salta cuando menos te lo esperas.", "evo": {"lv": 16, "to": "gatumbra"}, "hab": null}, "burbujo": {"id": 5, "stats": {"hp": 44, "atk": 48, "def": 60, "esp": 58, "vel": 48}, "desc": "Respira por las branquias rosadas de su cabeza. Le encanta soplar burbujas para jugar.", "evo": {"lv": 13, "to": "marolo"}, "hab": null}, "ignito": {"id": 1, "stats": {"hp": 39, "atk": 52, "def": 43, "esp": 60, "vel": 65}, "desc": "Un zorrito cuya cola arde con más fuerza cuando está contento. Su llama nunca se apaga mientras viva.", "evo": {"lv": 13, "to": "fogarzo"}, "hab": null}, "rabin": {"id": 13, "stats": {"hp": 35, "atk": 50, "def": 35, "esp": 30, "vel": 66}, "desc": "Muy común en praderas. Sus largas orejas detectan el peligro a gran distancia.", "evo": {"lv": 9, "to": "conejal"}, "hab": null}, "pipio": {"id": 17, "stats": {"hp": 40, "atk": 45, "def": 40, "esp": 35, "vel": 56}, "desc": "Canta al amanecer. Su trino es tan agudo que despierta a todo el pueblo.", "evo": {"lv": 10, "to": "alondro"}, "hab": null}, "larvita": {"id": 21, "stats": {"hp": 45, "atk": 30, "def": 35, "esp": 20, "vel": 45}, "desc": "Devora hojas sin parar. Teje hilos de seda para protegerse de los depredadores.", "evo": {"lv": 7, "to": "crisalix"}, "hab": null}, "hongui": {"id": 45, "stats": {"hp": 45, "atk": 50, "def": 55, "esp": 50, "vel": 35}, "desc": "Vive en la humedad del bosque. Si lo sacudes, suelta esporas que dan mucho sueño.", "evo": {"lv": 14, "to": "setalon"}, "hab": null}, "semillin": {"id": 9, "stats": {"hp": 45, "atk": 49, "def": 52, "esp": 60, "vel": 45}, "desc": "Toma el sol durante horas. El brote de su cabeza crece un poco cada vez que gana un combate.", "evo": {"lv": 13, "to": "hojardo"}, "hab": null}, "voltin": {"id": 25, "stats": {"hp": 40, "atk": 45, "def": 40, "esp": 60, "vel": 75}, "desc": "Acumula electricidad estática rodando por el suelo. Sus antenas chisporrotean al estar nervioso.", "evo": {"lv": 18, "to": "dinamo"}, "hab": null}, "brisin": {"id": 49, "stats": {"hp": 40, "atk": 40, "def": 40, "esp": 60, "vel": 75}, "desc": "Una nubecita viva que se deja llevar por la brisa. Cuando está triste, llovizna.", "evo": {"lv": 18, "to": "nimbo"}, "hab": null}, "guijin": {"id": 29, "stats": {"hp": 40, "atk": 70, "def": 80, "esp": 30, "vel": 20}, "desc": "Se confunde con las piedras del camino. Muchos viajeros tropiezan con él sin querer.", "evo": {"lv": 16, "to": "pedrusco"}, "hab": null}, "umbrin": {"id": 33, "stats": {"hp": 40, "atk": 45, "def": 35, "esp": 70, "vel": 60}, "desc": "Vive en cuevas oscuras. Se esconde en las sombras de los viajeros para gastarles bromas.", "evo": {"lv": 17, "to": "penumbro"}, "hab": null}, "murcin": {"id": 53, "stats": {"hp": 40, "atk": 50, "def": 35, "esp": 45, "vel": 70}, "desc": "Duerme colgado del techo de las cuevas. Se orienta con chillidos que nadie más puede oír.", "evo": {"lv": 17, "to": "noctalar"}, "hab": null}, "psiqui": {"id": 41, "stats": {"hp": 40, "atk": 35, "def": 40, "esp": 70, "vel": 60}, "desc": "Flota a pocos centímetros del suelo. La gema de su frente brilla cuando lee los pensamientos de alguien.", "evo": {"lv": 16, "to": "mentalis"}, "hab": null}, "escamin": {"id": 37, "stats": {"hp": 38, "atk": 45, "def": 40, "esp": 40, "vel": 70}, "desc": "Nada en bancos de cientos de ejemplares. Sus escamas reflejan el sol como espejos.", "evo": {"lv": 18, "to": "aleton"}, "hab": null}, "mistofa": {"id": 70, "stats": {"hp": 60, "atk": 55, "def": 60, "esp": 85, "vel": 80}, "desc": "La gema de su frente guarda sus sueños. Dicen que puede ver unos segundos del futuro.", "evo": {"lv": 34, "to": "arcanya"}, "hab": null}, "buclon": {"id": 73, "stats": {"hp": 68, "atk": 78, "def": 80, "esp": 50, "vel": 62}, "desc": "Sus rizos se endurecieron como piedra pómez. Es leal hasta el final y nunca se rinde.", "evo": {"lv": 34, "to": "monteriz"}, "hab": null}, "gatumbra": {"id": 76, "stats": {"hp": 58, "atk": 84, "def": 55, "esp": 62, "vel": 86}, "desc": "De su cola salen volutas de sombra. Pelea solo y no le tiene miedo a nada.", "evo": {"lv": 34, "to": "umbrapanter"}, "hab": null}, "hojardo": {"id": 10, "stats": {"hp": 62, "atk": 66, "def": 70, "esp": 78, "vel": 58}, "desc": "Las hojas de su espalda captan la luz. Se adapta a su entorno y a su forma de luchar.", "evo": null, "hab": null}, "crisalix": {"id": 22, "stats": {"hp": 50, "atk": 20, "def": 60, "esp": 25, "vel": 30}, "desc": "Permanece inmóvil en su capullo. Lo que salga de él dependerá del cariño que reciba.", "evo": null, "hab": null}}
+{
+"ignito": {
+"id": 1,
+"stats": {
+"hp": 39,
+"atk": 52,
+"def": 43,
+"esp": 60,
+"vel": 65
+},
+"desc": "Un zorrito cuya cola arde con más fuerza cuando está contento. Su llama nunca se apaga mientras viva.",
+"evo": {
+"lv": 13,
+"to": "fogarzo"
+},
+"hab": null,
+"nombre": "Ignito",
+"tipos": [
+"fuego"
+],
+"learn": [
+{
+"lv": 1,
+"m": "zarpazo"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 5,
+"m": "ascua"
+},
+{
+"lv": 9,
+"m": "embestida"
+},
+{
+"lv": 13,
+"m": "colmillo_igneo"
+},
+{
+"lv": 16,
+"m": "garra_umbria"
+},
+{
+"lv": 19,
+"m": "brasas"
+},
+{
+"lv": 22,
+"m": "acometida"
+},
+{
+"lv": 27,
+"m": "lanzallamas"
+},
+{
+"lv": 33,
+"m": "llamarada"
+}
+],
+"catch": 45,
+"exp": 62,
+"stage": 1,
+"prev": null
+},
+"fogarzo": {
+"id": 2,
+"stats": {
+"hp": 58,
+"atk": 64,
+"def": 58,
+"esp": 80,
+"vel": 80
+},
+"desc": "Su lomo arde como una hoguera. Se dice que su forma adulta depende de cómo aprenda a luchar.",
+"evo": {
+"lv": 26,
+"branch": {
+"crit": "style",
+"a": "magmaurio",
+"b": "solarix"
+}
+},
+"hab": null,
+"nombre": "Fogarzo",
+"tipos": [
+"fuego"
+],
+"learn": [
+{
+"lv": 1,
+"m": "zarpazo"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 5,
+"m": "ascua"
+},
+{
+"lv": 9,
+"m": "embestida"
+},
+{
+"lv": 13,
+"m": "colmillo_igneo"
+},
+{
+"lv": 16,
+"m": "garra_umbria"
+},
+{
+"lv": 19,
+"m": "brasas"
+},
+{
+"lv": 22,
+"m": "acometida"
+},
+{
+"lv": 27,
+"m": "lanzallamas"
+},
+{
+"lv": 33,
+"m": "llamarada"
+}
+],
+"catch": 45,
+"exp": 142,
+"stage": 2,
+"prev": "ignito"
+},
+"magmaurio": {
+"id": 3,
+"stats": {
+"hp": 85,
+"atk": 105,
+"def": 95,
+"esp": 70,
+"vel": 70
+},
+"desc": "Forjado en el combate cuerpo a cuerpo. Su piel se endurece como roca volcánica y embiste sin miedo.",
+"evo": null,
+"hab": null,
+"nombre": "Magmaurio",
+"tipos": [
+"fuego",
+"roca"
+],
+"learn": [
+{
+"lv": 1,
+"m": "zarpazo"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 5,
+"m": "ascua"
+},
+{
+"lv": 9,
+"m": "embestida"
+},
+{
+"lv": 13,
+"m": "colmillo_igneo"
+},
+{
+"lv": 16,
+"m": "garra_umbria"
+},
+{
+"lv": 19,
+"m": "brasas"
+},
+{
+"lv": 22,
+"m": "acometida"
+},
+{
+"lv": 26,
+"m": "golpe_roca"
+},
+{
+"lv": 27,
+"m": "lanzallamas"
+},
+{
+"lv": 30,
+"m": "avalancha"
+},
+{
+"lv": 33,
+"m": "llamarada"
+},
+{
+"lv": 36,
+"m": "terremoto"
+},
+{
+"lv": 42,
+"m": "carga_brutal"
+}
+],
+"catch": 45,
+"exp": 236,
+"stage": 3,
+"prev": "fogarzo"
+},
+"solarix": {
+"id": 4,
+"stats": {
+"hp": 75,
+"atk": 80,
+"def": 70,
+"esp": 105,
+"vel": 100
+},
+"desc": "Aprendió a luchar desde lejos, esquivando con gracia. Sus alas de fuego le permiten planear sobre el viento cálido.",
+"evo": null,
+"hab": null,
+"nombre": "Solarix",
+"tipos": [
+"fuego",
+"viento"
+],
+"learn": [
+{
+"lv": 1,
+"m": "zarpazo"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 5,
+"m": "ascua"
+},
+{
+"lv": 9,
+"m": "embestida"
+},
+{
+"lv": 13,
+"m": "colmillo_igneo"
+},
+{
+"lv": 16,
+"m": "garra_umbria"
+},
+{
+"lv": 19,
+"m": "brasas"
+},
+{
+"lv": 22,
+"m": "acometida"
+},
+{
+"lv": 26,
+"m": "rafaga"
+},
+{
+"lv": 27,
+"m": "lanzallamas"
+},
+{
+"lv": 30,
+"m": "ala_corte"
+},
+{
+"lv": 33,
+"m": "llamarada"
+},
+{
+"lv": 36,
+"m": "vendaval"
+},
+{
+"lv": 42,
+"m": "anillo_igneo"
+}
+],
+"catch": 45,
+"exp": 236,
+"stage": 3,
+"prev": "fogarzo"
+},
+"burbujo": {
+"id": 5,
+"stats": {
+"hp": 44,
+"atk": 48,
+"def": 60,
+"esp": 58,
+"vel": 48
+},
+"desc": "Respira por las branquias rosadas de su cabeza. Le encanta soplar burbujas para jugar.",
+"evo": {
+"lv": 13,
+"to": "marolo"
+},
+"hab": null,
+"nombre": "Burbujo",
+"tipos": [
+"agua"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "burbuja"
+},
+{
+"lv": 6,
+"m": "cola_marea"
+},
+{
+"lv": 9,
+"m": "rafaga"
+},
+{
+"lv": 13,
+"m": "chorro"
+},
+{
+"lv": 17,
+"m": "remolino"
+},
+{
+"lv": 22,
+"m": "rocio"
+},
+{
+"lv": 27,
+"m": "hidrobomba"
+},
+{
+"lv": 33,
+"m": "ola"
+}
+],
+"catch": 45,
+"exp": 63,
+"stage": 1,
+"prev": null
+},
+"marolo": {
+"id": 6,
+"stats": {
+"hp": 64,
+"atk": 62,
+"def": 75,
+"esp": 72,
+"vel": 62
+},
+"desc": "Nada a gran velocidad. Su carácter cambia según el estilo de combate de su entrenador.",
+"evo": {
+"lv": 26,
+"branch": {
+"crit": "style",
+"a": "abismar",
+"b": "coralis"
+}
+},
+"hab": null,
+"nombre": "Marolo",
+"tipos": [
+"agua"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "burbuja"
+},
+{
+"lv": 6,
+"m": "cola_marea"
+},
+{
+"lv": 9,
+"m": "rafaga"
+},
+{
+"lv": 13,
+"m": "chorro"
+},
+{
+"lv": 17,
+"m": "remolino"
+},
+{
+"lv": 22,
+"m": "rocio"
+},
+{
+"lv": 27,
+"m": "hidrobomba"
+},
+{
+"lv": 33,
+"m": "ola"
+}
+],
+"catch": 45,
+"exp": 142,
+"stage": 2,
+"prev": "burbujo"
+},
+"abismar": {
+"id": 7,
+"stats": {
+"hp": 85,
+"atk": 100,
+"def": 80,
+"esp": 90,
+"vel": 75
+},
+"desc": "Habita las fosas oscuras del mar. Ataca de cerca, emergiendo de las sombras del agua.",
+"evo": null,
+"hab": null,
+"nombre": "Abismar",
+"tipos": [
+"agua",
+"sombra"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "burbuja"
+},
+{
+"lv": 6,
+"m": "cola_marea"
+},
+{
+"lv": 9,
+"m": "rafaga"
+},
+{
+"lv": 13,
+"m": "chorro"
+},
+{
+"lv": 17,
+"m": "remolino"
+},
+{
+"lv": 22,
+"m": "rocio"
+},
+{
+"lv": 26,
+"m": "garra_umbria"
+},
+{
+"lv": 27,
+"m": "hidrobomba"
+},
+{
+"lv": 30,
+"m": "bola_sombra"
+},
+{
+"lv": 33,
+"m": "ola"
+},
+{
+"lv": 36,
+"m": "pesadilla"
+}
+],
+"catch": 45,
+"exp": 238,
+"stage": 3,
+"prev": "marolo"
+},
+"coralis": {
+"id": 8,
+"stats": {
+"hp": 80,
+"atk": 65,
+"def": 85,
+"esp": 115,
+"vel": 80
+},
+"desc": "Su corona de coral amplifica ondas mentales. Prefiere mantener la distancia y leer los movimientos del rival.",
+"evo": null,
+"hab": null,
+"nombre": "Coralis",
+"tipos": [
+"agua",
+"mente"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "burbuja"
+},
+{
+"lv": 6,
+"m": "cola_marea"
+},
+{
+"lv": 9,
+"m": "rafaga"
+},
+{
+"lv": 13,
+"m": "chorro"
+},
+{
+"lv": 17,
+"m": "remolino"
+},
+{
+"lv": 22,
+"m": "rocio"
+},
+{
+"lv": 26,
+"m": "confusion"
+},
+{
+"lv": 27,
+"m": "hidrobomba"
+},
+{
+"lv": 30,
+"m": "psicorrayo"
+},
+{
+"lv": 33,
+"m": "ola"
+},
+{
+"lv": 36,
+"m": "psiquico"
+},
+{
+"lv": 40,
+"m": "meditar"
+}
+],
+"catch": 45,
+"exp": 238,
+"stage": 3,
+"prev": "marolo"
+},
+"semillin": {
+"id": 9,
+"stats": {
+"hp": 45,
+"atk": 49,
+"def": 52,
+"esp": 60,
+"vel": 45
+},
+"desc": "Toma el sol durante horas. El brote de su cabeza crece un poco cada vez que gana un combate.",
+"evo": {
+"lv": 13,
+"to": "hojardo"
+},
+"hab": null,
+"nombre": "Semillín",
+"tipos": [
+"planta"
+],
+"learn": [
+{
+"lv": 1,
+"m": "latigo"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 5,
+"m": "hoja_filo"
+},
+{
+"lv": 9,
+"m": "drenaje"
+},
+{
+"lv": 13,
+"m": "esporas"
+},
+{
+"lv": 17,
+"m": "espino"
+},
+{
+"lv": 22,
+"m": "tormenta_petalo"
+},
+{
+"lv": 30,
+"m": "rayo_solar"
+}
+],
+"catch": 45,
+"exp": 64,
+"stage": 1,
+"prev": null
+},
+"hojardo": {
+"id": 10,
+"stats": {
+"hp": 62,
+"atk": 66,
+"def": 70,
+"esp": 78,
+"vel": 58
+},
+"desc": "Las hojas de su espalda captan la luz. Se adapta a su entorno y a su forma de luchar.",
+"evo": {
+"lv": 26,
+"branch": {
+"crit": "style",
+"a": "robledor",
+"b": "floraxia"
+}
+},
+"hab": null,
+"nombre": "Hojardo",
+"tipos": [
+"planta"
+],
+"learn": [
+{
+"lv": 1,
+"m": "latigo"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 5,
+"m": "hoja_filo"
+},
+{
+"lv": 9,
+"m": "drenaje"
+},
+{
+"lv": 13,
+"m": "esporas"
+},
+{
+"lv": 17,
+"m": "espino"
+},
+{
+"lv": 22,
+"m": "tormenta_petalo"
+},
+{
+"lv": 30,
+"m": "rayo_solar"
+}
+],
+"catch": 45,
+"exp": 141,
+"stage": 2,
+"prev": "semillin"
+},
+"robledor": {
+"id": 11,
+"stats": {
+"hp": 95,
+"atk": 100,
+"def": 110,
+"esp": 70,
+"vel": 50
+},
+"desc": "Un coloso de corteza y piedra. Se planta firme en el suelo y golpea con la fuerza de un roble centenario.",
+"evo": null,
+"hab": null,
+"nombre": "Robledor",
+"tipos": [
+"planta",
+"roca"
+],
+"learn": [
+{
+"lv": 1,
+"m": "latigo"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 5,
+"m": "hoja_filo"
+},
+{
+"lv": 9,
+"m": "drenaje"
+},
+{
+"lv": 13,
+"m": "esporas"
+},
+{
+"lv": 17,
+"m": "espino"
+},
+{
+"lv": 22,
+"m": "tormenta_petalo"
+},
+{
+"lv": 26,
+"m": "golpe_roca"
+},
+{
+"lv": 30,
+"m": "rayo_solar"
+},
+{
+"lv": 30,
+"m": "coraza"
+},
+{
+"lv": 36,
+"m": "terremoto"
+}
+],
+"catch": 45,
+"exp": 236,
+"stage": 3,
+"prev": "hojardo"
+},
+"floraxia": {
+"id": 12,
+"stats": {
+"hp": 75,
+"atk": 60,
+"def": 75,
+"esp": 115,
+"vel": 95
+},
+"desc": "Sus pétalos emiten un aroma que calma la mente. Lucha a distancia con poderes psíquicos.",
+"evo": null,
+"hab": null,
+"nombre": "Floraxia",
+"tipos": [
+"planta",
+"mente"
+],
+"learn": [
+{
+"lv": 1,
+"m": "latigo"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 5,
+"m": "hoja_filo"
+},
+{
+"lv": 9,
+"m": "drenaje"
+},
+{
+"lv": 13,
+"m": "esporas"
+},
+{
+"lv": 17,
+"m": "espino"
+},
+{
+"lv": 22,
+"m": "tormenta_petalo"
+},
+{
+"lv": 26,
+"m": "confusion"
+},
+{
+"lv": 30,
+"m": "rayo_solar"
+},
+{
+"lv": 30,
+"m": "onda_mental"
+},
+{
+"lv": 36,
+"m": "psiquico"
+}
+],
+"catch": 45,
+"exp": 236,
+"stage": 3,
+"prev": "hojardo"
+},
+"rabin": {
+"id": 13,
+"stats": {
+"hp": 35,
+"atk": 50,
+"def": 35,
+"esp": 30,
+"vel": 66
+},
+"desc": "Muy común en praderas. Sus largas orejas detectan el peligro a gran distancia.",
+"evo": {
+"lv": 9,
+"to": "conejal"
+},
+"hab": null,
+"nombre": "Rabín",
+"tipos": [
+"normal"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 3,
+"m": "zarpazo"
+},
+{
+"lv": 6,
+"m": "rugido"
+},
+{
+"lv": 10,
+"m": "acometida"
+},
+{
+"lv": 15,
+"m": "refuerzo"
+},
+{
+"lv": 21,
+"m": "carga_brutal"
+},
+{
+"lv": 30,
+"m": "rayo_total"
+}
+],
+"catch": 255,
+"exp": 50,
+"stage": 1,
+"prev": null
+},
+"conejal": {
+"id": 14,
+"stats": {
+"hp": 60,
+"atk": 75,
+"def": 55,
+"esp": 45,
+"vel": 90
+},
+"desc": "Corre a una velocidad asombrosa. Su forma final depende de la hora en que evolucione.",
+"evo": {
+"lv": 20,
+"branch": {
+"crit": "time",
+"a": "liebron",
+"b": "nocturo"
+}
+},
+"hab": null,
+"nombre": "Conejal",
+"tipos": [
+"normal"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 3,
+"m": "zarpazo"
+},
+{
+"lv": 6,
+"m": "rugido"
+},
+{
+"lv": 10,
+"m": "acometida"
+},
+{
+"lv": 15,
+"m": "refuerzo"
+},
+{
+"lv": 21,
+"m": "carga_brutal"
+},
+{
+"lv": 30,
+"m": "rayo_total"
+}
+],
+"catch": 120,
+"exp": 120,
+"stage": 2,
+"prev": "rabin"
+},
+"liebron": {
+"id": 15,
+"stats": {
+"hp": 80,
+"atk": 90,
+"def": 65,
+"esp": 60,
+"vel": 120
+},
+"desc": "Evoluciona bajo el sol. Salta tan alto que parece cabalgar sobre las nubes.",
+"evo": null,
+"hab": null,
+"nombre": "Liebrón",
+"tipos": [
+"normal",
+"viento"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 3,
+"m": "zarpazo"
+},
+{
+"lv": 6,
+"m": "rugido"
+},
+{
+"lv": 10,
+"m": "acometida"
+},
+{
+"lv": 15,
+"m": "refuerzo"
+},
+{
+"lv": 20,
+"m": "rafaga"
+},
+{
+"lv": 21,
+"m": "carga_brutal"
+},
+{
+"lv": 25,
+"m": "ala_corte"
+},
+{
+"lv": 30,
+"m": "rayo_total"
+},
+{
+"lv": 33,
+"m": "vendaval"
+}
+],
+"catch": 60,
+"exp": 200,
+"stage": 3,
+"prev": "conejal"
+},
+"nocturo": {
+"id": 16,
+"stats": {
+"hp": 80,
+"atk": 100,
+"def": 70,
+"esp": 75,
+"vel": 95
+},
+"desc": "Evoluciona bajo la luna. Caza en silencio y sus ojos brillan en la oscuridad.",
+"evo": null,
+"hab": null,
+"nombre": "Nocturo",
+"tipos": [
+"normal",
+"sombra"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 3,
+"m": "zarpazo"
+},
+{
+"lv": 6,
+"m": "rugido"
+},
+{
+"lv": 10,
+"m": "acometida"
+},
+{
+"lv": 15,
+"m": "refuerzo"
+},
+{
+"lv": 20,
+"m": "lenguetazo"
+},
+{
+"lv": 21,
+"m": "carga_brutal"
+},
+{
+"lv": 25,
+"m": "garra_umbria"
+},
+{
+"lv": 30,
+"m": "rayo_total"
+},
+{
+"lv": 33,
+"m": "bola_sombra"
+}
+],
+"catch": 60,
+"exp": 200,
+"stage": 3,
+"prev": "conejal"
+},
+"pipio": {
+"id": 17,
+"stats": {
+"hp": 40,
+"atk": 45,
+"def": 40,
+"esp": 35,
+"vel": 56
+},
+"desc": "Canta al amanecer. Su trino es tan agudo que despierta a todo el pueblo.",
+"evo": {
+"lv": 10,
+"to": "alondro"
+},
+"hab": null,
+"nombre": "Pipío",
+"tipos": [
+"normal",
+"viento"
+],
+"learn": [
+{
+"lv": 1,
+"m": "picotazo"
+},
+{
+"lv": 4,
+"m": "rugido"
+},
+{
+"lv": 7,
+"m": "rafaga"
+},
+{
+"lv": 12,
+"m": "acometida"
+},
+{
+"lv": 16,
+"m": "ala_corte"
+},
+{
+"lv": 22,
+"m": "viento_afin"
+},
+{
+"lv": 28,
+"m": "tornado"
+},
+{
+"lv": 34,
+"m": "vendaval"
+}
+],
+"catch": 255,
+"exp": 50,
+"stage": 1,
+"prev": null
+},
+"alondro": {
+"id": 18,
+"stats": {
+"hp": 63,
+"atk": 65,
+"def": 58,
+"esp": 52,
+"vel": 80
+},
+"desc": "Patrulla su territorio desde el aire. Su forma adulta refleja su forma de luchar.",
+"evo": {
+"lv": 22,
+"branch": {
+"crit": "style",
+"a": "tormentor",
+"b": "cefireo"
+}
+},
+"hab": null,
+"nombre": "Alondro",
+"tipos": [
+"normal",
+"viento"
+],
+"learn": [
+{
+"lv": 1,
+"m": "picotazo"
+},
+{
+"lv": 4,
+"m": "rugido"
+},
+{
+"lv": 7,
+"m": "rafaga"
+},
+{
+"lv": 12,
+"m": "acometida"
+},
+{
+"lv": 16,
+"m": "ala_corte"
+},
+{
+"lv": 22,
+"m": "viento_afin"
+},
+{
+"lv": 28,
+"m": "tornado"
+},
+{
+"lv": 34,
+"m": "vendaval"
+}
+],
+"catch": 120,
+"exp": 122,
+"stage": 2,
+"prev": "pipio"
+},
+"tormentor": {
+"id": 19,
+"stats": {
+"hp": 80,
+"atk": 105,
+"def": 70,
+"esp": 90,
+"vel": 95
+},
+"desc": "Se lanza en picado contra sus presas envuelto en relámpagos. Nace de la lucha cuerpo a cuerpo.",
+"evo": null,
+"hab": null,
+"nombre": "Tormentor",
+"tipos": [
+"viento",
+"electrico"
+],
+"learn": [
+{
+"lv": 1,
+"m": "picotazo"
+},
+{
+"lv": 4,
+"m": "rugido"
+},
+{
+"lv": 7,
+"m": "rafaga"
+},
+{
+"lv": 12,
+"m": "acometida"
+},
+{
+"lv": 16,
+"m": "ala_corte"
+},
+{
+"lv": 22,
+"m": "viento_afin"
+},
+{
+"lv": 22,
+"m": "chispa"
+},
+{
+"lv": 26,
+"m": "relampago"
+},
+{
+"lv": 28,
+"m": "tornado"
+},
+{
+"lv": 32,
+"m": "rayo"
+},
+{
+"lv": 34,
+"m": "vendaval"
+},
+{
+"lv": 40,
+"m": "trueno"
+}
+],
+"catch": 45,
+"exp": 215,
+"stage": 3,
+"prev": "alondro"
+},
+"cefireo": {
+"id": 20,
+"stats": {
+"hp": 78,
+"atk": 80,
+"def": 70,
+"esp": 85,
+"vel": 122
+},
+"desc": "Vuela más rápido que el viento. Evita cada golpe con elegancia y ataca desde la distancia.",
+"evo": null,
+"hab": null,
+"nombre": "Cefireo",
+"tipos": [
+"viento"
+],
+"learn": [
+{
+"lv": 1,
+"m": "picotazo"
+},
+{
+"lv": 4,
+"m": "rugido"
+},
+{
+"lv": 7,
+"m": "rafaga"
+},
+{
+"lv": 12,
+"m": "acometida"
+},
+{
+"lv": 16,
+"m": "ala_corte"
+},
+{
+"lv": 22,
+"m": "viento_afin"
+},
+{
+"lv": 22,
+"m": "viento_afin"
+},
+{
+"lv": 26,
+"m": "tornado"
+},
+{
+"lv": 28,
+"m": "tornado"
+},
+{
+"lv": 32,
+"m": "vendaval"
+},
+{
+"lv": 34,
+"m": "vendaval"
+},
+{
+"lv": 40,
+"m": "rayo_total"
+}
+],
+"catch": 45,
+"exp": 215,
+"stage": 3,
+"prev": "alondro"
+},
+"larvita": {
+"id": 21,
+"stats": {
+"hp": 45,
+"atk": 30,
+"def": 35,
+"esp": 20,
+"vel": 45
+},
+"desc": "Devora hojas sin parar. Teje hilos de seda para protegerse de los depredadores.",
+"evo": {
+"lv": 7,
+"to": "crisalix"
+},
+"hab": null,
+"nombre": "Larvita",
+"tipos": [
+"bicho"
+],
+"learn": [
+{
+"lv": 1,
+"m": "picadura"
+},
+{
+"lv": 1,
+"m": "hilo"
+},
+{
+"lv": 5,
+"m": "aguijon"
+}
+],
+"catch": 255,
+"exp": 39,
+"stage": 1,
+"prev": null
+},
+"crisalix": {
+"id": 22,
+"stats": {
+"hp": 50,
+"atk": 20,
+"def": 60,
+"esp": 25,
+"vel": 30
+},
+"desc": "Permanece inmóvil en su capullo. Lo que salga de él dependerá del cariño que reciba.",
+"evo": {
+"lv": 12,
+"branch": {
+"crit": "bond",
+"a": "polillux",
+"b": "escarabron"
+}
+},
+"hab": null,
+"nombre": "Crisálix",
+"tipos": [
+"bicho"
+],
+"learn": [
+{
+"lv": 1,
+"m": "coraza"
+},
+{
+"lv": 1,
+"m": "picadura"
+},
+{
+"lv": 1,
+"m": "hilo"
+}
+],
+"catch": 120,
+"exp": 72,
+"stage": 2,
+"prev": "larvita"
+},
+"polillux": {
+"id": 23,
+"stats": {
+"hp": 70,
+"atk": 50,
+"def": 60,
+"esp": 100,
+"vel": 85
+},
+"desc": "Surge cuando ha recibido mucho cariño. Sus escamas brillantes iluminan la noche.",
+"evo": null,
+"hab": null,
+"nombre": "Polillux",
+"tipos": [
+"bicho",
+"mente"
+],
+"learn": [
+{
+"lv": 1,
+"m": "confusion"
+},
+{
+"lv": 1,
+"m": "hilo"
+},
+{
+"lv": 12,
+"m": "zumbido"
+},
+{
+"lv": 16,
+"m": "polvo_toxico"
+},
+{
+"lv": 20,
+"m": "psicorrayo"
+},
+{
+"lv": 26,
+"m": "onda_mental"
+},
+{
+"lv": 32,
+"m": "meditar"
+}
+],
+"catch": 45,
+"exp": 178,
+"stage": 3,
+"prev": "crisalix"
+},
+"escarabron": {
+"id": 24,
+"stats": {
+"hp": 75,
+"atk": 100,
+"def": 95,
+"esp": 40,
+"vel": 55
+},
+"desc": "Surge cuando ha luchado en soledad. Su caparazón es duro como el granito.",
+"evo": null,
+"hab": null,
+"nombre": "Escarabrón",
+"tipos": [
+"bicho",
+"roca"
+],
+"learn": [
+{
+"lv": 1,
+"m": "tijera"
+},
+{
+"lv": 1,
+"m": "picadura"
+},
+{
+"lv": 12,
+"m": "golpe_roca"
+},
+{
+"lv": 16,
+"m": "aguijon"
+},
+{
+"lv": 20,
+"m": "avalancha"
+},
+{
+"lv": 26,
+"m": "carga_brutal"
+},
+{
+"lv": 32,
+"m": "terremoto"
+}
+],
+"catch": 45,
+"exp": 178,
+"stage": 3,
+"prev": "crisalix"
+},
+"voltin": {
+"id": 25,
+"stats": {
+"hp": 40,
+"atk": 45,
+"def": 40,
+"esp": 60,
+"vel": 75
+},
+"desc": "Acumula electricidad estática rodando por el suelo. Sus antenas chisporrotean al estar nervioso.",
+"evo": {
+"lv": 18,
+"to": "dinamo"
+},
+"hab": null,
+"nombre": "Voltín",
+"tipos": [
+"electrico"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "chispa"
+},
+{
+"lv": 6,
+"m": "rugido"
+},
+{
+"lv": 10,
+"m": "onda_estatica"
+},
+{
+"lv": 14,
+"m": "puno_voltio"
+},
+{
+"lv": 19,
+"m": "relampago"
+},
+{
+"lv": 25,
+"m": "rayo"
+},
+{
+"lv": 32,
+"m": "trueno"
+}
+],
+"catch": 190,
+"exp": 60,
+"stage": 1,
+"prev": null
+},
+"dinamo": {
+"id": 26,
+"stats": {
+"hp": 60,
+"atk": 62,
+"def": 55,
+"esp": 85,
+"vel": 95
+},
+"desc": "Genera energía sin parar. Reacciona a ciertos núcleos minerales transformándose.",
+"evo": {
+"branch": {
+"crit": "item",
+"a": "tesloria",
+"b": "ferrovolt",
+"ia": "nucleo_mente",
+"ib": "nucleo_hierro"
+}
+},
+"hab": null,
+"nombre": "Dínamo",
+"tipos": [
+"electrico"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "chispa"
+},
+{
+"lv": 6,
+"m": "rugido"
+},
+{
+"lv": 10,
+"m": "onda_estatica"
+},
+{
+"lv": 14,
+"m": "puno_voltio"
+},
+{
+"lv": 19,
+"m": "relampago"
+},
+{
+"lv": 25,
+"m": "rayo"
+},
+{
+"lv": 32,
+"m": "trueno"
+}
+],
+"catch": 75,
+"exp": 140,
+"stage": 2,
+"prev": "voltin"
+},
+"tesloria": {
+"id": 27,
+"stats": {
+"hp": 70,
+"atk": 55,
+"def": 70,
+"esp": 120,
+"vel": 115
+},
+"desc": "Flota envuelta en un campo eléctrico. Su mente es tan rápida como la luz.",
+"evo": null,
+"hab": null,
+"nombre": "Tesloria",
+"tipos": [
+"electrico",
+"mente"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "chispa"
+},
+{
+"lv": 6,
+"m": "rugido"
+},
+{
+"lv": 10,
+"m": "onda_estatica"
+},
+{
+"lv": 14,
+"m": "puno_voltio"
+},
+{
+"lv": 19,
+"m": "relampago"
+},
+{
+"lv": 20,
+"m": "confusion"
+},
+{
+"lv": 25,
+"m": "rayo"
+},
+{
+"lv": 28,
+"m": "psicorrayo"
+},
+{
+"lv": 32,
+"m": "trueno"
+},
+{
+"lv": 36,
+"m": "psiquico"
+}
+],
+"catch": 45,
+"exp": 220,
+"stage": 3,
+"prev": "dinamo"
+},
+"ferrovolt": {
+"id": 28,
+"stats": {
+"hp": 85,
+"atk": 110,
+"def": 105,
+"esp": 75,
+"vel": 55
+},
+"desc": "Su cuerpo de hierro conduce corrientes enormes. Cada paso suyo hace saltar chispas.",
+"evo": null,
+"hab": null,
+"nombre": "Ferrovolt",
+"tipos": [
+"electrico",
+"roca"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "chispa"
+},
+{
+"lv": 6,
+"m": "rugido"
+},
+{
+"lv": 10,
+"m": "onda_estatica"
+},
+{
+"lv": 14,
+"m": "puno_voltio"
+},
+{
+"lv": 19,
+"m": "relampago"
+},
+{
+"lv": 20,
+"m": "golpe_roca"
+},
+{
+"lv": 25,
+"m": "rayo"
+},
+{
+"lv": 28,
+"m": "coraza"
+},
+{
+"lv": 32,
+"m": "trueno"
+},
+{
+"lv": 36,
+"m": "terremoto"
+}
+],
+"catch": 45,
+"exp": 220,
+"stage": 3,
+"prev": "dinamo"
+},
+"guijin": {
+"id": 29,
+"stats": {
+"hp": 40,
+"atk": 70,
+"def": 80,
+"esp": 30,
+"vel": 20
+},
+"desc": "Se confunde con las piedras del camino. Muchos viajeros tropiezan con él sin querer.",
+"evo": {
+"lv": 16,
+"to": "pedrusco"
+},
+"hab": null,
+"nombre": "Guijín",
+"tipos": [
+"roca"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "coraza"
+},
+{
+"lv": 5,
+"m": "lanzarrocas"
+},
+{
+"lv": 9,
+"m": "golpe_roca"
+},
+{
+"lv": 14,
+"m": "pedrisco"
+},
+{
+"lv": 19,
+"m": "avalancha"
+},
+{
+"lv": 25,
+"m": "carga_brutal"
+},
+{
+"lv": 32,
+"m": "terremoto"
+}
+],
+"catch": 255,
+"exp": 60,
+"stage": 1,
+"prev": null
+},
+"pedrusco": {
+"id": 30,
+"stats": {
+"hp": 60,
+"atk": 90,
+"def": 105,
+"esp": 40,
+"vel": 35
+},
+"desc": "Rueda montaña abajo para desplazarse. Su forma final depende de si es más fuerte o más resistente.",
+"evo": {
+"lv": 28,
+"branch": {
+"crit": "stat",
+"a": "basaltor",
+"b": "monolito"
+}
+},
+"hab": null,
+"nombre": "Pedrusco",
+"tipos": [
+"roca"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "coraza"
+},
+{
+"lv": 5,
+"m": "lanzarrocas"
+},
+{
+"lv": 9,
+"m": "golpe_roca"
+},
+{
+"lv": 14,
+"m": "pedrisco"
+},
+{
+"lv": 19,
+"m": "avalancha"
+},
+{
+"lv": 25,
+"m": "carga_brutal"
+},
+{
+"lv": 32,
+"m": "terremoto"
+}
+],
+"catch": 120,
+"exp": 137,
+"stage": 2,
+"prev": "guijin"
+},
+"basaltor": {
+"id": 31,
+"stats": {
+"hp": 85,
+"atk": 120,
+"def": 100,
+"esp": 65,
+"vel": 50
+},
+"desc": "Su núcleo es lava viva. Cuando se enfada, las grietas de su cuerpo brillan al rojo.",
+"evo": null,
+"hab": null,
+"nombre": "Basaltor",
+"tipos": [
+"roca",
+"fuego"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "coraza"
+},
+{
+"lv": 5,
+"m": "lanzarrocas"
+},
+{
+"lv": 9,
+"m": "golpe_roca"
+},
+{
+"lv": 14,
+"m": "pedrisco"
+},
+{
+"lv": 19,
+"m": "avalancha"
+},
+{
+"lv": 25,
+"m": "carga_brutal"
+},
+{
+"lv": 28,
+"m": "colmillo_igneo"
+},
+{
+"lv": 32,
+"m": "terremoto"
+},
+{
+"lv": 32,
+"m": "lanzallamas"
+},
+{
+"lv": 38,
+"m": "llamarada"
+}
+],
+"catch": 45,
+"exp": 223,
+"stage": 3,
+"prev": "pedrusco"
+},
+"monolito": {
+"id": 32,
+"stats": {
+"hp": 85,
+"atk": 80,
+"def": 125,
+"esp": 100,
+"vel": 40
+},
+"desc": "Medita inmóvil durante siglos. Los cristales de su lomo vibran con energía psíquica.",
+"evo": null,
+"hab": null,
+"nombre": "Monolito",
+"tipos": [
+"roca",
+"mente"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "coraza"
+},
+{
+"lv": 5,
+"m": "lanzarrocas"
+},
+{
+"lv": 9,
+"m": "golpe_roca"
+},
+{
+"lv": 14,
+"m": "pedrisco"
+},
+{
+"lv": 19,
+"m": "avalancha"
+},
+{
+"lv": 25,
+"m": "carga_brutal"
+},
+{
+"lv": 28,
+"m": "confusion"
+},
+{
+"lv": 32,
+"m": "terremoto"
+},
+{
+"lv": 32,
+"m": "barrera"
+},
+{
+"lv": 38,
+"m": "psiquico"
+}
+],
+"catch": 45,
+"exp": 223,
+"stage": 3,
+"prev": "pedrusco"
+},
+"umbrin": {
+"id": 33,
+"stats": {
+"hp": 40,
+"atk": 45,
+"def": 35,
+"esp": 70,
+"vel": 60
+},
+"desc": "Vive en cuevas oscuras. Se esconde en las sombras de los viajeros para gastarles bromas.",
+"evo": {
+"lv": 17,
+"to": "penumbro"
+},
+"hab": null,
+"nombre": "Umbrín",
+"tipos": [
+"sombra"
+],
+"learn": [
+{
+"lv": 1,
+"m": "lenguetazo"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 8,
+"m": "sombra_furtiva"
+},
+{
+"lv": 12,
+"m": "pesadilla"
+},
+{
+"lv": 18,
+"m": "garra_umbria"
+},
+{
+"lv": 23,
+"m": "bola_sombra"
+},
+{
+"lv": 28,
+"m": "velo"
+}
+],
+"catch": 190,
+"exp": 62,
+"stage": 1,
+"prev": null
+},
+"penumbro": {
+"id": 34,
+"stats": {
+"hp": 60,
+"atk": 60,
+"def": 50,
+"esp": 95,
+"vel": 85
+},
+"desc": "Su silueta cambia con la luz. Evoluciona de forma distinta según sea de día o de noche.",
+"evo": {
+"lv": 28,
+"branch": {
+"crit": "time",
+"a": "eclipsor",
+"b": "lunargo"
+}
+},
+"hab": null,
+"nombre": "Penumbro",
+"tipos": [
+"sombra"
+],
+"learn": [
+{
+"lv": 1,
+"m": "lenguetazo"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 8,
+"m": "sombra_furtiva"
+},
+{
+"lv": 12,
+"m": "pesadilla"
+},
+{
+"lv": 18,
+"m": "garra_umbria"
+},
+{
+"lv": 23,
+"m": "bola_sombra"
+},
+{
+"lv": 28,
+"m": "velo"
+}
+],
+"catch": 90,
+"exp": 142,
+"stage": 2,
+"prev": "umbrin"
+},
+"eclipsor": {
+"id": 35,
+"stats": {
+"hp": 80,
+"atk": 90,
+"def": 70,
+"esp": 115,
+"vel": 95
+},
+"desc": "Nace bajo el sol. Una corona de fuego negro rodea su cuerpo como un eclipse.",
+"evo": null,
+"hab": null,
+"nombre": "Eclipsor",
+"tipos": [
+"sombra",
+"fuego"
+],
+"learn": [
+{
+"lv": 1,
+"m": "lenguetazo"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 8,
+"m": "sombra_furtiva"
+},
+{
+"lv": 12,
+"m": "pesadilla"
+},
+{
+"lv": 18,
+"m": "garra_umbria"
+},
+{
+"lv": 23,
+"m": "bola_sombra"
+},
+{
+"lv": 28,
+"m": "velo"
+},
+{
+"lv": 28,
+"m": "ascua"
+},
+{
+"lv": 32,
+"m": "anillo_igneo"
+},
+{
+"lv": 38,
+"m": "llamarada"
+}
+],
+"catch": 45,
+"exp": 225,
+"stage": 3,
+"prev": "penumbro"
+},
+"lunargo": {
+"id": 36,
+"stats": {
+"hp": 85,
+"atk": 70,
+"def": 80,
+"esp": 120,
+"vel": 90
+},
+"desc": "Nace bajo la luna. Sus alas nocturnas proyectan visiones en la mente de quien lo mira.",
+"evo": null,
+"hab": null,
+"nombre": "Lunargo",
+"tipos": [
+"sombra",
+"mente"
+],
+"learn": [
+{
+"lv": 1,
+"m": "lenguetazo"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 8,
+"m": "sombra_furtiva"
+},
+{
+"lv": 12,
+"m": "pesadilla"
+},
+{
+"lv": 18,
+"m": "garra_umbria"
+},
+{
+"lv": 23,
+"m": "bola_sombra"
+},
+{
+"lv": 28,
+"m": "velo"
+},
+{
+"lv": 28,
+"m": "psicorrayo"
+},
+{
+"lv": 32,
+"m": "onda_mental"
+},
+{
+"lv": 38,
+"m": "psiquico"
+}
+],
+"catch": 45,
+"exp": 225,
+"stage": 3,
+"prev": "penumbro"
+},
+"escamin": {
+"id": 37,
+"stats": {
+"hp": 38,
+"atk": 45,
+"def": 40,
+"esp": 40,
+"vel": 70
+},
+"desc": "Nada en bancos de cientos de ejemplares. Sus escamas reflejan el sol como espejos.",
+"evo": {
+"lv": 18,
+"to": "aleton"
+},
+"hab": null,
+"nombre": "Escamín",
+"tipos": [
+"agua"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "burbuja"
+},
+{
+"lv": 6,
+"m": "cola_marea"
+},
+{
+"lv": 11,
+"m": "acometida"
+},
+{
+"lv": 16,
+"m": "chorro"
+},
+{
+"lv": 22,
+"m": "remolino"
+},
+{
+"lv": 28,
+"m": "hidrobomba"
+}
+],
+"catch": 255,
+"exp": 55,
+"stage": 1,
+"prev": null
+},
+"aleton": {
+"id": 38,
+"stats": {
+"hp": 60,
+"atk": 75,
+"def": 60,
+"esp": 60,
+"vel": 85
+},
+"desc": "Remonta ríos y cascadas. Dicen que cambia al evolucionar dentro de una cueva.",
+"evo": {
+"lv": 28,
+"branch": {
+"crit": "place",
+"a": "arrecifor",
+"b": "tifonar"
+}
+},
+"hab": null,
+"nombre": "Aletón",
+"tipos": [
+"agua"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "burbuja"
+},
+{
+"lv": 6,
+"m": "cola_marea"
+},
+{
+"lv": 11,
+"m": "acometida"
+},
+{
+"lv": 16,
+"m": "chorro"
+},
+{
+"lv": 22,
+"m": "remolino"
+},
+{
+"lv": 28,
+"m": "hidrobomba"
+}
+],
+"catch": 90,
+"exp": 140,
+"stage": 2,
+"prev": "escamin"
+},
+"tifonar": {
+"id": 39,
+"stats": {
+"hp": 90,
+"atk": 95,
+"def": 75,
+"esp": 90,
+"vel": 95
+},
+"desc": "Una serpiente marina que provoca tifones al agitar sus aletas. Evolucionó a cielo abierto.",
+"evo": null,
+"hab": null,
+"nombre": "Tifonar",
+"tipos": [
+"agua",
+"viento"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "burbuja"
+},
+{
+"lv": 6,
+"m": "cola_marea"
+},
+{
+"lv": 11,
+"m": "acometida"
+},
+{
+"lv": 16,
+"m": "chorro"
+},
+{
+"lv": 22,
+"m": "remolino"
+},
+{
+"lv": 28,
+"m": "hidrobomba"
+},
+{
+"lv": 28,
+"m": "rafaga"
+},
+{
+"lv": 32,
+"m": "tornado"
+},
+{
+"lv": 38,
+"m": "vendaval"
+}
+],
+"catch": 45,
+"exp": 226,
+"stage": 3,
+"prev": "aleton"
+},
+"arrecifor": {
+"id": 40,
+"stats": {
+"hp": 90,
+"atk": 100,
+"def": 110,
+"esp": 70,
+"vel": 60
+},
+"desc": "Evolucionó en la penumbra de una cueva. Corales vivos crecen sobre su lomo acorazado.",
+"evo": null,
+"hab": null,
+"nombre": "Arrecifor",
+"tipos": [
+"agua",
+"roca"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "burbuja"
+},
+{
+"lv": 6,
+"m": "cola_marea"
+},
+{
+"lv": 11,
+"m": "acometida"
+},
+{
+"lv": 16,
+"m": "chorro"
+},
+{
+"lv": 22,
+"m": "remolino"
+},
+{
+"lv": 28,
+"m": "hidrobomba"
+},
+{
+"lv": 28,
+"m": "lanzarrocas"
+},
+{
+"lv": 32,
+"m": "avalancha"
+},
+{
+"lv": 38,
+"m": "terremoto"
+}
+],
+"catch": 45,
+"exp": 226,
+"stage": 3,
+"prev": "aleton"
+},
+"psiqui": {
+"id": 41,
+"stats": {
+"hp": 40,
+"atk": 35,
+"def": 40,
+"esp": 70,
+"vel": 60
+},
+"desc": "Flota a pocos centímetros del suelo. La gema de su frente brilla cuando lee los pensamientos de alguien.",
+"evo": {
+"lv": 16,
+"to": "mentalis"
+},
+"hab": null,
+"nombre": "Psiqui",
+"tipos": [
+"mente"
+],
+"learn": [
+{
+"lv": 1,
+"m": "confusion"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 6,
+"m": "teletransporte"
+},
+{
+"lv": 10,
+"m": "psicorrayo"
+},
+{
+"lv": 15,
+"m": "barrera"
+},
+{
+"lv": 20,
+"m": "onda_mental"
+},
+{
+"lv": 27,
+"m": "psiquico"
+},
+{
+"lv": 33,
+"m": "meditar"
+}
+],
+"catch": 190,
+"exp": 62,
+"stage": 1,
+"prev": null
+},
+"mentalis": {
+"id": 42,
+"stats": {
+"hp": 60,
+"atk": 45,
+"def": 55,
+"esp": 95,
+"vel": 80
+},
+"desc": "Mueve objetos con la mente. Su forma adulta refleja cómo canaliza su poder en combate.",
+"evo": {
+"lv": 30,
+"branch": {
+"crit": "style",
+"a": "kinesio",
+"b": "oniria"
+}
+},
+"hab": null,
+"nombre": "Mentalis",
+"tipos": [
+"mente"
+],
+"learn": [
+{
+"lv": 1,
+"m": "confusion"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 6,
+"m": "teletransporte"
+},
+{
+"lv": 10,
+"m": "psicorrayo"
+},
+{
+"lv": 15,
+"m": "barrera"
+},
+{
+"lv": 20,
+"m": "onda_mental"
+},
+{
+"lv": 27,
+"m": "psiquico"
+},
+{
+"lv": 33,
+"m": "meditar"
+}
+],
+"catch": 90,
+"exp": 140,
+"stage": 2,
+"prev": "psiqui"
+},
+"kinesio": {
+"id": 43,
+"stats": {
+"hp": 80,
+"atk": 110,
+"def": 100,
+"esp": 85,
+"vel": 65
+},
+"desc": "Envuelve su cuerpo en una armadura de piedra que mueve con telequinesis. Lucha cuerpo a cuerpo.",
+"evo": null,
+"hab": null,
+"nombre": "Kinesio",
+"tipos": [
+"mente",
+"roca"
+],
+"learn": [
+{
+"lv": 1,
+"m": "confusion"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 6,
+"m": "teletransporte"
+},
+{
+"lv": 10,
+"m": "psicorrayo"
+},
+{
+"lv": 15,
+"m": "barrera"
+},
+{
+"lv": 20,
+"m": "onda_mental"
+},
+{
+"lv": 27,
+"m": "psiquico"
+},
+{
+"lv": 30,
+"m": "golpe_roca"
+},
+{
+"lv": 33,
+"m": "meditar"
+},
+{
+"lv": 34,
+"m": "carga_brutal"
+},
+{
+"lv": 40,
+"m": "terremoto"
+}
+],
+"catch": 45,
+"exp": 225,
+"stage": 3,
+"prev": "mentalis"
+},
+"oniria": {
+"id": 44,
+"stats": {
+"hp": 75,
+"atk": 60,
+"def": 70,
+"esp": 125,
+"vel": 100
+},
+"desc": "Vaga entre el sueño y la vigilia. Ataca desde lejos con visiones que confunden a sus rivales.",
+"evo": null,
+"hab": null,
+"nombre": "Oniria",
+"tipos": [
+"mente",
+"sombra"
+],
+"learn": [
+{
+"lv": 1,
+"m": "confusion"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 6,
+"m": "teletransporte"
+},
+{
+"lv": 10,
+"m": "psicorrayo"
+},
+{
+"lv": 15,
+"m": "barrera"
+},
+{
+"lv": 20,
+"m": "onda_mental"
+},
+{
+"lv": 27,
+"m": "psiquico"
+},
+{
+"lv": 30,
+"m": "bola_sombra"
+},
+{
+"lv": 33,
+"m": "meditar"
+},
+{
+"lv": 34,
+"m": "pesadilla"
+},
+{
+"lv": 40,
+"m": "velo"
+}
+],
+"catch": 45,
+"exp": 225,
+"stage": 3,
+"prev": "mentalis"
+},
+"hongui": {
+"id": 45,
+"stats": {
+"hp": 45,
+"atk": 50,
+"def": 55,
+"esp": 50,
+"vel": 35
+},
+"desc": "Vive en la humedad del bosque. Si lo sacudes, suelta esporas que dan mucho sueño.",
+"evo": {
+"lv": 14,
+"to": "setalon"
+},
+"hab": null,
+"nombre": "Hongui",
+"tipos": [
+"planta"
+],
+"learn": [
+{
+"lv": 1,
+"m": "latigo"
+},
+{
+"lv": 1,
+"m": "esporas"
+},
+{
+"lv": 5,
+"m": "drenaje"
+},
+{
+"lv": 9,
+"m": "hoja_filo"
+},
+{
+"lv": 14,
+"m": "polvo_toxico"
+},
+{
+"lv": 19,
+"m": "espino"
+},
+{
+"lv": 25,
+"m": "tormenta_petalo"
+},
+{
+"lv": 31,
+"m": "rayo_solar"
+}
+],
+"catch": 200,
+"exp": 58,
+"stage": 1,
+"prev": null
+},
+"setalon": {
+"id": 46,
+"stats": {
+"hp": 65,
+"atk": 70,
+"def": 70,
+"esp": 65,
+"vel": 45
+},
+"desc": "Su sombrero crece con la luz o con la oscuridad, según la hora a la que madure.",
+"evo": {
+"lv": 27,
+"branch": {
+"crit": "time",
+"a": "esporal",
+"b": "micelion"
+}
+},
+"hab": null,
+"nombre": "Setalón",
+"tipos": [
+"planta"
+],
+"learn": [
+{
+"lv": 1,
+"m": "latigo"
+},
+{
+"lv": 1,
+"m": "esporas"
+},
+{
+"lv": 5,
+"m": "drenaje"
+},
+{
+"lv": 9,
+"m": "hoja_filo"
+},
+{
+"lv": 14,
+"m": "polvo_toxico"
+},
+{
+"lv": 19,
+"m": "espino"
+},
+{
+"lv": 25,
+"m": "tormenta_petalo"
+},
+{
+"lv": 31,
+"m": "rayo_solar"
+}
+],
+"catch": 100,
+"exp": 138,
+"stage": 2,
+"prev": "hongui"
+},
+"esporal": {
+"id": 47,
+"stats": {
+"hp": 85,
+"atk": 95,
+"def": 85,
+"esp": 80,
+"vel": 75
+},
+"desc": "Maduró bajo el sol. Pequeños insectos viven en simbiosis con él y lo defienden.",
+"evo": null,
+"hab": null,
+"nombre": "Esporal",
+"tipos": [
+"planta",
+"bicho"
+],
+"learn": [
+{
+"lv": 1,
+"m": "latigo"
+},
+{
+"lv": 1,
+"m": "esporas"
+},
+{
+"lv": 5,
+"m": "drenaje"
+},
+{
+"lv": 9,
+"m": "hoja_filo"
+},
+{
+"lv": 14,
+"m": "polvo_toxico"
+},
+{
+"lv": 19,
+"m": "espino"
+},
+{
+"lv": 25,
+"m": "tormenta_petalo"
+},
+{
+"lv": 27,
+"m": "zumbido"
+},
+{
+"lv": 31,
+"m": "rayo_solar"
+},
+{
+"lv": 31,
+"m": "tijera"
+},
+{
+"lv": 37,
+"m": "polvo_toxico"
+}
+],
+"catch": 45,
+"exp": 220,
+"stage": 3,
+"prev": "setalon"
+},
+"micelion": {
+"id": 48,
+"stats": {
+"hp": 90,
+"atk": 80,
+"def": 80,
+"esp": 105,
+"vel": 65
+},
+"desc": "Maduró de noche. Su red de raíces se extiende bajo tierra y absorbe la energía de quien la pisa.",
+"evo": null,
+"hab": null,
+"nombre": "Micelión",
+"tipos": [
+"planta",
+"sombra"
+],
+"learn": [
+{
+"lv": 1,
+"m": "latigo"
+},
+{
+"lv": 1,
+"m": "esporas"
+},
+{
+"lv": 5,
+"m": "drenaje"
+},
+{
+"lv": 9,
+"m": "hoja_filo"
+},
+{
+"lv": 14,
+"m": "polvo_toxico"
+},
+{
+"lv": 19,
+"m": "espino"
+},
+{
+"lv": 25,
+"m": "tormenta_petalo"
+},
+{
+"lv": 27,
+"m": "pesadilla"
+},
+{
+"lv": 31,
+"m": "rayo_solar"
+},
+{
+"lv": 31,
+"m": "bola_sombra"
+},
+{
+"lv": 37,
+"m": "garra_umbria"
+}
+],
+"catch": 45,
+"exp": 220,
+"stage": 3,
+"prev": "setalon"
+},
+"brisin": {
+"id": 49,
+"stats": {
+"hp": 40,
+"atk": 40,
+"def": 40,
+"esp": 60,
+"vel": 75
+},
+"desc": "Una nubecita viva que se deja llevar por la brisa. Cuando está triste, llovizna.",
+"evo": {
+"lv": 18,
+"to": "nimbo"
+},
+"hab": null,
+"nombre": "Brisín",
+"tipos": [
+"viento"
+],
+"learn": [
+{
+"lv": 1,
+"m": "rafaga"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 6,
+"m": "grito"
+},
+{
+"lv": 11,
+"m": "tornado"
+},
+{
+"lv": 17,
+"m": "viento_afin"
+},
+{
+"lv": 23,
+"m": "vendaval"
+},
+{
+"lv": 30,
+"m": "rayo_total"
+}
+],
+"catch": 190,
+"exp": 60,
+"stage": 1,
+"prev": null
+},
+"nimbo": {
+"id": 50,
+"stats": {
+"hp": 60,
+"atk": 60,
+"def": 60,
+"esp": 80,
+"vel": 95
+},
+"desc": "Cambia el tiempo a su alrededor. Si es más fuerte que resistente, se carga de granizo.",
+"evo": {
+"lv": 30,
+"branch": {
+"crit": "stat",
+"a": "granizor",
+"b": "nubaria"
+}
+},
+"hab": null,
+"nombre": "Nimbo",
+"tipos": [
+"viento"
+],
+"learn": [
+{
+"lv": 1,
+"m": "rafaga"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 6,
+"m": "grito"
+},
+{
+"lv": 11,
+"m": "tornado"
+},
+{
+"lv": 17,
+"m": "viento_afin"
+},
+{
+"lv": 23,
+"m": "vendaval"
+},
+{
+"lv": 30,
+"m": "rayo_total"
+}
+],
+"catch": 90,
+"exp": 140,
+"stage": 2,
+"prev": "brisin"
+},
+"granizor": {
+"id": 51,
+"stats": {
+"hp": 85,
+"atk": 110,
+"def": 95,
+"esp": 75,
+"vel": 75
+},
+"desc": "Una nube tormentosa cargada de piedras de hielo. Sus granizadas destrozan cosechas enteras.",
+"evo": null,
+"hab": null,
+"nombre": "Granizor",
+"tipos": [
+"viento",
+"roca"
+],
+"learn": [
+{
+"lv": 1,
+"m": "rafaga"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 6,
+"m": "grito"
+},
+{
+"lv": 11,
+"m": "tornado"
+},
+{
+"lv": 17,
+"m": "viento_afin"
+},
+{
+"lv": 23,
+"m": "vendaval"
+},
+{
+"lv": 30,
+"m": "rayo_total"
+},
+{
+"lv": 30,
+"m": "pedrisco"
+},
+{
+"lv": 34,
+"m": "avalancha"
+},
+{
+"lv": 40,
+"m": "terremoto"
+}
+],
+"catch": 45,
+"exp": 222,
+"stage": 3,
+"prev": "nimbo"
+},
+"nubaria": {
+"id": 52,
+"stats": {
+"hp": 80,
+"atk": 60,
+"def": 80,
+"esp": 115,
+"vel": 105
+},
+"desc": "Una nube serena que flota en lo alto. Dicen que quien la ve al amanecer tendrá un día feliz.",
+"evo": null,
+"hab": null,
+"nombre": "Nubaria",
+"tipos": [
+"viento",
+"mente"
+],
+"learn": [
+{
+"lv": 1,
+"m": "rafaga"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 6,
+"m": "grito"
+},
+{
+"lv": 11,
+"m": "tornado"
+},
+{
+"lv": 17,
+"m": "viento_afin"
+},
+{
+"lv": 23,
+"m": "vendaval"
+},
+{
+"lv": 30,
+"m": "rayo_total"
+},
+{
+"lv": 30,
+"m": "psicorrayo"
+},
+{
+"lv": 34,
+"m": "onda_mental"
+},
+{
+"lv": 40,
+"m": "meditar"
+}
+],
+"catch": 45,
+"exp": 222,
+"stage": 3,
+"prev": "nimbo"
+},
+"murcin": {
+"id": 53,
+"stats": {
+"hp": 40,
+"atk": 50,
+"def": 35,
+"esp": 45,
+"vel": 70
+},
+"desc": "Duerme colgado del techo de las cuevas. Se orienta con chillidos que nadie más puede oír.",
+"evo": {
+"lv": 17,
+"to": "noctalar"
+},
+"hab": null,
+"nombre": "Murcín",
+"tipos": [
+"sombra",
+"viento"
+],
+"learn": [
+{
+"lv": 1,
+"m": "lenguetazo"
+},
+{
+"lv": 1,
+"m": "picotazo"
+},
+{
+"lv": 6,
+"m": "rafaga"
+},
+{
+"lv": 11,
+"m": "sombra_furtiva"
+},
+{
+"lv": 16,
+"m": "ala_corte"
+},
+{
+"lv": 22,
+"m": "bola_sombra"
+},
+{
+"lv": 28,
+"m": "vendaval"
+}
+],
+"catch": 190,
+"exp": 58,
+"stage": 1,
+"prev": null
+},
+"noctalar": {
+"id": 54,
+"stats": {
+"hp": 65,
+"atk": 75,
+"def": 55,
+"esp": 60,
+"vel": 90
+},
+"desc": "Vuela en silencio absoluto. Si se siente querido, su naturaleza oscura se suaviza.",
+"evo": {
+"lv": 29,
+"branch": {
+"crit": "bond",
+"a": "lunavela",
+"b": "vampirax"
+}
+},
+"hab": null,
+"nombre": "Noctalar",
+"tipos": [
+"sombra",
+"viento"
+],
+"learn": [
+{
+"lv": 1,
+"m": "lenguetazo"
+},
+{
+"lv": 1,
+"m": "picotazo"
+},
+{
+"lv": 6,
+"m": "rafaga"
+},
+{
+"lv": 11,
+"m": "sombra_furtiva"
+},
+{
+"lv": 16,
+"m": "ala_corte"
+},
+{
+"lv": 22,
+"m": "bola_sombra"
+},
+{
+"lv": 28,
+"m": "vendaval"
+}
+],
+"catch": 90,
+"exp": 138,
+"stage": 2,
+"prev": "murcin"
+},
+"lunavela": {
+"id": 55,
+"stats": {
+"hp": 85,
+"atk": 70,
+"def": 75,
+"esp": 110,
+"vel": 110
+},
+"desc": "Guardiana de los viajeros nocturnos. Sus alas reflejan la luz de la luna y guían a los perdidos.",
+"evo": null,
+"hab": null,
+"nombre": "Lunavela",
+"tipos": [
+"sombra",
+"mente"
+],
+"learn": [
+{
+"lv": 1,
+"m": "lenguetazo"
+},
+{
+"lv": 1,
+"m": "picotazo"
+},
+{
+"lv": 6,
+"m": "rafaga"
+},
+{
+"lv": 11,
+"m": "sombra_furtiva"
+},
+{
+"lv": 16,
+"m": "ala_corte"
+},
+{
+"lv": 22,
+"m": "bola_sombra"
+},
+{
+"lv": 28,
+"m": "vendaval"
+},
+{
+"lv": 29,
+"m": "psicorrayo"
+},
+{
+"lv": 33,
+"m": "onda_mental"
+},
+{
+"lv": 39,
+"m": "psiquico"
+}
+],
+"catch": 45,
+"exp": 220,
+"stage": 3,
+"prev": "noctalar"
+},
+"vampirax": {
+"id": 56,
+"stats": {
+"hp": 85,
+"atk": 110,
+"def": 70,
+"esp": 75,
+"vel": 105
+},
+"desc": "Creció en soledad y se volvió feroz. Sus colmillos inyectan un veneno que debilita a sus presas.",
+"evo": null,
+"hab": null,
+"nombre": "Vampirax",
+"tipos": [
+"sombra",
+"bicho"
+],
+"learn": [
+{
+"lv": 1,
+"m": "lenguetazo"
+},
+{
+"lv": 1,
+"m": "picotazo"
+},
+{
+"lv": 6,
+"m": "rafaga"
+},
+{
+"lv": 11,
+"m": "sombra_furtiva"
+},
+{
+"lv": 16,
+"m": "ala_corte"
+},
+{
+"lv": 22,
+"m": "bola_sombra"
+},
+{
+"lv": 28,
+"m": "vendaval"
+},
+{
+"lv": 29,
+"m": "aguijon"
+},
+{
+"lv": 33,
+"m": "tijera"
+},
+{
+"lv": 39,
+"m": "polvo_toxico"
+}
+],
+"catch": 45,
+"exp": 220,
+"stage": 3,
+"prev": "noctalar"
+},
+"silvaneo": {
+"id": 57,
+"stats": {
+"hp": 100,
+"atk": 110,
+"def": 115,
+"esp": 90,
+"vel": 80
+},
+"desc": "Guardián legendario del bosque. Se dice que cada árbol de la región brotó de una huella suya.",
+"evo": null,
+"hab": null,
+"nombre": "Silvaneo",
+"tipos": [
+"planta",
+"roca"
+],
+"learn": [
+{
+"lv": 1,
+"m": "tormenta_petalo"
+},
+{
+"lv": 1,
+"m": "avalancha"
+},
+{
+"lv": 1,
+"m": "bosque_ancestral"
+},
+{
+"lv": 1,
+"m": "coraza"
+},
+{
+"lv": 40,
+"m": "rayo_solar"
+},
+{
+"lv": 45,
+"m": "terremoto"
+}
+],
+"catch": 25,
+"exp": 290,
+"stage": 1,
+"prev": null
+},
+"auroros": {
+"id": 58,
+"stats": {
+"hp": 95,
+"atk": 100,
+"def": 85,
+"esp": 120,
+"vel": 105
+},
+"desc": "Guardián legendario del sol naciente. Su melena arde con la luz del primer amanecer.",
+"evo": null,
+"hab": null,
+"nombre": "Auroros",
+"tipos": [
+"fuego",
+"mente"
+],
+"learn": [
+{
+"lv": 1,
+"m": "llamarada"
+},
+{
+"lv": 1,
+"m": "psiquico"
+},
+{
+"lv": 1,
+"m": "alba_solar"
+},
+{
+"lv": 1,
+"m": "anillo_igneo"
+},
+{
+"lv": 45,
+"m": "meditar"
+}
+],
+"catch": 25,
+"exp": 290,
+"stage": 1,
+"prev": null
+},
+"marealis": {
+"id": 59,
+"stats": {
+"hp": 105,
+"atk": 90,
+"def": 100,
+"esp": 110,
+"vel": 95
+},
+"desc": "Guardián legendario de las mareas. Cuando nada, el océano entero respira a su ritmo.",
+"evo": null,
+"hab": null,
+"nombre": "Marealis",
+"tipos": [
+"agua",
+"viento"
+],
+"learn": [
+{
+"lv": 1,
+"m": "hidrobomba"
+},
+{
+"lv": 1,
+"m": "vendaval"
+},
+{
+"lv": 1,
+"m": "maremoto"
+},
+{
+"lv": 1,
+"m": "rocio"
+},
+{
+"lv": 45,
+"m": "tornado"
+}
+],
+"catch": 25,
+"exp": 290,
+"stage": 1,
+"prev": null
+},
+"albora": {
+"id": 60,
+"stats": {
+"hp": 110,
+"atk": 110,
+"def": 110,
+"esp": 110,
+"vel": 110
+},
+"desc": "El espíritu del alba. Solo se muestra ante quien ha ganado la confianza de los tres guardianes.",
+"evo": null,
+"hab": null,
+"nombre": "Albora",
+"tipos": [
+"normal",
+"mente"
+],
+"learn": [
+{
+"lv": 1,
+"m": "destello_alba"
+},
+{
+"lv": 1,
+"m": "rayo_total"
+},
+{
+"lv": 1,
+"m": "psiquico"
+},
+{
+"lv": 1,
+"m": "teletransporte"
+},
+{
+"lv": 50,
+"m": "meditar"
+}
+],
+"catch": 20,
+"exp": 320,
+"stage": 1,
+"prev": null
+},
+"geiseron": {
+"id": 61,
+"stats": {
+"hp": 88,
+"atk": 90,
+"def": 85,
+"esp": 110,
+"vel": 82
+},
+"desc": "Nació de la unión de una llama y una escama de río. De su lomo brotan columnas de vapor hirviente.",
+"evo": null,
+"hab": null,
+"nombre": "Géiseron",
+"tipos": [
+"fuego",
+"agua"
+],
+"learn": [
+{
+"lv": 1,
+"m": "chorro"
+},
+{
+"lv": 1,
+"m": "ascua"
+},
+{
+"lv": 1,
+"m": "burbuja"
+},
+{
+"lv": 30,
+"m": "lanzallamas"
+},
+{
+"lv": 35,
+"m": "hidrobomba"
+},
+{
+"lv": 42,
+"m": "llamarada"
+},
+{
+"lv": 50,
+"m": "maremoto"
+}
+],
+"catch": 0,
+"exp": 250,
+"stage": 3,
+"prev": null
+},
+"tempestron": {
+"id": 62,
+"stats": {
+"hp": 80,
+"atk": 92,
+"def": 75,
+"esp": 108,
+"vel": 105
+},
+"desc": "Un ave hecha de tormenta. Cuando bate las alas, el cielo se llena de relámpagos.",
+"evo": null,
+"hab": null,
+"nombre": "Tempestrón",
+"tipos": [
+"electrico",
+"viento"
+],
+"learn": [
+{
+"lv": 1,
+"m": "chispa"
+},
+{
+"lv": 1,
+"m": "rafaga"
+},
+{
+"lv": 1,
+"m": "relampago"
+},
+{
+"lv": 30,
+"m": "rayo"
+},
+{
+"lv": 36,
+"m": "tornado"
+},
+{
+"lv": 44,
+"m": "trueno"
+},
+{
+"lv": 50,
+"m": "vendaval"
+}
+],
+"catch": 0,
+"exp": 250,
+"stage": 3,
+"prev": null
+},
+"umbrarbol": {
+"id": 63,
+"stats": {
+"hp": 100,
+"atk": 100,
+"def": 95,
+"esp": 90,
+"vel": 65
+},
+"desc": "Un árbol que creció en la oscuridad. Sus raíces beben la energía de quien se acerca de noche.",
+"evo": null,
+"hab": null,
+"nombre": "Umbrárbol",
+"tipos": [
+"planta",
+"sombra"
+],
+"learn": [
+{
+"lv": 1,
+"m": "latigo"
+},
+{
+"lv": 1,
+"m": "lenguetazo"
+},
+{
+"lv": 1,
+"m": "drenaje"
+},
+{
+"lv": 30,
+"m": "garra_umbria"
+},
+{
+"lv": 36,
+"m": "tormenta_petalo"
+},
+{
+"lv": 44,
+"m": "bola_sombra"
+},
+{
+"lv": 50,
+"m": "rayo_solar"
+}
+],
+"catch": 0,
+"exp": 250,
+"stage": 3,
+"prev": null
+},
+"lunafalena": {
+"id": 64,
+"stats": {
+"hp": 78,
+"atk": 70,
+"def": 80,
+"esp": 112,
+"vel": 108
+},
+"desc": "Sus alas guardan el brillo de la luna. El polvo que suelta provoca sueños que parecen reales.",
+"evo": null,
+"hab": null,
+"nombre": "Lunafalena",
+"tipos": [
+"bicho",
+"mente"
+],
+"learn": [
+{
+"lv": 1,
+"m": "hilo"
+},
+{
+"lv": 1,
+"m": "confusion"
+},
+{
+"lv": 1,
+"m": "zumbido"
+},
+{
+"lv": 30,
+"m": "psicorrayo"
+},
+{
+"lv": 36,
+"m": "polvo_toxico"
+},
+{
+"lv": 44,
+"m": "onda_mental"
+},
+{
+"lv": 50,
+"m": "psiquico"
+}
+],
+"catch": 0,
+"exp": 250,
+"stage": 3,
+"prev": null
+},
+"forjador": {
+"id": 65,
+"stats": {
+"hp": 100,
+"atk": 112,
+"def": 115,
+"esp": 70,
+"vel": 58
+},
+"desc": "Un coloso de hierro al rojo. Cada golpe suyo suena como un martillo sobre el yunque.",
+"evo": null,
+"hab": null,
+"nombre": "Forjador",
+"tipos": [
+"roca",
+"electrico"
+],
+"learn": [
+{
+"lv": 1,
+"m": "golpe_roca"
+},
+{
+"lv": 1,
+"m": "puno_voltio"
+},
+{
+"lv": 1,
+"m": "chispa"
+},
+{
+"lv": 30,
+"m": "lanzarrocas"
+},
+{
+"lv": 36,
+"m": "rayo"
+},
+{
+"lv": 44,
+"m": "avalancha"
+},
+{
+"lv": 50,
+"m": "terremoto"
+}
+],
+"catch": 0,
+"exp": 250,
+"stage": 3,
+"prev": null
+},
+"leviaton": {
+"id": 66,
+"stats": {
+"hp": 105,
+"atk": 108,
+"def": 88,
+"esp": 96,
+"vel": 73
+},
+"desc": "Vive en las fosas donde no llega la luz. Los marineros temen ver brillar sus ojos bajo el agua.",
+"evo": null,
+"hab": null,
+"nombre": "Leviatón",
+"tipos": [
+"agua",
+"sombra"
+],
+"learn": [
+{
+"lv": 1,
+"m": "cola_marea"
+},
+{
+"lv": 1,
+"m": "lenguetazo"
+},
+{
+"lv": 1,
+"m": "chorro"
+},
+{
+"lv": 30,
+"m": "garra_umbria"
+},
+{
+"lv": 36,
+"m": "remolino"
+},
+{
+"lv": 44,
+"m": "bola_sombra"
+},
+{
+"lv": 50,
+"m": "hidrobomba"
+}
+],
+"catch": 0,
+"exp": 250,
+"stage": 3,
+"prev": null
+},
+"celestia": {
+"id": 67,
+"stats": {
+"hp": 90,
+"atk": 70,
+"def": 85,
+"esp": 112,
+"vel": 98
+},
+"desc": "Un jardín que flota entre las nubes. Por donde pasa, la hierba vuelve a crecer.",
+"evo": null,
+"hab": null,
+"nombre": "Celestia",
+"tipos": [
+"planta",
+"viento"
+],
+"learn": [
+{
+"lv": 1,
+"m": "hoja_filo"
+},
+{
+"lv": 1,
+"m": "rafaga"
+},
+{
+"lv": 1,
+"m": "esporas"
+},
+{
+"lv": 30,
+"m": "tormenta_petalo"
+},
+{
+"lv": 36,
+"m": "tornado"
+},
+{
+"lv": 44,
+"m": "vendaval"
+},
+{
+"lv": 50,
+"m": "rayo_solar"
+}
+],
+"catch": 0,
+"exp": 250,
+"stage": 3,
+"prev": null
+},
+"galerno": {
+"id": 68,
+"stats": {
+"hp": 80,
+"atk": 105,
+"def": 72,
+"esp": 72,
+"vel": 126
+},
+"desc": "La criatura más rápida de la región. Corre sobre el viento sin tocar el suelo.",
+"evo": null,
+"hab": null,
+"nombre": "Galerno",
+"tipos": [
+"normal",
+"viento"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "picotazo"
+},
+{
+"lv": 1,
+"m": "acometida"
+},
+{
+"lv": 30,
+"m": "ala_corte"
+},
+{
+"lv": 36,
+"m": "carga_brutal"
+},
+{
+"lv": 44,
+"m": "vendaval"
+},
+{
+"lv": 50,
+"m": "tornado"
+}
+],
+"catch": 0,
+"exp": 250,
+"stage": 3,
+"prev": null
+},
+"tofu": {
+"id": 69,
+"stats": {
+"hp": 42,
+"atk": 45,
+"def": 45,
+"esp": 65,
+"vel": 62
+},
+"desc": "Una gatita blanca y curiosa. Cuando ronronea, a su alrededor brillan chispitas de luz.",
+"evo": {
+"lv": 16,
+"to": "mistofa"
+},
+"hab": null,
+"nombre": "Tofu",
+"tipos": [
+"mente"
+],
+"learn": [
+{
+"lv": 1,
+"m": "zarpazo"
+},
+{
+"lv": 1,
+"m": "barrera"
+},
+{
+"lv": 5,
+"m": "chispa_estelar"
+},
+{
+"lv": 9,
+"m": "confusion"
+},
+{
+"lv": 13,
+"m": "lenguetazo"
+},
+{
+"lv": 16,
+"m": "teletransporte"
+},
+{
+"lv": 20,
+"m": "psicorrayo"
+},
+{
+"lv": 25,
+"m": "maullido_lunar"
+},
+{
+"lv": 31,
+"m": "onda_mental"
+},
+{
+"lv": 37,
+"m": "psiquico"
+},
+{
+"lv": 44,
+"m": "destello_alba"
+}
+],
+"catch": 45,
+"exp": 62,
+"stage": 1,
+"prev": null
+},
+"mistofa": {
+"id": 70,
+"stats": {
+"hp": 60,
+"atk": 55,
+"def": 60,
+"esp": 85,
+"vel": 80
+},
+"desc": "La gema de su frente guarda sus sueños. Dicen que puede ver unos segundos del futuro.",
+"evo": {
+"lv": 34,
+"to": "arcanya"
+},
+"hab": null,
+"nombre": "Mistofa",
+"tipos": [
+"mente"
+],
+"learn": [
+{
+"lv": 1,
+"m": "zarpazo"
+},
+{
+"lv": 1,
+"m": "barrera"
+},
+{
+"lv": 5,
+"m": "chispa_estelar"
+},
+{
+"lv": 9,
+"m": "confusion"
+},
+{
+"lv": 13,
+"m": "lenguetazo"
+},
+{
+"lv": 16,
+"m": "teletransporte"
+},
+{
+"lv": 20,
+"m": "psicorrayo"
+},
+{
+"lv": 25,
+"m": "maullido_lunar"
+},
+{
+"lv": 31,
+"m": "onda_mental"
+},
+{
+"lv": 37,
+"m": "psiquico"
+},
+{
+"lv": 44,
+"m": "destello_alba"
+}
+],
+"catch": 45,
+"exp": 142,
+"stage": 2,
+"prev": "tofu"
+},
+"arcanya": {
+"id": 71,
+"stats": {
+"hp": 80,
+"atk": 70,
+"def": 80,
+"esp": 115,
+"vel": 100
+},
+"desc": "Una gata señorial de dos colas. Su mirada calma a las ánimas salvajes y confunde a sus rivales.",
+"evo": null,
+"hab": null,
+"nombre": "Arcanya",
+"tipos": [
+"mente"
+],
+"learn": [
+{
+"lv": 1,
+"m": "zarpazo"
+},
+{
+"lv": 1,
+"m": "barrera"
+},
+{
+"lv": 5,
+"m": "chispa_estelar"
+},
+{
+"lv": 9,
+"m": "confusion"
+},
+{
+"lv": 13,
+"m": "lenguetazo"
+},
+{
+"lv": 16,
+"m": "teletransporte"
+},
+{
+"lv": 20,
+"m": "psicorrayo"
+},
+{
+"lv": 25,
+"m": "maullido_lunar"
+},
+{
+"lv": 31,
+"m": "onda_mental"
+},
+{
+"lv": 37,
+"m": "psiquico"
+},
+{
+"lv": 44,
+"m": "destello_alba"
+}
+],
+"catch": 45,
+"exp": 236,
+"stage": 3,
+"prev": "mistofa"
+},
+"buppa": {
+"id": 72,
+"stats": {
+"hp": 50,
+"atk": 58,
+"def": 58,
+"esp": 40,
+"vel": 50
+},
+"desc": "Un perrito de pelo rizado, blanco y chocolate. Entre sus rizos se le quedan piedritas que usa para defenderse.",
+"evo": {
+"lv": 16,
+"to": "buclon"
+},
+"hab": null,
+"nombre": "Buppa",
+"tipos": [
+"roca"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "coraza"
+},
+{
+"lv": 5,
+"m": "rizo_piedra"
+},
+{
+"lv": 9,
+"m": "pedrisco"
+},
+{
+"lv": 13,
+"m": "acometida"
+},
+{
+"lv": 16,
+"m": "golpe_roca"
+},
+{
+"lv": 20,
+"m": "lanzarrocas"
+},
+{
+"lv": 25,
+"m": "alud_rizado"
+},
+{
+"lv": 31,
+"m": "avalancha"
+},
+{
+"lv": 37,
+"m": "terremoto"
+},
+{
+"lv": 44,
+"m": "carga_brutal"
+}
+],
+"catch": 45,
+"exp": 62,
+"stage": 1,
+"prev": null
+},
+"buclon": {
+"id": 73,
+"stats": {
+"hp": 68,
+"atk": 78,
+"def": 80,
+"esp": 50,
+"vel": 62
+},
+"desc": "Sus rizos se endurecieron como piedra pómez. Es leal hasta el final y nunca se rinde.",
+"evo": {
+"lv": 34,
+"to": "monteriz"
+},
+"hab": null,
+"nombre": "Buclón",
+"tipos": [
+"roca"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "coraza"
+},
+{
+"lv": 5,
+"m": "rizo_piedra"
+},
+{
+"lv": 9,
+"m": "pedrisco"
+},
+{
+"lv": 13,
+"m": "acometida"
+},
+{
+"lv": 16,
+"m": "golpe_roca"
+},
+{
+"lv": 20,
+"m": "lanzarrocas"
+},
+{
+"lv": 25,
+"m": "alud_rizado"
+},
+{
+"lv": 31,
+"m": "avalancha"
+},
+{
+"lv": 37,
+"m": "terremoto"
+},
+{
+"lv": 44,
+"m": "carga_brutal"
+}
+],
+"catch": 45,
+"exp": 142,
+"stage": 2,
+"prev": "buppa"
+},
+"monteriz": {
+"id": 74,
+"stats": {
+"hp": 95,
+"atk": 105,
+"def": 110,
+"esp": 60,
+"vel": 75
+},
+"desc": "Un gran perro con placas de roca en el lomo. Rueda montaña abajo para proteger a su entrenador.",
+"evo": null,
+"hab": null,
+"nombre": "Monteriz",
+"tipos": [
+"roca",
+"normal"
+],
+"learn": [
+{
+"lv": 1,
+"m": "embestida"
+},
+{
+"lv": 1,
+"m": "coraza"
+},
+{
+"lv": 5,
+"m": "rizo_piedra"
+},
+{
+"lv": 9,
+"m": "pedrisco"
+},
+{
+"lv": 13,
+"m": "acometida"
+},
+{
+"lv": 16,
+"m": "golpe_roca"
+},
+{
+"lv": 20,
+"m": "lanzarrocas"
+},
+{
+"lv": 25,
+"m": "alud_rizado"
+},
+{
+"lv": 31,
+"m": "avalancha"
+},
+{
+"lv": 37,
+"m": "terremoto"
+},
+{
+"lv": 44,
+"m": "carga_brutal"
+}
+],
+"catch": 45,
+"exp": 236,
+"stage": 3,
+"prev": "buclon"
+},
+"parker": {
+"id": 75,
+"stats": {
+"hp": 42,
+"atk": 62,
+"def": 40,
+"esp": 50,
+"vel": 66
+},
+"desc": "Un gatito gris oscuro de mirada desafiante. Se esconde en las sombras y salta cuando menos te lo esperas.",
+"evo": {
+"lv": 16,
+"to": "gatumbra"
+},
+"hab": null,
+"nombre": "Parker",
+"tipos": [
+"sombra"
+],
+"learn": [
+{
+"lv": 1,
+"m": "zarpazo"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 5,
+"m": "zarpa_nocturna"
+},
+{
+"lv": 9,
+"m": "lenguetazo"
+},
+{
+"lv": 13,
+"m": "sombra_furtiva"
+},
+{
+"lv": 16,
+"m": "garra_umbria"
+},
+{
+"lv": 20,
+"m": "bola_sombra"
+},
+{
+"lv": 25,
+"m": "velo"
+},
+{
+"lv": 31,
+"m": "eclipse_felino"
+},
+{
+"lv": 37,
+"m": "pesadilla"
+},
+{
+"lv": 44,
+"m": "carga_brutal"
+}
+],
+"catch": 45,
+"exp": 62,
+"stage": 1,
+"prev": null
+},
+"gatumbra": {
+"id": 76,
+"stats": {
+"hp": 58,
+"atk": 84,
+"def": 55,
+"esp": 62,
+"vel": 86
+},
+"desc": "De su cola salen volutas de sombra. Pelea solo y no le tiene miedo a nada.",
+"evo": {
+"lv": 34,
+"to": "umbrapanter"
+},
+"hab": null,
+"nombre": "Gatumbra",
+"tipos": [
+"sombra"
+],
+"learn": [
+{
+"lv": 1,
+"m": "zarpazo"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 5,
+"m": "zarpa_nocturna"
+},
+{
+"lv": 9,
+"m": "lenguetazo"
+},
+{
+"lv": 13,
+"m": "sombra_furtiva"
+},
+{
+"lv": 16,
+"m": "garra_umbria"
+},
+{
+"lv": 20,
+"m": "bola_sombra"
+},
+{
+"lv": 25,
+"m": "velo"
+},
+{
+"lv": 31,
+"m": "eclipse_felino"
+},
+{
+"lv": 37,
+"m": "pesadilla"
+},
+{
+"lv": 44,
+"m": "carga_brutal"
+}
+],
+"catch": 45,
+"exp": 142,
+"stage": 2,
+"prev": "parker"
+},
+"umbrapanter": {
+"id": 77,
+"stats": {
+"hp": 78,
+"atk": 115,
+"def": 70,
+"esp": 80,
+"vel": 112
+},
+"desc": "Una pantera de la noche. Su melena de sombra se agita como una llama negra cuando caza.",
+"evo": null,
+"hab": null,
+"nombre": "Umbrapánter",
+"tipos": [
+"sombra"
+],
+"learn": [
+{
+"lv": 1,
+"m": "zarpazo"
+},
+{
+"lv": 1,
+"m": "rugido"
+},
+{
+"lv": 5,
+"m": "zarpa_nocturna"
+},
+{
+"lv": 9,
+"m": "lenguetazo"
+},
+{
+"lv": 13,
+"m": "sombra_furtiva"
+},
+{
+"lv": 16,
+"m": "garra_umbria"
+},
+{
+"lv": 20,
+"m": "bola_sombra"
+},
+{
+"lv": 25,
+"m": "velo"
+},
+{
+"lv": 31,
+"m": "eclipse_felino"
+},
+{
+"lv": 37,
+"m": "pesadilla"
+},
+{
+"lv": 44,
+"m": "carga_brutal"
+}
+],
+"catch": 45,
+"exp": 236,
+"stage": 3,
+"prev": "gatumbra"
+},
+"aurelina": {
+"id": 78,
+"stats": {
+"hp": 85,
+"atk": 70,
+"def": 82,
+"esp": 115,
+"vel": 110
+},
+"desc": "Una gata alada que nació de una gema y una nube. Flota sobre el viento sin hacer ruido.",
+"evo": null,
+"hab": null,
+"nombre": "Aurelina",
+"tipos": [
+"mente",
+"viento"
+],
+"learn": [
+{
+"lv": 1,
+"m": "chispa_estelar"
+},
+{
+"lv": 1,
+"m": "rafaga"
+},
+{
+"lv": 1,
+"m": "barrera"
+},
+{
+"lv": 30,
+"m": "maullido_lunar"
+},
+{
+"lv": 36,
+"m": "tornado"
+},
+{
+"lv": 44,
+"m": "psiquico"
+},
+{
+"lv": 50,
+"m": "destello_alba"
+}
+],
+"catch": 0,
+"exp": 250,
+"stage": 3,
+"prev": null
+},
+"florizo": {
+"id": 79,
+"stats": {
+"hp": 100,
+"atk": 100,
+"def": 105,
+"esp": 75,
+"vel": 70
+},
+"desc": "Entre sus rizos de piedra crecen flores y musgo. Por donde pasa, el suelo reverdece.",
+"evo": null,
+"hab": null,
+"nombre": "Florizo",
+"tipos": [
+"roca",
+"planta"
+],
+"learn": [
+{
+"lv": 1,
+"m": "rizo_piedra"
+},
+{
+"lv": 1,
+"m": "latigo"
+},
+{
+"lv": 1,
+"m": "coraza"
+},
+{
+"lv": 30,
+"m": "alud_rizado"
+},
+{
+"lv": 36,
+"m": "tormenta_petalo"
+},
+{
+"lv": 44,
+"m": "terremoto"
+},
+{
+"lv": 50,
+"m": "rayo_solar"
+}
+],
+"catch": 0,
+"exp": 250,
+"stage": 3,
+"prev": null
+},
+"trueno_umbrio": {
+"id": 80,
+"stats": {
+"hp": 80,
+"atk": 118,
+"def": 72,
+"esp": 90,
+"vel": 118
+},
+"desc": "Una pantera de tormenta. En la oscuridad solo se ven los relámpagos que corren por su lomo.",
+"evo": null,
+"hab": null,
+"nombre": "Truenumbra",
+"tipos": [
+"sombra",
+"electrico"
+],
+"learn": [
+{
+"lv": 1,
+"m": "zarpa_nocturna"
+},
+{
+"lv": 1,
+"m": "chispa"
+},
+{
+"lv": 1,
+"m": "velo"
+},
+{
+"lv": 30,
+"m": "eclipse_felino"
+},
+{
+"lv": 36,
+"m": "rayo"
+},
+{
+"lv": 44,
+"m": "bola_sombra"
+},
+{
+"lv": 50,
+"m": "trueno"
+}
+],
+"catch": 0,
+"exp": 250,
+"stage": 3,
+"prev": null
+}
+}

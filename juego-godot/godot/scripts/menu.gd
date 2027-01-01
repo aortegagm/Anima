@@ -44,19 +44,45 @@ const TIPOS := {"normal": ["Normal", "NOR"], "fuego": ["Fuego", "FUE"], "agua": 
 const FORMA := {"cerca": "Cuerpo", "dist": "Proyectil", "zona": "Zona", "propio": "Apoyo"}
 const FORMA_TXT := {"cerca": "Golpe cuerpo a cuerpo: hay que acercarse.", "dist": "Se lanza desde lejos hacia el rival.",
 	"zona": "Marca el suelo y luego estalla: el rival puede salir de la marca.", "propio": "Se usa sobre sí mismo."}
-## objetos: nombre, descripción, PS que cura, valor, ícono, color (las pociones se tiñen como en el juego)
-const OBJ := {
-	"pocion": ["Poción", "Restaura 20 PS a un ánima.", 20, 200, "it_pocion", ""],
-	"superpocion": ["Superpoción", "Restaura 60 PS a un ánima.", 60, 600, "it_pocion", "#e05880"],
-	"esfera": ["Esfera", "Esfera para capturar ánimas salvajes.", 0, 200, "esf_esfera", ""],
-}
-## bolsillos de la mochila: nombre, ícono, color, objetos que van ahí
+## objetos: sacados del juego (datos/js/items.json) -> [nombre, descripción, PS que cura, precio, ícono, color, datos]
+static var _objs := {}
+const ICONO := {"potion": "it_pocion", "berry": "it_baya", "revive": "it_revivir", "spray": "it_repelente", "rope": "it_cuerda",
+	"candy": "it_caramelo", "core": "it_nucleo", "charm": "it_amuleto", "key": "it_pase"}
+const ESF_ICONO := {"esfera": "esf_esfera", "super": "esf_super", "ultra": "esf_ultra", "master": "esf_master", "pesada": "esf_pesada",
+	"rapida": "esf_rapida", "nocturna": "esf_nocturna", "red": "esf_red"}
+static func obj(k: String) -> Array:
+	if _objs.is_empty():
+		var it: Dictionary = Jugar._js("items")
+		for id in it:
+			var d: Dictionary = it[id]
+			var ic: String = ESF_ICONO.get(d.get("sphere", ""), "") if d.has("sphere") else ICONO.get(d.get("icon", ""), "it_pase")
+			_objs[id] = [d.name, d.get("desc", ""), int(d.get("heal", 0)), int(d.get("price", 0)), ic, d.get("color", ""), d]
+	return _objs.get(k, [k, "", 0, 0, "it_pase", "", {}])
+
+## bolsillo de cada objeto: 0 curación, 1 esferas, 2 amuletos, 3 objetos, 4 clave
+static func bolsillo(k: String) -> int:
+	var d: Dictionary = obj(k)[6]
+	if d.has("heal") or d.has("revive"):
+		return 0
+	if d.has("sphere"):
+		return 1
+	if d.has("held"):
+		return 2
+	if d.has("key"):
+		return 4
+	return 3
+
+## se puede usar desde la mochila sobre un ánima
+static func usable(k: String) -> bool:
+	var d: Dictionary = obj(k)[6]
+	return d.has("heal") or d.has("revive") or d.has("rare") and k == "caramelo" or d.has("evoItem") or d.has("resetTalents") or d.has("held")
+
 const BOLSILLOS := [
-	["Curación", "it_pocion", "#d85868", ["pocion", "superpocion"]],
-	["Esferas", "esf_esfera", "#4a88d8", ["esfera"]],
-	["Amuletos", "it_amuleto", "#9a5ad0", []],
-	["Objetos", "it_cuerda", "#4a9a58", []],
-	["Clave", "it_pase", "#d8a030", []],
+	["Curación", "it_pocion", "#d85868"],
+	["Esferas", "esf_esfera", "#4a88d8"],
+	["Amuletos", "it_amuleto", "#9a5ad0"],
+	["Objetos", "it_cuerda", "#4a9a58"],
+	["Clave", "it_pase", "#d8a030"],
 ]
 
 # ================================================================ abrir y cerrar
@@ -117,6 +143,8 @@ func _atras() -> void:
 		_popup = []
 	elif pant == "ficha":
 		pant = "equipo"
+	elif pant in ["tienda", "pc"]:
+		_cerrar()
 	elif pant != "pausa":
 		pant = "pausa"
 	else:
@@ -330,7 +358,7 @@ static func tenido(n: String, col: String) -> Texture2D:
 	return _tex[key]
 
 func icono_obj(k: String) -> Texture2D:
-	return tenido(OBJ[k][4], OBJ[k][5])
+	return tenido(obj(k)[4], obj(k)[5])
 
 ## cuadro de la animación de reposo de un ánima (vel = 0: el primero)
 func cuadro(k: String, vel := 6.0) -> Texture2D:
@@ -370,9 +398,10 @@ func _esencia(e: Dictionary) -> int:
 
 func _lista() -> Array:
 	var out := []
-	for k in BOLSILLOS[_bolsillo][3]:
-		if int(j.mochila.get(k, 0)) > 0:
+	for k in j.mochila:
+		if int(j.mochila[k]) > 0 and bolsillo(k) == _bolsillo:
 			out.append(k)
+	out.sort()
 	return out
 
 # ================================================================ pantallas
@@ -386,6 +415,8 @@ func _draw() -> void:
 		"ficha": _ficha()
 		"mochila": _mochila()
 		"tarjeta": _tarjeta()
+		"tienda": _tienda()
+		"pc": _pc()
 	_ox = 0.0
 	if _aviso_t > 0.0:
 		var w := ancho(_aviso) + 20
@@ -420,7 +451,7 @@ func _pausa() -> void:
 	R(rx + 1, ry + 1, rw - 2, rh - 2, "#fbf7ee")
 	R(rx + 1, ry + 1, rw - 2, 22, "#3a3058")
 	R(rx + 1, ry + 23, rw - 2, 1, "#6c8cd8")
-	T("Villa Musgo", rx + 6, ry + 3, "#ffffff")
+	T(String(j.m.L.get("nombre", "")), rx + 6, ry + 3, "#ffffff")
 	T("$%d" % j.dinero, rx + 6, ry + 12, "#ffe080")
 	T("★%d" % j.medallas(), rx + rw - 6, ry + 12, "#ffd048", 2)
 	for i in it.size():
@@ -672,7 +703,7 @@ func _ficha() -> void:
 		T("Toca un ataque para ver su detalle.", x0 + 98, 220, "#a098a8", 1)
 	else:
 		caja(x0, 26, 196, 206, "panel")
-		var etapa := 2 if e.k in j.EVOLUCIONADAS else 1
+		var etapa := int(ESP.get(e.k, {}).get("stage", 1))
 		T("Etapa %d" % etapa, x0 + 10, 34, "#2a2236")
 		var evo: Array = j.EVO.get(e.k, [])
 		var txt := "No evoluciona."
@@ -726,8 +757,17 @@ func _tocar_objeto(i: int) -> void:
 		return
 	_blip()
 	var k: String = lista[i]
-	if OBJ[k][2] <= 0:
+	if k == "repelente":
+		j.mochila[k] = int(j.mochila[k]) - 1
+		j.repelente_pasos += 100
+		j.m.sfx("aparece", -6.0)
+		_avisar("Usaste un Repelente: no saldrán ánimas salvajes por un rato.")
+		return
+	if bolsillo(k) == 1:
 		_avisar("Úsala en un combate con un ánima salvaje (botón Atrapar).")
+		return
+	if not usable(k):
+		_avisar("Ahora no se puede usar.")
 		return
 	_popup_tit = ""
 	_popup_pos = Vector2(53 + 236, 130)
@@ -742,7 +782,7 @@ func _elegir_anima(k: String) -> void:
 		ops.append(["%s  %d/%d" % [_nombre(e.k), _hp(e), 26 + int(e.nivel) * 3], func(): _usar_en(k, ii)])
 	ops.append(["CANCELAR", func(): _popup = []])
 	_popup = ops
-	_popup_tit = "¿Usar %s en qué ánima?" % OBJ[k][0]
+	_popup_tit = ("¿A quién se lo equipas?" if obj(k)[6].has("held") else "¿Usar %s en qué ánima?") % obj(k)[0]
 	_popup_pos = Vector2(53 + 150, 46)
 
 ## usa un objeto en la primera ánima (lo usa el jugador automático)
@@ -753,13 +793,55 @@ func _usar_en(k: String, i: int) -> void:
 	_popup = []
 	j.guardar_lider()
 	var e: Dictionary = j.equipo[i]
+	var d: Dictionary = obj(k)[6]
+	if d.has("held"):   # amuleto: se equipa (el que tenía vuelve a la mochila)
+		if e.get("obj", "") != "":
+			j.dar(e.obj, 1)
+		j.mochila[k] = int(j.mochila[k]) - 1
+		e.obj = k
+		j.m.sfx("aparece", -6.0)
+		_avisar("%s lleva ahora %s." % [_nombre(e.k), obj(k)[0]])
+		return
+	if k == "caramelo":
+		j.mochila[k] = int(j.mochila[k]) - 1
+		j.subir_nivel(i)
+		_avisar("¡%s sube al nivel %d!" % [_nombre(e.k), int(e.nivel)])
+		return
+	if d.has("resetTalents"):
+		j.mochila[k] = int(j.mochila[k]) - 1
+		j.tableros.erase(e.k)
+		_avisar("%s olvidó sus nodos: puedes volver a repartir su esencia." % _nombre(e.k))
+		return
+	if d.has("evoItem"):
+		var dest: String = Jugar.evo_destino(e, k, j.L_cueva(), Reloj.de_dia())
+		if dest == "":
+			_avisar("No tendrá ningún efecto.")
+			return
+		j.mochila[k] = int(j.mochila[k]) - 1
+		_cerrar()
+		j.evolucionar_con(i, dest)
+		return
 	var mx: int = 26 + int(e.nivel) * 3
 	var hp := _hp(e)
+	if d.has("revive"):
+		if hp > 0:
+			_avisar("No tendrá ningún efecto.")
+			return
+		j.mochila[k] = int(j.mochila[k]) - 1
+		e.hp = int(mx * float(d.revive))
+		if i == 0:
+			j._hp_yo = e.hp
+		j.m.sfx("aparece", -6.0)
+		_avisar("%s vuelve a estar en pie." % _nombre(e.k))
+		return
+	if hp <= 0:
+		_avisar("Está debilitada: necesita un Revivir.")
+		return
 	if hp >= mx:
 		_avisar("No tendrá ningún efecto.")
 		return
 	j.mochila[k] = int(j.mochila[k]) - 1
-	var nuevo := mini(mx, hp + int(OBJ[k][2]))
+	var nuevo := mini(mx, hp + int(obj(k)[2]))
 	e.hp = -1 if nuevo >= mx else nuevo
 	if i == 0:
 		j._hp_yo = e.hp
@@ -818,7 +900,7 @@ func _mochila() -> void:
 			continue
 		var id: String = lista[k]
 		I(icono_obj(id), 112, y - 5, 16, 16)
-		T(OBJ[id][0], 132, y, "#1c1420" if sel else "#3a2e28")
+		T(obj(id)[0], 132, y, "#1c1420" if sel else "#3a2e28")
 		var qt := "×%d" % int(j.mochila[id])
 		var w := ancho(qt) + 6
 		R(310 - w, y - 2, w, 10, col if sel else Color("#d8ccb4"))
@@ -832,19 +914,178 @@ func _mochila() -> void:
 	R(13, 159, 38, 1, "#ffffff")
 	if _obj < lista.size():
 		var id: String = lista[_obj]
-		var o: Array = OBJ[id]
+		var o: Array = obj(id)
 		I(icono_obj(id), 16, 162, 32, 32)
 		T(o[0], 60, 158, col.darkened(0.4))
-		T("Esfera · úsala en combate" if id == "esfera" else "Valor: $%d" % o[3], 60, 170, "#8a7a6a")
+		T("Esfera · úsala en combate" if bolsillo(id) == 1 else ("Valor: $%d" % o[3] if o[3] > 0 else ""), 60, 170, "#8a7a6a")
 		var lineas := partir(o[1], 248)
 		for k in mini(4, lineas.size()):
 			T(lineas[k], 60, 184 + k * 12, "#2a2236")
-		if o[2] > 0:
-			boton("USAR", 248, 212, 56, 16, func(): _tocar_objeto(_obj), false)
+		if usable(id) or id == "repelente":
+			boton("EQUIPAR" if bolsillo(id) == 2 else "USAR", 248, 212, 56, 16, func(): _tocar_objeto(_obj), false)
 	else:
 		T("Cerrar la mochila.", 60, 162, "#2a2236")
 	_ox = 0.0
 	boton("VOLVER", 362, 4, 60, 18, func(): _atras())
+
+# ---------------------------------------------------------------- tienda (js/shop: comprar y vender)
+var _venta: Array = []    # lo que vende la tienda
+var _vender := false
+func abrir_tienda(jugar, lista: Array) -> void:
+	abrir(jugar)
+	pant = "tienda"
+	_venta = lista
+	_obj = 0
+
+func _lista_tienda() -> Array:
+	if not _vender:
+		return _venta
+	var out := []
+	for k in j.mochila:
+		if int(j.mochila[k]) > 0 and obj(k)[3] > 0 and bolsillo(k) != 4:
+			out.append(k)
+	out.sort()
+	return out
+
+func _tienda() -> void:
+	_hacer_cuero()
+	I(_cuero, 0, 0, 426, 240)
+	_ox = 53.0
+	var col := Color("#4a88d8") if not _vender else Color("#d8a030")
+	caja(4, 4, 92, 40, "dark")
+	T("TIENDA", 50, 10, "#f8e0b0", 1)
+	T("$%d" % j.dinero, 50, 26, "#ffe8a0", 1)
+	for t in 2:
+		var x0 := 104.0 + t * 70
+		var sel: bool = (t == 1) == _vender
+		R(x0, 4 if sel else 7, 68, 22 if sel else 18, "#1c1420")
+		R(x0 + 1, 5 if sel else 8, 66, 20 if sel else 16, col if sel else Color("#6a5a4a"))
+		T(["COMPRAR", "VENDER"][t], x0 + 34, 11 if sel else 12, "#ffffff", 1)
+		var tt: int = t
+		Z(x0, 2, 68, 24, func():
+			_vender = tt == 1
+			_obj = 0
+			_blip())
+	var lista := _lista_tienda()
+	_obj = mini(_obj, maxi(0, lista.size() - 1))
+	R(104, 26, 212, 160, "#1c1420")
+	R(105, 27, 210, 158, "#f8f0e0")
+	R(105, 27, 210, 2, col)
+	var ini := clampi(_obj - 5, 0, maxi(0, lista.size() - 10))
+	for n in mini(10, lista.size()):
+		var k := ini + n
+		var id: String = lista[k]
+		var y := 34.0 + n * 15
+		var sel: bool = k == _obj
+		if sel:
+			R(106, y - 3, 208, 15, col.lightened(0.55))
+			R(106, y - 3, 3, 15, col)
+		elif n % 2 == 1:
+			R(106, y - 3, 208, 15, "#f0e6d2")
+		I(icono_obj(id), 112, y - 5, 16, 16)
+		T(obj(id)[0], 132, y, "#1c1420")
+		var precio: int = obj(id)[3] if not _vender else obj(id)[3] / 2
+		T("$%d" % precio, 310, y, "#4a3a2e", 2)
+		if _vender:
+			T("×%d" % int(j.mochila[id]), 262, y, "#8a7a6a", 2)
+		var kk: int = k
+		Z(106, y - 3, 208, 15, func():
+			if _obj == kk:
+				_comprar(id)
+			else:
+				_obj = kk
+				_blip())
+	if lista.is_empty():
+		T("No tienes nada que vender." if _vender else "", 210, 80, "#9a8a7a", 1)
+	caja(4, 190, 312, 46)
+	if _obj < lista.size():
+		var id: String = lista[_obj]
+		T(obj(id)[0] + ("   (tienes %d)" % int(j.mochila.get(id, 0))), 12, 196, col.darkened(0.4))
+		var ls := partir(obj(id)[1], 228)
+		for k in mini(2, ls.size()):
+			T(ls[k], 12, 208 + k * 11, "#2a2236")
+		boton("VENDER" if _vender else "COMPRAR", 244, 212, 66, 18, func(): _comprar(id), false)
+	_ox = 0.0
+	boton("SALIR", 362, 4, 60, 18, func(): _atras())
+
+func _comprar(id: String) -> void:
+	var precio: int = obj(id)[3]
+	if _vender:
+		if int(j.mochila.get(id, 0)) <= 0:
+			return
+		j.mochila[id] = int(j.mochila[id]) - 1
+		j.dinero += precio / 2
+		j.m.sfx("blip", -4.0)
+		_avisar("Vendiste %s por $%d." % [obj(id)[0], precio / 2])
+		return
+	if j.dinero < precio:
+		_avisar("No te alcanza el dinero.")
+		return
+	j.dinero -= precio
+	j.dar(id, 1)
+	j.m.sfx("aparece", -6.0)
+	_avisar("Compraste %s. Tienes %d." % [obj(id)[0], int(j.mochila[id])])
+
+# ---------------------------------------------------------------- PC (caja de ánimas)
+func abrir_pc(jugar) -> void:
+	abrir(jugar)
+	pant = "pc"
+
+func _pc() -> void:
+	R(0, 0, 426, 240, "#1a2a3a")
+	_ox = 0.0
+	caja(8, 6, 200, 20, "dark")
+	T("EQUIPO (%d/6)" % j.equipo.size(), 16, 12, "#ffe8a0")
+	caja(218, 6, 200, 20, "dark")
+	T("CAJA (%d)" % j.caja.size(), 226, 12, "#a8d8ff")
+	for i in j.equipo.size():
+		var e: Dictionary = j.equipo[i]
+		var y: float = 32.0 + i * 30
+		caja(8, y, 200, 28)
+		var fr := cuadro(e.k, 0.0)
+		if fr:
+			D(fr, 26, y + 26, 24)
+		T("%s  Nv %d" % [_nombre(e.k), int(e.nivel)], 44, y + 6, "#2a2236")
+		T("Tocar: guardar en la caja" if j.equipo.size() > 1 else "(debe quedar una)", 44, y + 16, "#8a7a9a")
+		var ii: int = i
+		Z(8, y, 200, 28, func(): _pc_mover(true, ii))
+	for i in mini(7, j.caja.size()):
+		var e: Dictionary = j.caja[i]
+		var y: float = 32.0 + i * 28
+		caja(218, y, 200, 26)
+		var fr := cuadro(e.k, 0.0)
+		if fr:
+			D(fr, 236, y + 24, 22)
+		T("%s  Nv %d" % [_nombre(e.k), int(e.nivel)], 254, y + 6, "#2a2236")
+		T("Tocar: al equipo" if j.equipo.size() < 6 else "(equipo lleno)", 254, y + 15, "#8a7a9a")
+		var ii: int = i
+		Z(218, y, 200, 26, func(): _pc_mover(false, ii))
+	if j.caja.size() > 7:
+		T("… y %d más" % (j.caja.size() - 7), 318, 228, "#a8d8ff", 1)
+	boton("SALIR", 362, 218, 56, 18, func(): _atras())
+
+func _pc_mover(del_equipo: bool, i: int) -> void:
+	j.guardar_lider()
+	if del_equipo:
+		if j.equipo.size() <= 1:
+			_avisar("Tu equipo necesita al menos un ánima.")
+			return
+		var e: Dictionary = j.equipo[i]
+		j.equipo.remove_at(i)
+		e.hp = -1
+		j.caja.append(e)
+		if i == 0:
+			j.poner_primero_forzado()
+		_avisar("%s se guardó en la caja." % _nombre(e.k))
+	else:
+		if j.equipo.size() >= 6:
+			_avisar("Tu equipo está lleno.")
+			return
+		var e: Dictionary = j.caja[i]
+		j.caja.remove_at(i)
+		j.equipo.append(e)
+		_avisar("%s se une al equipo." % _nombre(e.k))
+	j.m.sfx("blip", -5.0)
 
 # ---------------------------------------------------------------- ficha de entrenador
 func _tarjeta() -> void:
