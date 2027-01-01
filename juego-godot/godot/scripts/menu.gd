@@ -143,7 +143,7 @@ func _atras() -> void:
 		_popup = []
 	elif pant == "ficha":
 		pant = "equipo"
-	elif pant in ["tienda", "pc", "taller"]:
+	elif pant in ["tienda", "pc", "taller", "altar"]:
 		_cerrar()
 	elif pant != "pausa":
 		pant = "pausa"
@@ -234,8 +234,12 @@ func C(cx: float, cy: float, r: float, col) -> void:
 	draw_circle(Vector2((_ox + cx) * S, cy * S), r * S, Color(col))
 
 func ancho(s: String) -> int:
+	BitFont._ensure()
 	var w := 0
 	for ch in s:
+		if ch != " " and not _glifos.has(ch) and BitFont.glyphs.has(ch):
+			w += BitFont.glyphs[ch].y + 1
+			continue
 		w += 4 if ch == " " or not _glifos.has(ch) else int(_glifos[ch][1]) + 1
 	return maxi(0, w - 1)
 
@@ -252,6 +256,11 @@ func T(s, x: float, y: float, col, al := 0, sombra = null) -> void:
 	var px := roundf(x)
 	var py := roundf(y) - 2.0
 	for ch in tx:
+		if ch != " " and not _glifos.has(ch) and BitFont.glyphs.has(ch):   # signos que solo tiene la letra del diálogo (« » — ▶)
+			var bg: Vector2i = BitFont.glyphs[ch]
+			draw_texture_rect_region(BitFont.atlas, Rect2((_ox + px) * S, py * S, bg.y * S, 11 * S), Rect2(bg.x, 0, bg.y, 11), c)
+			px += bg.y + 1.0
+			continue
 		if ch == " " or not _glifos.has(ch):
 			px += 4
 			continue
@@ -419,7 +428,10 @@ func _draw() -> void:
 		"pc": _pc()
 		"gear": _gear()
 		"misiones": _misiones()
+		"codice": _codice()
+		"mapa": _mapa()
 		"taller": _taller()
+		"altar": _altar()
 	_ox = 0.0
 	if _aviso_t > 0.0:
 		var w := ancho(_aviso) + 20
@@ -432,7 +444,9 @@ func _draw() -> void:
 # ---------------------------------------------------------------- pausa
 func _items_pausa() -> Array:
 	var it := [["ÁNIMAS", "equipo", "menu_equipo"], ["MOCHILA", "mochila", "menu_mochila"],
-		["CONSTELACIÓN", "constelacion", "nodo_esp"], ["EQUIPO", "gear", "it_amuleto"], ["MISIONES", "misiones", "menu_ficha"], ["FICHA", "tarjeta", "menu_ficha"], ["CERRAR", "cerrar", "menu_cerrar"]]
+		["CONSTELACIÓN", "constelacion", "nodo_esp"], ["EQUIPO", "gear", "it_amuleto"], ["MISIONES", "misiones", "menu_ficha"], ["CÓDICE", "codice", "menu_equipo"], ["MAPA", "mapa", "menu_ficha"], ["FICHA", "tarjeta", "menu_ficha"], ["CERRAR", "cerrar", "menu_cerrar"]]
+	if not j.flags.get("got_dex", false):   # el Códice y el mapa los da la Profesora
+		it = it.filter(func(x): return not x[1] in ["codice", "mapa"])
 	if j.mapa == "dng":
 		it.insert(1, ["ESCAPAR", "escapar", "it_cuerda"])
 	return it
@@ -457,7 +471,8 @@ func _pausa() -> void:
 	var rx := 426.0 - 116.0
 	var ry := 26.0
 	var rw := 112.0
-	var rh := 30.0 + it.size() * 17
+	var paso := minf(17.0, floorf((240.0 - ry - 34.0) / it.size()))   # que siempre quepa en la pantalla
+	var rh := 30.0 + it.size() * paso
 	R(rx, ry, rw, rh, "#2a2236")
 	R(rx + 1, ry + 1, rw - 2, rh - 2, "#fbf7ee")
 	R(rx + 1, ry + 1, rw - 2, 22, "#3a3058")
@@ -466,19 +481,19 @@ func _pausa() -> void:
 	T("$%d" % j.dinero, rx + 6, ry + 12, "#ffe080")
 	T("★%d" % j.medallas(), rx + rw - 6, ry + 12, "#ffd048", 2)
 	for i in it.size():
-		var y := ry + 27 + i * 17
+		var y := ry + 27 + i * paso
 		var sel: bool = i == _ip
 		if sel:
-			R(rx + 3, y - 1, rw - 6, 16, "#e4ecff")
-			R(rx + 3, y - 1, 2, 16, "#6c8cd8")
-		var by := y + 3 + (roundf(sin(_t * 8.0)) if sel else 0.0)
+			R(rx + 3, y - 1, rw - 6, paso - 1, "#e4ecff")
+			R(rx + 3, y - 1, 2, paso - 1, "#6c8cd8")
+		var by := y + 3 + (roundf(sin(_t * 8.0)) if sel else 0.0) - (17.0 - paso) / 2.0
 		I(tex(it[i][2]), rx + 6, by - 4, 16, 16, Color(1, 1, 1, 1.0 if sel else 0.75))
-		T(it[i][0], rx + 24, y + 3, "#2a2236" if sel else "#5a5070")
+		T(it[i][0], rx + 24, y + 3 - (17.0 - paso) / 2.0, "#2a2236" if sel else "#5a5070")
 		if it[i][1] == "constelacion" and _esencia(j.equipo[0]) > 0 and int(_t * 2.0) % 2 == 0:
 			T("★", rx + rw - 8, y + 3, "#e8a020", 2)
 		var ii: int = i
 		var k: String = it[i][1]
-		Z(rx, y - 1, rw, 17, func():
+		Z(rx, y - 1, rw, paso, func():
 			_ip = ii
 			_elegir_pausa(k))
 	# objetivo actual (abajo a la izquierda)
@@ -814,7 +829,7 @@ func _salir_con(como: String) -> void:
 		"habilidad":
 			var es: Dictionary = j.escapista()
 			var tp: Array = Jugar.ANIMA.get(es.k, ["", []])[1]
-			j._tras_menu = "¡%s usó %s! Salís de la grieta." % [_nombre(es.k), "Teletransporte" if "mente" in tp else "Excavar"]
+			j._tras_menu = "¡%s usó %s! Sales de la grieta." % [_nombre(es.k), "Teletransporte" if "mente" in tp else "Excavar"]
 		"piedra_retorno":
 			j._tras_menu = "La Piedra Retorno brilla... ¡Sales de la grieta!"
 		"cuerda":
@@ -1113,6 +1128,104 @@ func _pc() -> void:
 		T("… y %d más" % (j.caja.size() - 7), 318, 228, "#a8d8ff", 1)
 	boton("SALIR", 362, 218, 56, 18, func(): _atras())
 
+# ---------------------------------------------------------------- altar de quimeras
+var _fsel := 0
+func abrir_altar(jugar) -> void:
+	abrir(jugar)
+	pant = "altar"
+
+func _altar() -> void:
+	R(0, 0, 426, 240, "#120c22")
+	for i in 30:   # polvo de estrellas
+		R(fmod(i * 71.0, 426.0), fmod(i * 43.0 + _t * 4.0, 240.0), 1, 1, "#4a3a78")
+	_ox = 0.0
+	caja(4, 4, 418, 18, "dark")
+	T("ALTAR DE QUIMERAS", 12, 9, "#e8d8ff")
+	var F: Array = Quimeras.FUSIONES
+	for k in F.size():   # lista de recetas
+		var f: Dictionary = F[k]
+		var y: float = 25.0 + k * 19
+		var sel: bool = k == _fsel
+		var con := Quimeras.conocida(j, f)
+		var ck := Quimeras.revisar(j, f) if con else {}
+		var hecha: bool = j.atrapada(f.to)
+		R(4, y - 1, 136, 18, "#2a1c48" if sel else "#1a1230")
+		if sel:
+			R(4, y - 1, 2, 18, "#ffd080")
+		D(cuadro(f.to, 0.0), 21, y + 16, 16, Color.WHITE if con else Color(0.16, 0.12, 0.26))
+		T(Quimeras.esp(f.to).name if con else "???", 40, y, ("#ffffff" if sel else "#d8c8f0") if con else "#5a4a78")
+		var st: String = "Receta oculta" if not con else ("¡Lista!" if ck.lista else ("Creada" if hecha else "Nv %d+" % int(f.lv)))
+		T(st, 40, y + 8, ("#80ff90" if int(_t * 3) % 2 else "#50d070") if con and ck.lista else "#7a6a98")
+		if hecha:
+			T("★", 136, y, "#ffd048", 2)
+		if f.has("time"):
+			T("☼" if f.time == "day" else "☾", 136, y + 8, "#ffd060" if f.time == "day" else "#a0b0ff", 2)
+		var kk := k
+		Z(4, y - 1, 136, 18, func():
+			_fsel = kk
+			_blip())
+	# la receta elegida
+	var f: Dictionary = F[_fsel]
+	var con2 := Quimeras.conocida(j, f)
+	var cx := 283.0
+	C(cx, 70, 42, Color(0.69, 0.56, 1.0, 0.12 + 0.05 * sin(_t * 2.0)) if con2 else Color(0.3, 0.22, 0.44, 0.2))
+	var sombra := Color(0.16, 0.12, 0.26)
+	var pa: String = Quimeras.esp(f.a).get("evo", {}).get("to", f.a) if Quimeras.esp(f.a).get("evo") is Dictionary else f.a
+	var pb: String = Quimeras.esp(f.b).get("evo", {}).get("to", f.b) if Quimeras.esp(f.b).get("evo") is Dictionary else f.b
+	D(cuadro(pa), 196, 96, 40, Color.WHITE if con2 else sombra)
+	T("+", 233, 66, "#ffd080", 1)
+	D(cuadro(pb), 270, 96, 40, Color.WHITE if con2 else sombra)
+	T("→", 314 + fmod(_t * 12.0, 6.0), 66, "#ffd080", 1)
+	D(cuadro(f.to), 366, 102, 56, Color.WHITE if con2 else sombra)
+	T(Quimeras.esp(pa).name if con2 else "???", 196, 100, "#c8b8e8", 1)
+	T(Quimeras.esp(pb).name if con2 else "???", 270, 100, "#c8b8e8", 1)
+	caja(166, 114, 252, 96, "dark")
+	if not con2:
+		T("Inscripción antigua", 174, 120, "#a088d0")
+		var ls: Array = partir("«%s»" % f.hint, 236)
+		for li in ls.size():
+			T(ls[li], 174, 134 + li * 11, "#e8dcc0")
+		T("Consigue su catalizador para revelarla.", 174, 194, "#6a5a90")
+	else:
+		var sp := Quimeras.esp(f.to)
+		T(sp.name, 174, 120, "#ffe8a0")
+		var tx := 410.0
+		for i in range(sp.types.size() - 1, -1, -1):
+			var nom: String = String(sp.types[i]).to_upper()
+			tx -= ancho(nom) + 6
+			R(tx, 119, ancho(nom) + 6, 11, j.TIPO_COL.get(sp.types[i], "#888888"))
+			T(nom, tx + 3, 120, "#ffffff")
+			tx -= 3
+		var ck2 := Quimeras.revisar(j, f)
+		for li in ck2.lineas.size():
+			var l: Array = ck2.lineas[li]
+			var y: float = 134.0 + li * 13
+			T("✓" if l[0] else "✗", 176, y, "#80ff90" if l[0] else "#ff8070")
+			T(l[1], 188, y + 1, "#e8e0f8" if l[0] else "#a898c0")
+		T("%s ×%d" % [Jugar.nombre_objeto(f.item), int(j.mochila.get(f.item, 0))], 174, 214, "#e8d8ff" if int(j.mochila.get(f.item, 0)) > 0 else "#6a5a90")
+		if ck2.lista:
+			boton("FUSIONAR", 330, 212, 86, 20, func(): _fusionar(f))
+		else:
+			T("Faltan requisitos", 373, 218, "#5a4a78", 1)
+	boton("SALIR", 362, 1, 60, 18, func(): _atras())
+	_ox = 53.0
+
+func _fusionar(f: Dictionary) -> void:
+	var pa := Quimeras.revisar(j, f)
+	var na: String = _nombre(pa.A[0].k)
+	var nb: String = ""
+	for e in pa.B:
+		if e != pa.A[0]:
+			nb = _nombre(e.k)
+			break
+	var nueva := Quimeras.fundir(j, f)
+	if nueva.is_empty():
+		_blip()
+		return
+	j.m.sfx("aparece", -2.0)
+	j.m.ui.flash(Color("#e8d8ff"), 0.9)
+	_avisar("¡%s y %s se fundieron! ¡Nació %s! (Nv %d)" % [na, nb, _nombre(nueva.k), int(nueva.nivel)])
+
 # ---------------------------------------------------------------- taller
 var _rsel := 0
 func abrir_taller(jugar) -> void:
@@ -1152,6 +1265,174 @@ func _taller() -> void:
 	boton("SALIR", 256, 218, 56, 18, func(): _atras())
 
 # ---------------------------------------------------------------- misiones
+# ---------------------------------------------------------------- mapa de la región
+var _msel := ""
+func P(pts: Array, col) -> void:
+	var v := PackedVector2Array()
+	for p in pts:
+		v.append(Vector2((_ox + p[0]) * S, p[1] * S))
+	draw_colored_polygon(v, Color(col))
+
+func _mapa() -> void:
+	var D: Dictionary = Region.D
+	var aqui := Region.de(j.mapa)
+	if _msel == "" or not D.nodes.has(_msel):
+		_msel = aqui if aqui != "" else "pueblo_alba"
+	R(0, 0, 426, 240, "#3a6aa8")
+	_ox = 53.0
+	for i in 40:   # olas
+		R(fmod(i * 53 + _t * 6.0, 320.0), (i * 37) % 240, 4, 1, "#5a8ac8")
+	var land: Array = D.geo.LAND
+	P(land, "#d8c890")
+	P(land.map(func(p): return [p[0] + (5 if p[0] < 150 else -5), p[1] + (5 if p[1] < 120 else -5)]), "#8ab860")
+	for b in D.geo.BIOMES:   # bosques, montañas, volcán, lago
+		if b.k in ["volcano", "dusk"] and not j.flags.get("chapter1_done", false):
+			continue
+		var c: String = {"forest": "#4a8a3a", "mount": "#8a7a64", "volcano": "#8a4a38", "lake": "#5a8ac8", "dusk": "#7a6a98"}.get(b.k, "#4a8a3a")
+		C(b.x, b.y, b.r * 0.7, Color(Color(c), 0.55))
+	var V: Dictionary = j.visitados
+	for l in D.links:   # caminos
+		if not (D.nodes.has(l[0]) and D.nodes.has(l[1])) or not Region.visible(j, l[0]) or not Region.visible(j, l[1]):
+			continue
+		var A: Dictionary = D.nodes[l[0]]
+		var B: Dictionary = D.nodes[l[1]]
+		var seen: bool = V.has(l[0]) or V.has(l[1])
+		draw_line(Vector2((_ox + A.x) * S, A.y * S), Vector2((_ox + B.x) * S, B.y * S), Color("#f8f0d0" if seen else "#a8a080"), 3.0 * S / 2.0)
+	for id in D.nodes:   # lugares
+		if not Region.visible(j, id):
+			continue
+		var nd: Dictionary = D.nodes[id]
+		var seen: bool = V.has(id)
+		match nd.kind:
+			"town":
+				R(nd.x - 6, nd.y - 6, 12, 12, "#2a2236")
+				R(nd.x - 5, nd.y - 5, 10, 10, D.geo.ROOFS.get(id, "#e85848") if seen else "#8a8098")
+				R(nd.x - 3, nd.y - 3, 4, 2, "#ffffff")
+				var idd: String = id
+				Z(nd.x - 10, nd.y - 10, 20, 20, func():
+					_msel = idd
+					_blip())
+			"cave", "tower":
+				P([[nd.x, nd.y - 7], [nd.x + 7, nd.y + 5], [nd.x - 7, nd.y + 5]], "#2a2236")
+				R(nd.x - 2, nd.y, 4, 5, "#806050" if seen else "#8a8098")
+			"forest":
+				for o in [[-5, 0], [3, -3], [2, 4]]:
+					R(nd.x + o[0] - 3, nd.y + o[1] - 3, 7, 7, "#1e4a24")
+					R(nd.x + o[0] - 2, nd.y + o[1] - 2, 5, 5, "#3c8a3a" if seen else "#7a8a7a")
+			_:
+				R(nd.x - 3, nd.y - 3, 6, 6, "#2a2236")
+				R(nd.x - 2, nd.y - 2, 4, 4, "#f8d048" if seen else "#a8a080")
+	if int(_t * 3.0) % 2 == 0:   # el lugar elegido parpadea
+		var sn: Dictionary = D.nodes[_msel]
+		R(sn.x - 8, sn.y - 8, 16, 2, "#ffd048")
+		R(sn.x - 8, sn.y + 6, 16, 2, "#ffd048")
+		R(sn.x - 8, sn.y - 8, 2, 16, "#ffd048")
+		R(sn.x + 6, sn.y - 8, 2, 16, "#ffd048")
+	if aqui != "" and D.nodes.has(aqui):   # tú estás aquí
+		var h: Dictionary = D.nodes[aqui]
+		var bob := sin(_t * 5.0) * 2.0
+		P([[h.x, h.y - 8 + bob], [h.x - 4, h.y - 15 + bob], [h.x + 4, h.y - 15 + bob]], "#ff4848")
+	# cuadro con el lugar elegido
+	var sel: Dictionary = D.nodes[_msel]
+	var nom: String = Arte.json("res://datos/mapas/%s.json" % _msel).get("nombre", _msel)
+	caja(4, 4, 312, 20, "dark")
+	T("MAPA DE LA REGIÓN", 14, 10, "#ffffff")
+	var dl: Array = partir(String(sel.get("desc", "")) if V.has(_msel) else "Todavía no has estado aquí.", 238)
+	var bh := 20.0 + dl.size() * 11
+	caja(4, 236 - bh, 250, bh, "dark")
+	T(nom if V.has(_msel) else "???", 10, 240 - bh, "#ffd048")
+	for li in dl.size():
+		T(dl[li], 10, 252 - bh + li * 11, "#d8d0e8")
+	if sel.kind == "town":
+		boton("VIAJAR", 258, 212, 58, 18, func():
+			var porq := Region.por_que_no(j, _msel)
+			if porq != "":
+				_avisar(porq)
+				_blip()
+				return
+			j._tras_menu = "viajar:" + _msel
+			_cerrar())
+	_ox = 0.0
+	boton("VOLVER", 362, 1, 60, 18, func(): _atras())
+	_ox = 53.0
+
+# ---------------------------------------------------------------- códice
+var _csel := 0
+var _cpag := 0
+static var ESPECIES: Array = Jugar._js("species_list")
+func _codice() -> void:
+	R(0, 0, 426, 240, "#2a2040")
+	_ox = 53.0
+	var vistas := 0
+	var atrap := 0
+	for sp in ESPECIES:
+		if j.atrapada(sp.key):
+			atrap += 1
+			vistas += 1
+		elif j.vistos.has(sp.key):
+			vistas += 1
+	caja(4, 4, 312, 20, "dark")
+	T("CÓDICE", 14, 10, "#ffffff")
+	T("Vistas %d · Atrapadas %d · de %d" % [vistas, atrap, ESPECIES.size()], 306, 10, "#c8c0e0", 2)
+	# cuadrícula de 5 x 3, por páginas
+	var por := 15
+	var pags := int(ceil(ESPECIES.size() / float(por)))
+	for i in por:
+		var idx := _cpag * por + i
+		if idx >= ESPECIES.size():
+			break
+		var sp: Dictionary = ESPECIES[idx]
+		var x: float = 130.0 + (i % 5) * 37
+		var y: float = 30.0 + int(i / 5) * 56
+		var at: bool = j.atrapada(sp.key)
+		var vi: bool = at or j.vistos.has(sp.key)
+		R(x - 1, y - 1, 37, 54, "#ffd048" if idx == _csel else "#3a3058")
+		R(x + 1, y + 1, 33, 50, "#f4eee2" if vi else "#241c34")
+		if vi:
+			D(cuadro(sp.key, 0.0), x + 17.5, y + 38, 30)
+		else:
+			D(cuadro(sp.key, 0.0), x + 17.5, y + 38, 30, Color(0, 0, 0, 0.55))   # solo la silueta
+		T("%03d" % int(sp.id), x + 3, y + 40, "#6a5a7a" if vi else "#6a6288")
+		if at:
+			C(x + 29, y + 45, 3, "#e84848")
+		var ii := idx
+		Z(x, y, 35, 52, func():
+			_csel = ii
+			_blip())
+	if pags > 1:
+		boton("▲", 316 - 28, 198, 24, 16, func():
+			_cpag = posmod(_cpag - 1, pags)
+			_csel = _cpag * por
+			_blip(), false)
+		boton("▼", 316 - 28, 218, 24, 16, func():
+			_cpag = (_cpag + 1) % pags
+			_csel = _cpag * por
+			_blip(), false)
+		T("%d/%d" % [_cpag + 1, pags], 248, 206, "#c8c0e0", 1)
+	# ficha de la elegida
+	var e: Dictionary = ESPECIES[clampi(_csel, 0, ESPECIES.size() - 1)]
+	var at2: bool = j.atrapada(e.key)
+	var vi2: bool = at2 or j.vistos.has(e.key)
+	caja(4, 28, 122, 206, "dark")
+	R(8, 32, 114, 74, "#fdfaf2")
+	D(cuadro(e.key), 65, 100, 64, Color.WHITE if vi2 else Color(0, 0, 0, 0.6))
+	T("N.º %03d" % int(e.id), 10, 110, "#8a82a8")
+	T(e.name if vi2 else "???", 10, 121, "#ffffff")
+	if vi2:
+		var tx := 10.0
+		for tp in e.types:
+			var nom: String = String(tp).to_upper()
+			R(tx, 133, ancho(nom) + 6, 11, j.TIPO_COL.get(tp, "#888888"))
+			T(nom, tx + 3, 134, "#ffffff")
+			tx += ancho(nom) + 9
+	var lineas: Array = partir(e.desc if at2 else ("La viste en combate. Atrápala para saber más." if vi2 else "Todavía no la has visto."), 112)
+	for li in mini(lineas.size(), 6):
+		T(lineas[li], 10, 150 + li * 11, "#d8d0e8")
+	T("ATRAPADA" if at2 else ("VISTA" if vi2 else ""), 10, 218, "#ff9090" if at2 else "#a098c0")
+	_ox = 0.0
+	boton("VOLVER", 362, 1, 60, 18, func(): _atras())
+	_ox = 53.0
+
 func _misiones() -> void:
 	R(0, 0, 426, 240, "#2a2040")
 	_ox = 53.0

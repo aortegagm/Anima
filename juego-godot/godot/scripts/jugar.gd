@@ -58,6 +58,8 @@ var _jefe_grieta := {}         # el alfa colosal del fondo de la grieta (persona
 var gear := {"eq": {}, "bolsa": [], "frag": 0, "sig": 1}
 var _tras_menu := ""           # mensaje y salida de la grieta elegidos en el menú
 var _hora_t := 0.0
+var vistos := {}
+var visitados := {}           # mapa de la región: lugares donde ya estuviste              # Códice: especies que ya viste en combate
 var nodos_rec := {}            # recolección: "mapa:x:y" -> minuto en que vuelve a crecer
 var misiones := {}             # encargos: id -> active | done (misiones.gd)
 var _marcas_t := 0.0
@@ -355,6 +357,9 @@ func empezar(main_node, ini: String) -> void:
 		m.mundo.nodo_rec(int(n[0]), int(n[1]), n[2], Recoleccion.listo(self, n))
 		m._obst.append(["recoleccion", n[0] + 0.15, n[1] + 0.25, n[0] + 0.85, n[1] + 0.8])
 	m.atq = Ataques.new(m.fx3, m)
+	var reg := Region.de(mapa)
+	if reg != "":
+		visitados[reg] = true
 	aplicar_hora()
 	m.cam_follow = P
 	m.cam.position = P.position
@@ -396,7 +401,7 @@ func estado_dict() -> Dictionary:
 		var r: Array = Config.grieta.ret
 		mp = r[0]
 		pos = [r[1], r[2], "frente"]
-	return {"mapa": mp, "pos": pos, "gear": gear.duplicate(true), "stats": stats.duplicate(), "misiones": misiones.duplicate(), "nodos": nodos_rec.duplicate(), "dia": Reloj.dia, "clima": Reloj.clima,
+	return {"mapa": mp, "pos": pos, "gear": gear.duplicate(true), "stats": stats.duplicate(), "misiones": misiones.duplicate(), "nodos": nodos_rec.duplicate(), "vistos": vistos.duplicate(), "visitados": visitados.duplicate(), "dia": Reloj.dia, "clima": Reloj.clima,
 		"equipo": equipo.duplicate(true), "mochila": mochila.duplicate(), "dinero": dinero,
 		"tableros": tableros.duplicate(true), "ataques": ataques.duplicate(true), "flags": flags.duplicate(),
 		"caja": caja.duplicate(true), "minutos": Reloj.t, "repelente": repelente_pasos}
@@ -439,6 +444,13 @@ func _aplicar(d: Dictionary) -> void:
 	stats = d.get("stats", {}).duplicate()
 	misiones = d.get("misiones", {}).duplicate()
 	nodos_rec = d.get("nodos", {}).duplicate()
+	vistos = d.get("vistos", {}).duplicate()
+	visitados = d.get("visitados", {}).duplicate()
+	if not d.has("visitados"):   # partidas de antes del mapa: lo que ya seguro recorriste
+		visitados["pueblo_alba"] = true
+		for par in [["badge1", "villa_musgo"], ["badge2", "ciudad_roca"], ["badge3", "puerto_marea"]]:
+			if flags.get(par[0], false):
+				visitados[par[1]] = true
 	Reloj.dia = int(d.get("dia", Reloj.dia))
 	Reloj.clima = str(d.get("clima", Reloj.clima))
 	if flags.get("medalla_raiz", false):
@@ -609,6 +621,15 @@ func _revisar_disparadores(p: Vector2) -> bool:
 	_disp = en
 	return false
 
+## ¿atrapaste alguna vez esta especie?
+func atrapada(k: String) -> bool:
+	if flags.get("atrapado_" + k, false):
+		return true
+	for e in equipo + caja:
+		if e.k == k:
+			return true
+	return false
+
 ## cuántas especies atrapaste (Códice)
 func codice() -> int:
 	var vistas := {}
@@ -733,6 +754,11 @@ func _boton(b: String) -> void:
 				_lanzar(yo, ri, i)
 
 ## guarda los datos del que pelea en su lugar del equipo
+## vínculo (0-255, empieza en 70): sube al ganar, al subir de nivel y al caminar juntos
+func sumar_vinculo(e: Dictionary, n: int) -> void:
+	e["vinculo"] = clampi(int(e.get("vinculo", 70)) + n, 0, 255)
+
+var _pasos := 0.0
 func guardar_lider() -> void:
 	var e: Dictionary = equipo[0] if not equipo.is_empty() else {}
 	e.merge({"k": inicial, "nivel": nivel_yo, "exp": exp_yo, "hp": _hp_yo}, true)   # guarda también amuleto, estilo y vínculo
@@ -768,6 +794,19 @@ func _abrir_menu() -> void:
 	_menu = null
 	_set_estado("mundo")
 	guardar()
+	if _tras_menu.begins_with("viajar:"):   # mapa de la región: viaje en carruaje
+		var dest := _tras_menu.substr(7)
+		_tras_menu = ""
+		_set_estado("dialogo")
+		var nom: String = Arte.json("res://datos/mapas/%s.json" % dest).get("nombre", dest)
+		var r: int = await m.ui.preguntar("", "¿Viajar a %s en el Carruaje Ánima?" % nom, ["Viajar", "Ahora no"])
+		await m.ui.close_dialog()
+		if r == 0:
+			m.sfx("aparece", -6.0)
+			cambiar_mapa(dest, Region.llegada(dest), nom)
+		else:
+			_set_estado("mundo")
+		return
 	if _tras_menu != "":   # algo elegido en el menú que pasa en el mundo (salir de la grieta)
 		var que := _tras_menu
 		_tras_menu = ""
@@ -855,6 +894,11 @@ func _caminar(dt: float) -> void:
 			p = ny
 		var antes := P.position / Main.T
 		P.position = p * Main.T
+		_pasos += antes.distance_to(p)
+		if _pasos >= 64.0:   # cada 64 casillas caminadas juntas, +1 de vínculo
+			_pasos -= 64.0
+			for e in equipo:
+				sumar_vinculo(e, 1)
 		if _revisar_salidas(p):
 			return
 		if _revisar_disparadores(p):
@@ -1234,6 +1278,7 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	_rival_actor.appear = 0.0
 	_armar_yo()
 	ri = _luchador(_rival_actor, k, nivel, "der")
+	vistos[k] = true
 	ri.obj = ""
 	if yo.tal.clave and yo.tal.tablero in ["psiqui", "tofu"]:   # Mente Serena / Tercer Ojo: intimida al rival
 		ri.atk *= 0.85
@@ -1929,6 +1974,9 @@ func _fin(gana: Dictionary, pierde: Dictionary) -> void:
 	if gana == yo:
 		m.play_music("victoria")
 		m.ui.show_big("¡VICTORIA!", Color("#a8f080"), 1.8)
+		for e in equipo:   # ganar juntas sube el vínculo (como en js/battle.js)
+			if int(e.get("hp", -1)) != 0 or e == equipo[0]:
+				sumar_vinculo(e, 2)
 		m.fx.pop_text(m.body(comp) + Vector2(0, -36), "+%d EXP" % (pierde.nivel * 9), Color("#a8f080"))
 		var tw: Tween = m.create_tween()
 		tw.tween_property(pierde.a, "appear", 0.0, 0.4)
@@ -1955,6 +2003,8 @@ func _fin(gana: Dictionary, pierde: Dictionary) -> void:
 		while exp_yo >= exp_necesaria():
 			exp_yo -= exp_necesaria()
 			nivel_yo += 1
+			if not equipo.is_empty():
+				sumar_vinculo(equipo[0], 2)
 			_hp_yo = mini(26 + nivel_yo * 3, yo.hp + 3) if _hp_yo > 0 else -1
 			m.sfx("aparece", -5.0)
 			m.ui.show_big("¡%s sube al nivel %d!" % [yo.nombre, nivel_yo], Color("#ffe080"), 1.8)
@@ -1978,11 +2028,20 @@ func _fin(gana: Dictionary, pierde: Dictionary) -> void:
 			if OS.get_environment("BOT") != "":
 				print("botín: ", Botin.nombre(pieza), " (", rz.name, ")")
 			await m.wait(2.1)
+		# catalizador de fusión: a veces lo suelta un alfa salvaje (Altar de Quimeras, Ciudad Roca)
+		if _salvaje_ahora and pierde.get("alfa", false) and _jefe_grieta.is_empty() and rng.randf() < 0.12:
+			var cat := Quimeras.catalizador_de(pierde.k, rng)
+			dar(cat, 1)
+			m.sfx("aparece", -5.0)
+			m.ui.show_big("¡Catalizador!", Color("#f0a0ff"), 2.0, "%s (Altar de Quimeras)" % nombre_objeto(cat))
+			await m.wait(2.1)
 		if _entrenador and not _cola.is_empty():
 			await _siguiente_rival()
 			return
 	else:
 		m.ui.show_big("%s no puede más…" % yo.nombre, Color("#ffb0a0"), 1.8)
+		if not equipo.is_empty():
+			sumar_vinculo(equipo[0], -3)
 		await m.wait(2.0)
 		if _vivos() > 0:
 			await _siguiente_mio()
@@ -2064,6 +2123,7 @@ func _siguiente_rival() -> void:
 	_rival_actor = m.actor("rival", "animas", sig[0], _cx / Main.T + Vector2(2.7, 0.2), "izq")
 	_rival_actor.appear = 0.0
 	ri = _luchador(_rival_actor, sig[0], int(sig[1]), "der")
+	vistos[String(sig[0])] = true
 	yo.nivel = nivel_yo
 	_por_especie(ri)
 	ri.strafe = -1.0
@@ -2710,6 +2770,35 @@ func _bot_historia() -> void:
 				mn2._cerrar()
 			await _avanzar_dialogos("mundo")
 			print("taller: esferas=", mochila.get("esfera", 0), " pociones=", mochila.get("pocion", 0), " mineral=", mochila.get("mineral", 0), " baya=", mochila.get("baya", 0))
+		"ciudad_roca":   # altar de quimeras: receta oculta, revelada, lista y fusión
+			flags["got_starter"] = true
+			var f: Dictionary = Quimeras.FUSIONES[0]
+			var ea: String = Quimeras.esp(f.a).evo.to
+			var eb: String = Quimeras.esp(f.b).evo.to
+			equipo = [{"k": ea, "nivel": 30, "exp": 0, "hp": -1, "vinculo": 130}, {"k": eb, "nivel": 29, "exp": 0, "hp": -1, "vinculo": 125}, {"k": "rabin", "nivel": 10, "exp": 0, "hp": -1}]
+			poner_primero_forzado()
+			hablar_con.call("cr_altar")
+			for _i in 80:
+				if estado == "menu":
+					break
+				await m.wait(0.5)
+			await m.wait(0.8)
+			var mn3: Menu = null
+			for ch in ctl.get_parent().get_children():
+				if ch is Menu:
+					mn3 = ch
+			if mn3:
+				mn3._fsel = 0
+				foto.call("altar_1")
+				mochila[f.item] = 1
+				await m.wait(0.6)
+				foto.call("altar_2")
+				mn3._fusionar(f)
+				await m.wait(0.8)
+				foto.call("altar_3")
+				mn3._cerrar()
+			await _avanzar_dialogos("mundo")
+			print("altar: equipo=", equipo.map(func(e): return [e.k, e.nivel, e.get("vinculo", 0)]), " cat=", mochila.get(f.item, 0), " inicial=", inicial)
 		_:   # cualquier otro mapa: foto a la hora y con el clima pedidos (HORA=20 CLIMA=lluvia)
 			flags["got_starter"] = true
 			comp.visible = true
@@ -2717,6 +2806,40 @@ func _bot_historia() -> void:
 			await m.wait(3.5)
 			print("vista: hora=", Reloj.texto(), " clima=", Reloj.clima_en(m.L), " salvajes=", salvajes_ahora().map(func(s): return s[0]))
 			foto.call("vista_%s_%s" % [mapa, OS.get_environment("CLIMA") if OS.get_environment("CLIMA") != "" else OS.get_environment("HORA")])
+			if OS.get_environment("CODICE") != "":
+				for k in ["rabin", "pipio", "umbrin", "voltin"]:
+					vistos[k] = true
+				flags["atrapado_rabin"] = true
+				_abrir_menu()
+				await m.wait(0.4)
+				_menu._elegir_pausa("codice")
+				_menu._csel = 0
+				await m.wait(0.8)
+				foto.call("codice_1")
+				_menu._csel = 1
+				_menu._cpag = 0
+				for i in Menu.ESPECIES.size():
+					if Menu.ESPECIES[i].key == "rabin":
+						_menu._csel = i
+						_menu._cpag = i / 15
+				await m.wait(0.6)
+				foto.call("codice_2")
+				_menu._cerrar()
+				await m.wait(0.5)
+				_abrir_menu()
+				await m.wait(0.5)
+				foto.call("pausa")
+				visitados["villa_musgo"] = true
+				flags["badge1"] = true
+				_menu._elegir_pausa("mapa")
+				_menu._msel = "villa_musgo"
+				await m.wait(0.6)
+				foto.call("mapa_region")
+				_menu.j._tras_menu = "viajar:villa_musgo"
+				_menu._cerrar()
+				await m.wait(6.0)
+				print("viaje: mapa=", mapa, " pos=", P.position / Main.T, " visitados=", visitados)
+				foto.call("viaje")
 	await m.wait(1.0)
 	m.get_tree().quit()
 

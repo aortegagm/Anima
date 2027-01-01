@@ -111,6 +111,15 @@ static func guion(j, g: Dictionary, a: Actor) -> bool:
 			return await prof(j)
 		"alba_block":
 			await alba_block(j)
+		"altar_quimeras":
+			if not j.flags.get("altar_intro", false):
+				j.flags["altar_intro"] = true
+				for t in ["Bienvenido al Altar de Quimeras. Soy Ilse, su guardiana.", "Aquí, dos ánimas que confían plenamente en ti pueden fundirse en una criatura nueva.",
+						"Solo ciertas parejas son compatibles, y cada fusión necesita un catalizador.", "Los alfas a veces los sueltan, y los jefes de las grietas siempre guardan alguno.",
+						"Cuando consigas uno, su receta se revelará aquí."]:
+					await ui.say("Ilse", t)
+			await ui.close_dialog()
+			await abrir_menu(j, "altar", [])
 		"taller":
 			if not j.flags.get("taller_intro", false):
 				j.flags["taller_intro"] = true
@@ -178,6 +187,8 @@ static func abrir_menu(j, que: String, lista: Array) -> void:
 		mn.abrir_tienda(j, lista)
 	elif que == "taller":
 		mn.abrir_taller(j)
+	elif que == "altar":
+		mn.abrir_altar(j)
 	else:
 		mn.abrir_pc(j)
 	await mn.cerrado
@@ -261,6 +272,9 @@ static func jefe_vencido(j, g: Dictionary) -> void:
 		partes.append("%s ×%d" % [Jugar.nombre_objeto(it[0]), int(it[1])])
 	await ui.say("", "Recibes: %s." % ", ".join(partes))
 	j.stats["grietas"] = int(j.stats.get("grietas", 0)) + 1
+	var cat: String = Quimeras.FUSIONES[j.rng.randi() % Quimeras.FUSIONES.size()].item
+	j.dar(cat, 1)
+	await ui.say("", "¡Entre el botín hay un catalizador: %s! (Altar de Quimeras, Ciudad Roca)" % Jugar.nombre_objeto(cat))
 	if int(j.mochila.get("piedra_retorno", 0)) == 0:
 		j.dar("piedra_retorno", 1)
 		await ui.say("", "¡También encuentras una Piedra Retorno! Con ella podrás salir de cualquier grieta cuando quieras.")
