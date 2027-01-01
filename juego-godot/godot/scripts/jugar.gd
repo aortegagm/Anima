@@ -52,6 +52,7 @@ var _farol: OmniLight3D = null
 var _legendario := ""          # legendario con el que peleas ahora
 var _disp := -1                # disparador que pisas ahora (para no repetirlo)
 var caja: Array = []          # ánimas guardadas en la PC
+static var _bot_ataque_hecho := false
 var _alfa := false             # el salvaje de ahora es un alfa (más fuerte, más grande, suelta mejor botín)
 var _jefe_grieta := {}         # el alfa colosal del fondo de la grieta (persona del mapa)
 ## equipamiento del entrenador (botin.gd): lo puesto, la bolsa, los fragmentos y el número de la próxima pieza
@@ -2450,7 +2451,12 @@ func _bot() -> void:
 		print("constel: bonos ", Constelacion.bonos(inicial, tableros[inicial]))
 		m.get_tree().quit()
 		return
-	if OS.get_environment("BOT") == "ataque":   # un combate corto para ver poses y tamaños (video)
+	if OS.get_environment("BOT") == "ataque" and _bot_ataque_hecho:   # perdió y volvió a casa: termina
+		await m.wait(3.0)
+		m.get_tree().quit()
+		return
+	if OS.get_environment("BOT") == "ataque" and not _bot_ataque_hecho:   # un combate corto para ver poses y tamaños (video)
+		_bot_ataque_hecho = true   # una sola vez: si pierde y vuelve a casa, no empieza otro
 		flags["got_starter"] = true
 		var rv := OS.get_environment("RIVAL")
 		_salvaje_ahora = true

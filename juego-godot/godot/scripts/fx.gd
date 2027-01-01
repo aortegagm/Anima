@@ -54,6 +54,23 @@ func slash(p: Vector2, right := true) -> void:
 	slashes.append({"p": p, "t": 0.0, "dur": 0.28, "right": right})
 
 func pop_text(p: Vector2, s: String, col: Color, big := false) -> void:
+	# un aviso igual que aún se ve (p. ej. dos «Poco eficaz…» seguidos): se reinicia en vez de encimarse
+	if not s.is_valid_int():
+		for q in texts:
+			if q.s == s and q.t < 0.7:
+				q.t = 0.0
+				q.p = p
+				return
+	# si justo ahí hay otro texto recién salido, este va un poco más arriba
+	for vez in 3:
+		var choca := false
+		for q in texts:
+			if q.t < 0.45 and absf(q.p.x - p.x) < 40.0 and absf(q.p.y - p.y) < 12.0:
+				choca = true
+				break
+		if not choca:
+			break
+		p.y -= 13.0
 	texts.append({"p": p, "s": s, "col": col, "t": 0.0, "dur": 1.0 if not big else 1.4, "big": big})
 
 func aura(p: Vector2, dur := 1.2) -> void:
