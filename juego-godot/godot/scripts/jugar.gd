@@ -10,6 +10,8 @@ var P: Actor
 var comp: Actor               # tu ánima, que te sigue
 var inicial := "tofu"
 var estado := "mundo"         # mundo, dialogo, combate, trans
+var _cruje := 0.0             # cada cuánto cruje el pasto alto al pisarlo
+var rutinas: Rutinas          # lo que hace cada habitante según la hora (rutinas.gd)
 var activo := false           # hay combate en curso (main.gd le pasa los golpes)
 var rng := RandomNumberGenerator.new()
 var _rastro: Array = []       # posiciones recientes del jugador (para que el ánima lo siga)
@@ -512,7 +514,7 @@ func _armar_gente() -> void:
 			a.faded = true
 			a.visible = false
 			continue
-		if g.has("ruta"):
+		if g.has("ruta") and not Rutinas.tiene(g):
 			var pts: Array = []
 			for q in g.ruta:
 				pts.append(Vector2(q[0], q[1]))
@@ -524,6 +526,8 @@ func _armar_gente() -> void:
 		m.fx3.add_child(b)
 		b.position = Vector3(o.x, 0.25, o.y)
 		_objetos[o.flag] = b
+	rutinas = Rutinas.new(self)
+	rutinas.armar()
 
 ## se ve según lo que ya pasó (oculto_si / muestra_si del juego)
 func _visible(g: Dictionary) -> bool:
@@ -768,6 +772,39 @@ func _boton(b: String) -> void:
 			if i < yo.movs.size():
 				_lanzar(yo, ri, i)
 
+## hablar con tu ánima (js/story.js partnerTalk): lo que hace depende de su vida, el vínculo y la hora
+func _hablar_compa() -> void:
+	var e: Dictionary = equipo[0]
+	var n: String = ANIMA[e.k][0] if ANIMA.has(e.k) else String(e.k)
+	var mx := 26 + int(e.nivel) * 3
+	var bond := int(e.get("vinculo", 70))
+	var lineas: Array
+	var globo := ""
+	if int(e.hp) >= 0 and int(e.hp) < mx * 0.3:
+		lineas = ["%s parece agotado. Deberías llevarlo a un Centro Ánima." % n]
+		globo = "…"
+	elif bond >= 150:
+		lineas = ["%s te mira con muchísimo cariño." % n, "¡%s da saltitos de alegría a tu alrededor!" % n, "%s se frota contra tu pierna." % n]
+		globo = "♥"
+	elif bond >= 110:
+		lineas = ["%s está muy contento de ir contigo." % n, "%s tararea una melodía alegre." % n]
+		globo = "♪"
+	elif not Reloj.de_dia():
+		lineas = ["%s mira las estrellas con curiosidad." % n, "%s bosteza. Parece que tiene sueño." % n]
+		globo = "z"
+	else:
+		lineas = ["%s te mira con atención." % n, "%s olfatea el aire con curiosidad." % n, "%s parece listo para la aventura." % n]
+	comp.face_to(P.position)
+	P.face_to(comp.position)
+	if globo != "":
+		comp.show_emote(globo, 1.6)
+	# un saltito de alegría
+	var tw: Tween = m.create_tween()
+	tw.tween_property(comp, "hop", 6.0, 0.12).set_ease(Tween.EASE_OUT)
+	tw.tween_property(comp, "hop", 0.0, 0.16).set_ease(Tween.EASE_IN)
+	m.sfx("aparece", -12.0)
+	await m.ui.say("", lineas[randi() % lineas.size()])
+
 ## guarda los datos del que pelea en su lugar del equipo
 ## vínculo (0-255, empieza en 70): sube al ganar, al subir de nivel y al caminar juntos
 func sumar_vinculo(e: Dictionary, n: int) -> void:
@@ -838,6 +875,8 @@ func _process(dt: float) -> void:
 		"mundo":
 			_caminar(dt)
 			Reloj.avanzar(dt)
+			if rutinas:
+				rutinas.tick(dt)
 			_hora_t -= dt
 			if _hora_t <= 0.0:
 				_hora_t = 1.0
@@ -918,6 +957,13 @@ func _caminar(dt: float) -> void:
 			return
 		if _revisar_disparadores(p):
 			return
+		if _tile(p) == "," and not m.L.get("cueva", false):   # el pasto alto cruje y suelta hojitas (como el original)
+			_cruje += (p - antes).length()
+			if _cruje > 0.9:
+				_cruje = 0.0
+				m.sfx("pasto", -16.0 + rng.randf_range(-2, 2))
+				for i in 3:
+					m.fx.p_add(P.position + Vector2(rng.randf_range(-8, 8), -4), Vector2(rng.randf_range(-20, 20), rng.randf_range(-34, -16)), 0.5, Color("#6fc24a").lerp(Color("#b6e06a"), rng.randf()), 1.6, 90, "")
 		if _en_pasto(p) and not m.L.get("salvajes", []).is_empty():
 			_paso += (p - antes).length()
 			if _paso > 1.0:
@@ -1029,6 +1075,9 @@ func _que_hay_cerca() -> Dictionary:
 				mejor = {"tipo": "persona", "g": g, "a": a}
 	if not mejor.is_empty():
 		return mejor
+	# tu ánima compañera (como en el original: «¡Habla con ella de vez en cuando!»)
+	if comp and comp.visible and not comp.faded and not equipo.is_empty() and p.distance_to(comp.position / Main.T) < 1.3:
+		return {"tipo": "compa"}
 	var pozo = m.L.get("pozo")
 	if pozo != null and p.distance_to(Vector2(pozo[0], pozo[1])) < 1.6:
 		return {"tipo": "pozo"}
@@ -1065,6 +1114,8 @@ func _hablar(c: Dictionary) -> void:
 			var anda: bool = a.get_meta("wander", false)
 			if anda:
 				m._stop_wander(a)
+			if rutinas:
+				rutinas.parar(g.id, true)
 			a.face_to(P.position)
 			P.face_to(a.position)
 			if g.has("entrenador") and not flags.get(g.entrenador.flag, false):
@@ -1079,12 +1130,18 @@ func _hablar(c: Dictionary) -> void:
 				var sigue: bool = await Historia.guion(self, g, a)
 				if not sigue:   # el guion ya cambió de estado (combate, otro mapa)
 					return
-			elif g.has("dice"):
-				var d: Array = g.dice
+			elif g.has("dice") or Rutinas.tiene(g):
+				var d: Array = rutinas.lineas(g) if rutinas else g.dice
+				if d.is_empty():
+					d = g.get("dice", ["…"])
 				_hablando += 1
 				await m.ui.say(g.nombre, d[_hablando % d.size()])
+			if rutinas:
+				rutinas.parar(g.id, false)
 			if anda and is_instance_valid(a):
 				_reanudar(g, a)
+		"compa":
+			await _hablar_compa()
 		"pozo":
 			await m.ui.say("", "Bebes agua fresca del pozo. Todo tu equipo recupera su energía.")
 			curar_equipo()
@@ -1170,6 +1227,8 @@ func _armar_gente_de_nuevo() -> void:
 			var ver := _visible(g)
 			a.faded = not ver
 			a.visible = ver
+	if rutinas:
+		rutinas.armar()
 
 static var _items := {}
 static func nombre_objeto(k: String) -> String:
@@ -2390,6 +2449,16 @@ func _bot() -> void:
 		if cam.size() == 2:
 			ctl.bot = true
 			ctl.dir = Vector2(float(cam[0]), float(cam[1]))
+		if OS.get_environment("FUNDIDO") != "":   # prueba: deja el fundido de rombos a medias
+			await m.wait(2.0)
+			m.ui.fade_a = float(OS.get_environment("FUNDIDO"))
+		if OS.get_environment("HABLAR") == "compa":   # prueba: hablar con tu ánima
+			await m.wait(3.0)
+			comp.visible = true
+			comp.faded = false
+			comp.position = P.position + Vector2(0, 0.9) * Main.T
+			print("prueba compa: equipo=", equipo.size())
+			_hablar({"tipo": "compa"})
 		await m.wait(float(OS.get_environment("SEG")) if OS.get_environment("SEG") != "" else 10.0)
 		m.get_tree().quit()
 		return

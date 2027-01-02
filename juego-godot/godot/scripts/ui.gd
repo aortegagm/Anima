@@ -370,5 +370,18 @@ func _draw() -> void:
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if flash_c.a > 0.0:
 		draw_rect(Rect2(0, 0, W, H), flash_c)
-	if fade_a > 0.0:
-		draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, fade_a))
+	if fade_a >= 0.999:
+		draw_rect(Rect2(0, 0, W, H), Color("#08060e"))
+	elif fade_a > 0.0:   # barrido de rombos en diagonal, como el original (polish.js), no un fundido plano
+		var S := 16.0
+		var cols := int(ceil(W / S)) + 1
+		var rows := int(ceil(H / S)) + 1
+		var col := Color("#08060e")
+		for jy in rows:
+			for ix in cols:
+				var d := (float(ix) / cols) * 0.55 + (float(jy) / rows) * 0.45
+				var r := clampf((fade_a * 1.6 - d * 0.6) * 1.25, 0.0, 1.0) * S * 1.05
+				if r <= 0.0:
+					continue
+				var c := Vector2(ix * S, jy * S)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)]), col)

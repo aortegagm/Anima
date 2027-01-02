@@ -185,6 +185,8 @@ func build(lay: Dictionary, props_meta: Dictionary) -> void:
 	lotear = true
 	_deco()
 	if not interior and not cueva:
+		_luciernagas()
+	if not interior and not cueva:
 		_bosque()
 	_cerrar_lotes()
 	if not interior and not cueva:
@@ -286,9 +288,46 @@ func hora(a: float, tinte: Color, w: String) -> void:
 	sol.shadow_opacity = 1.0 - 0.6 * maxf(k, nub)
 	if agua_mat:
 		agua_mat.set_shader_parameter("noche", k)
+	if _luci_mat:   # luciérnagas: de noche y sin lluvia
+		_luci_mat.set_shader_parameter("noche", clampf((k - 0.45) * 2.5, 0.0, 1.0) * (0.0 if w in ["lluvia", "tormenta"] else 1.0))
 	for h in _halos:   # los faroles se encienden al caer la tarde
 		var mt: StandardMaterial3D = h[0]
 		mt.albedo_color.a = lerpf(h[1], h[2], k)
+
+## luciérnagas sobre el pasto y las flores (se ven de noche; una sola llamada de dibujo)
+var _luci_mat: ShaderMaterial
+func _luciernagas() -> void:
+	var pts: Array = []
+	var rr := RandomNumberGenerator.new()
+	rr.seed = 31
+	for y in L.rows.size():
+		var row := String(L.rows[y])
+		for x in row.length():
+			if row[x] in [",", "f"] and rr.randf() < 0.12 or row[x] == "." and rr.randf() < 0.025:
+				pts.append(Vector3(x + rr.randf(), rr.randf_range(0.35, 1.1), y + rr.randf()))
+	if pts.is_empty():
+		return
+	pts.shuffle()
+	pts.resize(mini(pts.size(), 70))
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.6, 0.6)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = qm
+	mm.instance_count = pts.size()
+	for i in pts.size():
+		mm.set_instance_transform(i, Transform3D(Basis(), pts[i]))
+		mm.set_instance_custom_data(i, Color(rr.randf(), rr.randf_range(0.0, 1.2), 0, 0))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	_luci_mat = ShaderMaterial.new()
+	_luci_mat.shader = load("res://shaders/luciernaga.gdshader")
+	_luci_mat.set_shader_parameter("tex", tex3("brillo"))
+	mi.material_override = _luci_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.custom_aabb = AABB(Vector3(-2, -1, -2), Vector3(W + 4, 4, Hh + 4))
+	add_child(mi)
 
 func _plano(texname: String, c: Vector3, size: Vector2, uv_scale: Vector2, shadows := false) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
