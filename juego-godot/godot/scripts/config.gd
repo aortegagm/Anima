@@ -12,6 +12,7 @@ static var recorrido := false    # recorrido de prueba automático (mide los FPS
 static var recorrido_paso := 0
 static var recorrido_env := false   # RECORRIDO=1 (prueba desde la consola) ya se aplicó
 static var grieta := {}          # la Grieta Ánima en la que estás: {tema, piso, semilla, nivel, ret: [mapa, x, y], L}
+static var mapa_previo := ""   # de dónde vienes (al salir de una casa no se repite el nombre del pueblo)
 static var llegada = null        # [x, y, vista] donde aparece el jugador al cambiar de mapa
 static var continuar := false
 static var aviso := ""           # mensaje para mostrar al llegar a un mapa    # cargar la partida guardada en vez de empezar una nueva

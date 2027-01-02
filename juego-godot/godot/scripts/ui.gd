@@ -38,6 +38,14 @@ var _salpicas: Array = []
 var _relampago := 0.0
 var _rng := RandomNumberGenerator.new()
 
+## el ancho se toma apenas entra a la escena: antes partía en 480 y, mientras se armaba el mapa
+## nuevo, el telón negro dejaba sin tapar la franja derecha de los celulares alargados (ahí se veía
+## el mapa a medio armar o el anterior congelado)
+func _enter_tree() -> void:
+	var vs := get_viewport_rect().size / 4.0
+	W = vs.x
+	H = vs.y
+
 func _process(dt: float) -> void:
 	var vs := get_viewport_rect().size / 4.0
 	W = vs.x
@@ -380,7 +388,7 @@ func _draw() -> void:
 	if flash_c.a > 0.0:
 		draw_rect(Rect2(0, 0, W, H), flash_c)
 	if fade_a >= 0.999:
-		draw_rect(Rect2(0, 0, W, H), Color("#08060e"))
+		draw_rect(Rect2(-8, -8, W + 16, H + 16), Color("#08060e"))
 	elif fade_a > 0.0:   # barrido de rombos en diagonal, como el original (polish.js), no un fundido plano
 		var S := 16.0
 		var cols := int(ceil(W / S)) + 1

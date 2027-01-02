@@ -405,7 +405,9 @@ func empezar(main_node, ini: String) -> void:
 	if m.medidor:
 		m.medidor.fin_carga()
 	m.create_tween().tween_property(m.ui, "fade_a", 0.0, 0.35)
-	if not m.L.get("interior", false):
+	var previo := "res://datos/mapas/%s.json" % Config.mapa_previo
+	var de_adentro := Config.mapa_previo != "" and FileAccess.file_exists(previo) and str(Arte.json(previo).get("padre", "")) == mapa
+	if not m.L.get("interior", false) and not de_adentro:
 		m.ui.title = {"t": 0.0, "dur": 3.0, "lines": [String(m.L.get("nombre", "")).to_upper(), "", objetivo() if m.L.has("salvajes") else ""]}
 	_aplicar_quitados()
 	m.play_music(m.L.get("musica", "pueblo"))
@@ -515,6 +517,7 @@ func cambiar_mapa(a: String, llegada: Array, aviso := "") -> void:
 		await m.wait(0.3)
 		m.get_tree().quit()
 		return
+	Config.mapa_previo = mapa
 	Config.mapa = a
 	Config.llegada = llegada
 	Config.aviso = aviso
@@ -973,6 +976,8 @@ func _process(dt: float) -> void:
 		ctl.modo = "mundo" if estado == "mundo" else ((("captura" if _captura else "combate")) if estado == "combate" and activo else "nada")
 		if m.ui.dlg_on and not ctl.modo in ["combate", "captura"]:
 			ctl.modo = "dialogo"
+		if m.ui.fade_a > 0.5 and estado != "combate":   # tapado (cambio de mapa): sin botones encima del negro
+			ctl.modo = "nada"
 
 ## ¿se puede pisar? Casillas del juego (datos/mapas: «libres»), obstáculos, gente y bordes con salida.
 ## El bordillo («=») solo se salta hacia abajo.
@@ -3586,6 +3591,17 @@ func _bot() -> void:
 			print("FAUNA persecución: estado ", estado, " tras ", snappedf(t1, 0.1), " s")
 		await m.wait(3.0)
 		m.get_tree().quit()
+		return
+	if OS.get_environment("BOT") == "puerta":   # prueba: entra y sale por una puerta caminando (fotos de la transición)
+		await m.wait(1.5)
+		if mapa == "pueblo_alba":
+			P.at(Vector2(5.5, 8.9))
+			await m.wait(0.5)
+			ctl.dir = Vector2(0, -1)
+		else:
+			ctl.dir = Vector2(0, 1)
+		await m.wait(3.0)
+		ctl.dir = Vector2.ZERO
 		return
 	if OS.get_environment("BOT") == "mapa":   # prueba: la maqueta del mapa de la región
 		for id in ["pueblo_alba", "ruta1", "villa_musgo", "ruta2", "bosque", "ciudad_roca", "puerto_marea"]:

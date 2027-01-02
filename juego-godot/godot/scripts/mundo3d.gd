@@ -180,6 +180,8 @@ func build(lay: Dictionary, props_meta: Dictionary) -> void:
 		_en_casa = false
 	if interior:
 		_paredes(m)
+		_muebles(m)
+		_cerrar_cbox()
 	_bloques(m)
 	m.build(self)
 	lotear = true
@@ -214,10 +216,11 @@ func _ambiente(interior := false, cueva := false) -> void:
 	e.fog_depth_begin = 26.0
 	e.fog_depth_end = 75.0
 	e.fog_depth_curve = 1.2
-	if interior:   # bajo techo: luz pareja, sin niebla
+	if interior:   # bajo techo: luz cálida, sin niebla, fondo oscuro
 		e.fog_enabled = false
-		e.ambient_light_color = Color("#d8d0c0")
-		e.ambient_light_energy = 0.75
+		e.background_color = Color("#0b090e")
+		e.ambient_light_color = Color("#ecdcc0")
+		e.ambient_light_energy = 0.68
 	if cueva:      # cueva: fondo negro, luz fría y tenue
 		e.background_color = Color("#0c0a10")
 		e.fog_light_color = Color("#0c0a10")
@@ -354,8 +357,12 @@ func _suelo() -> void:
 	if L.get("interior", false):
 		(piso.material_override as StandardMaterial3D).albedo_color = Color(0.95, 0.95, 0.95)
 		# afuera de la sala: piso de madera oscura (el vestíbulo), para que nunca se vea el vacío
-		var fuera := _plano("madera", Vector3(W / 2.0, -0.03, Hh / 2.0 + 6.0), Vector2(W + 40, Hh + 40), Vector2((W + 40) / 2.0, (Hh + 40) / 2.0))
-		(fuera.material_override as StandardMaterial3D).albedo_color = Color(0.42, 0.36, 0.32)
+		# afuera de la sala: oscuridad pareja (antes, tablas rojizas que se veían como un vacío raro)
+		var fuera := _plano("madera", Vector3(W / 2.0, -0.03, Hh / 2.0 + 6.0), Vector2(W + 40, Hh + 40), Vector2.ONE)
+		var fm := fuera.material_override as StandardMaterial3D
+		fm.albedo_texture = null
+		fm.albedo_color = Color("#0b090e")
+		fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		return
 	_suelo_vivo(piso, L.get("suelo", "suelo_villa"), Vector2.ONE)
 	# pasto de afuera (alrededor del mapa, bajo el bosque)
@@ -411,7 +418,14 @@ func _es_villa() -> bool:
 
 ## muros de cueva, acantilados, bordillos y muebles (datos/mapas/*.json: [x0, z0, x1, z1, y0, y1, textura, tinte])
 func _bloques(m: Malla) -> void:
+	var inter: bool = L.get("interior", false)
 	for b in L.get("bloques", []):
+		if inter:   # los muebles se arman pieza por pieza (_muebles); aquí solo quedan muros
+			var tx := int(floor((float(b[0]) + float(b[2])) * 0.5))
+			var tz := int(floor((float(b[1]) + float(b[3])) * 0.5))
+			var fr := _fila(tz)
+			if tx >= 0 and tx < fr.length() and fr[tx] in MUEBLES:
+				continue
 		var mt: StandardMaterial3D = mat(b[6])
 		var tint := Color(b[7])
 		if tint != Color.WHITE:
@@ -422,27 +436,433 @@ func _bloques(m: Malla) -> void:
 			mt = _mats[k]
 		m.box(mt, Vector3(b[0], b[4], b[1]), Vector3(b[2], b[5], b[3]), Vector2(2, 2))
 
-## Interior: paredes de tablas en las casillas «Z» de los bordes (la de abajo, baja, para no tapar).
+# ---------------------------------------------------------------- interiores
+## Rediseño de los interiores: paredes con papel pintado, zócalo de madera y molduras; muebles
+## armados pieza por pieza según el plano (estantes con libros, mesas con patas, camas, tele, PC,
+## mostradores, máquina curadora); ventanas con cortinas y haces de luz; cuadros en la pared.
+## Antes: cajas de tablas iguales para todo, paredes encima de la primera columna de la sala
+## y un vacío rojizo alrededor.
+const MUEBLES := "bnapevhkY"
+const PALETA := {
+	"casa": {"pared": "#e9d9b4", "raya": "#d8c294", "motivo": 0, "zocalo": "#8a5a36", "moldura": "#5e3d26", "acento": "#b8543c"},
+	"lab": {"pared": "#e6eef0", "raya": "#cdd9dd", "motivo": 1, "zocalo": "#7f93a3", "moldura": "#52606e", "acento": "#4f8fbf"},
+	"centro": {"pared": "#f7e4e8", "raya": "#ecc8d0", "motivo": 2, "zocalo": "#c65a76", "moldura": "#8e3550", "acento": "#e06c8c"},
+	"tienda": {"pared": "#e0eedb", "raya": "#c6dcc0", "motivo": 0, "zocalo": "#3f7a58", "moldura": "#27513a", "acento": "#3f8ac0"},
+	"gym": {"pared": "#b8ab96", "raya": "#9a8c76", "motivo": 3, "zocalo": "#6a5640", "moldura": "#43362a", "acento": "#c8a040"},
+}
+const LIBROS := ["#b8433a", "#3f6fa8", "#d8a23a", "#4f8a4a", "#7a4f8e", "#e8dcc0", "#2f4f5f"]
+
+## piezas de un solo color de los interiores: todas en una malla con color por vértice (antes
+## cada color era un material aparte y una llamada de dibujo más)
+var _stc: SurfaceTool = null
+var _stb: SurfaceTool = null   # las que brillan (pantallas, luces): sin sombreado
+func _cbox(a: Vector3, b: Vector3, c: Color, brilla := false) -> void:
+	if brilla:
+		if _stb == null:
+			_stb = SurfaceTool.new()
+			_stb.begin(Mesh.PRIMITIVE_TRIANGLES)
+	elif _stc == null:
+		_stc = SurfaceTool.new()
+		_stc.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st := _stb if brilla else _stc
+	var x0 := minf(a.x, b.x); var x1 := maxf(a.x, b.x)
+	var y0 := minf(a.y, b.y); var y1 := maxf(a.y, b.y)
+	var z0 := minf(a.z, b.z); var z1 := maxf(a.z, b.z)
+	var caras := [
+		[Vector3(0, 0, 1), [Vector3(x0, y0, z1), Vector3(x1, y0, z1), Vector3(x1, y1, z1), Vector3(x0, y1, z1)]],
+		[Vector3(0, 0, -1), [Vector3(x1, y0, z0), Vector3(x0, y0, z0), Vector3(x0, y1, z0), Vector3(x1, y1, z0)]],
+		[Vector3(1, 0, 0), [Vector3(x1, y0, z1), Vector3(x1, y0, z0), Vector3(x1, y1, z0), Vector3(x1, y1, z1)]],
+		[Vector3(-1, 0, 0), [Vector3(x0, y0, z0), Vector3(x0, y0, z1), Vector3(x0, y1, z1), Vector3(x0, y1, z0)]],
+		[Vector3(0, 1, 0), [Vector3(x0, y1, z1), Vector3(x1, y1, z1), Vector3(x1, y1, z0), Vector3(x0, y1, z0)]],
+	]
+	for cara in caras:
+		var n: Vector3 = cara[0]
+		var q: Array = cara[1]
+		for idx in [0, 1, 2, 0, 2, 3]:
+			st.set_color(c)
+			st.set_normal(n)
+			st.add_vertex(q[idx])
+
+func _cerrar_cbox() -> void:
+	for k in 2:
+		var st := _stc if k == 0 else _stb
+		if st == null:
+			continue
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		var mt := StandardMaterial3D.new()
+		mt.vertex_color_use_as_albedo = true
+		mt.vertex_color_is_srgb = true   # los colores vienen en hex (sRGB); sin esto salían más oscuros
+		mt.roughness = 1.0
+		mt.metallic_specular = 0.1
+		mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+		if k == 1:
+			mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.material_override = mt
+		add_child(mi)
+	_stc = null
+	_stb = null
+
+func _tipo_interior() -> String:
+	var id := String(L.get("id", ""))
+	if id.begins_with("gym"):
+		return "gym"
+	for t in ["centro", "tienda", "lab"]:
+		if id.begins_with(t):
+			return t
+	return "casa"
+
+func _fila(y: int) -> String:
+	return String(L.rows[y]) if y >= 0 and y < L.rows.size() else ""
+
+func _tex_pared(p: Dictionary) -> ImageTexture:
+	var base := Color(p.pared)
+	var raya := Color(p.raya)
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	var rr := RandomNumberGenerator.new()
+	rr.seed = 5
+	for y in 32:
+		for x in 32:
+			var c := base
+			match int(p.motivo):
+				0:   # rayas verticales finas con florcitas
+					if x % 8 == 0:
+						c = raya
+					elif x % 8 == 4 and y % 8 == 3:
+						c = Color(p.acento).lerp(base, 0.55)
+					elif x % 8 == 4 and (y % 8 == 2 or y % 8 == 4):
+						c = raya
+				1:   # paneles lisos con junta
+					if y % 16 == 0 or x % 16 == 0:
+						c = raya
+					elif y % 16 == 1 or x % 16 == 1:
+						c = base.lightened(0.06)
+				2:   # rombos suaves
+					if (x + y) % 16 == 0 or (x - y + 32) % 16 == 0:
+						c = raya
+				3:   # sillares de piedra
+					var fila := y / 8
+					var dx := 8 if fila % 2 == 1 else 0
+					if y % 8 == 0 or (x + dx) % 16 == 0:
+						c = raya.darkened(0.15)
+			if rr.randf() < 0.08:
+				c = c.darkened(0.035)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+func _mat_tex(k: String, t: Texture2D, tint := Color.WHITE) -> StandardMaterial3D:
+	if not _mats.has(k):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = t
+		m.albedo_color = tint
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+		m.roughness = 1.0
+		m.metallic_specular = 0.1
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_mats[k] = m
+	return _mats[k]
+
 func _paredes(m: Malla) -> void:
-	var mt: StandardMaterial3D = mat("tablas_gym").duplicate()
-	mt.albedo_color = Color(0.72, 0.66, 0.58)
-	var zocalo := color_mat(Color("#5a4632"))
-	var alto := 2.6
-	m.box(mt, Vector3(0, 0, -0.2), Vector3(W, alto, 1.0), Vector2(2, 2))          # fondo
-	m.box(mt, Vector3(-0.2, 0, 0), Vector3(1.0, alto * 0.75, Hh), Vector2(2, 2))   # izquierda
-	m.box(mt, Vector3(W - 1.0, 0, 0), Vector3(W + 0.2, alto * 0.75, Hh), Vector2(2, 2))   # derecha
-	m.box(zocalo, Vector3(1.0, 0, 0.92), Vector3(W - 1.0, 0.18, 1.0))
-	# frente: muro bajo a cada lado de la puerta
-	m.box(mt, Vector3(-0.2, 0, Hh - 0.15), Vector3(W / 2.0 - 1.0, 0.55, Hh + 0.25), Vector2(2, 2))
-	m.box(mt, Vector3(W / 2.0 + 1.0, 0, Hh - 0.15), Vector3(W + 0.2, 0.55, Hh + 0.25), Vector2(2, 2))
-	# ventanas altas en la pared del fondo
+	var tipo := _tipo_interior()
+	var p: Dictionary = PALETA[tipo]
+	var gym := _fila(0).contains("Z")
+	var alto := 2.7 if gym else 2.5
+	var lado := 2.0 if gym else 1.75    # los muros de los lados, más bajos: no tapan a nadie
+	var pared := _mat_tex("pared_" + tipo, _tex_pared(p))
+	var zoc := _mat_tex("zocalo_" + tipo, tex3("madera"), Color(p.zocalo).lerp(Color.WHITE, 0.5))
+	var mold: Color = Color(p.moldura)
+	var tapa: Color = Color("#241b1e")
+	var x0 := 1.0 if gym else 0.0          # caras de adentro
+	var x1 := W - 1.0 if gym else W
+	var xa := x0 - (1.2 if gym else 0.35)  # caras de afuera
+	var xb := x1 + (1.2 if gym else 0.35)
+	# fondo (la fila 0 del plano es el muro)
+	m.box(pared, Vector3(xa, 0, -0.25), Vector3(xb, alto, 1.0), Vector2(1, 1))
+	m.box(zoc, Vector3(x0, 0, 1.0), Vector3(x1, 0.78, 1.05), Vector2(2, 2))
+	_cbox(Vector3(x0, 0.78, 1.0), Vector3(x1, 0.86, 1.09), mold)
+	_cbox(Vector3(x0, alto - 0.12, 1.0), Vector3(x1, alto, 1.1), mold)
+	_cbox(Vector3(xa, alto, -0.25), Vector3(xb, alto + 0.05, 1.1), tapa)
+	# lados
+	for s in [[xa, x0, x0, x0 + 0.05], [x1, xb, x1 - 0.05, x1]]:
+		m.box(pared, Vector3(s[0], 0, 1.0), Vector3(s[1], lado, Hh + 0.3), Vector2(1, 1))
+		m.box(zoc, Vector3(s[2], 0, 1.0), Vector3(s[3], 0.78, Hh + 0.3), Vector2(2, 2))
+		_cbox(Vector3(s[0], lado, 1.0), Vector3(s[1], lado + 0.05, Hh + 0.3), tapa)
+	# frente: muro bajo con la puerta abierta
+	var dx := int(W / 2.0)
+	for sl in L.get("salidas", []):
+		if sl.has("tile") and int(sl.tile[1]) >= int(Hh) - 1:
+			dx = int(sl.tile[0])
+			break
+	for s in [[xa, float(dx)], [float(dx + 1), xb]]:
+		if s[1] > s[0]:
+			m.box(pared, Vector3(s[0], 0, Hh - 0.1), Vector3(s[1], 0.5, Hh + 0.3), Vector2(1, 1))
+			_cbox(Vector3(s[0], 0.5, Hh - 0.1), Vector3(s[1], 0.55, Hh + 0.3), tapa)
+	for px in [float(dx) - 0.08, float(dx + 1) - 0.04]:   # marco de la puerta
+		_cbox(Vector3(px, 0, Hh - 0.12), Vector3(px + 0.12, 0.62, Hh + 0.32), mold)
+	# ventanas («X» en la fila 0): marco, alféizar, cortinas y un haz de luz que entra
 	var vm := mat("ventana", true)
-	for x in [3.0, 6.0, 9.0, 12.0]:
-		if x < W - 2.0:
-			m.quad(vm, Vector3(x - 0.6, 1.0, 1.01), Vector3(x + 0.6, 1.0, 1.01), Vector3(x + 0.6, 2.1, 1.01), Vector3(x - 0.6, 2.1, 1.01), Vector2(0, 1), Vector2(1, 0), Vector3(0, 0, 1))
-	# lámparas: manchas de luz cálida en el piso
-	for z in [4.0, 11.0, 16.0]:
-		_luz(Vector3(W / 2.0, 2.4, z), 1.2, 6.0)
+	var cort: Color = Color(p.acento)
+	var cort2: Color = Color(p.acento).darkened(0.25)
+	var f0 := _fila(0)
+	for x in f0.length():
+		if f0[x] != "X":
+			continue
+		var cx: float = x + 0.5
+		m.quad(vm, Vector3(cx - 0.4, 1.05, 1.06), Vector3(cx + 0.4, 1.05, 1.06), Vector3(cx + 0.4, 2.05, 1.06), Vector3(cx - 0.4, 2.05, 1.06), Vector2(0, 1), Vector2(1, 0), Vector3(0, 0, 1))
+		_cbox(Vector3(cx - 0.5, 0.97, 1.0), Vector3(cx + 0.5, 1.05, 1.18), mold)
+		_cbox(Vector3(cx - 0.46, 2.05, 1.0), Vector3(cx + 0.46, 2.11, 1.1), mold)
+		_cbox(Vector3(cx - 0.62, 0.9, 1.08), Vector3(cx - 0.4, 2.2, 1.14), cort)
+		_cbox(Vector3(cx + 0.4, 0.9, 1.08), Vector3(cx + 0.62, 2.2, 1.14), cort)
+		_cbox(Vector3(cx - 0.66, 2.12, 1.08), Vector3(cx + 0.66, 2.3, 1.16), cort2)
+		_haz(cx)
+	_cuadros(m, tipo, p)
+	# luz de lámparas del techo: manchas cálidas en el piso
+	if Hh < 10.0:
+		_luz(Vector3(W / 2.0, 2.4, Hh * 0.55), 1.0, 5.5, false)
+	else:
+		for z in [Hh * 0.35, Hh * 0.72]:
+			_luz(Vector3(W / 2.0, 2.4, z), 1.0, 6.0, false)
+
+## haz de luz de una ventana: una franja inclinada que baja hasta el piso, sumada (sin sombras)
+var _haz_mat: StandardMaterial3D = null
+func _haz(cx: float) -> void:
+	if _haz_mat == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 0.5))
+		g.set_color(1, Color(1, 1, 1, 0.0))
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill_from = Vector2(0, 0)
+		gt.fill_to = Vector2(0, 1)
+		gt.width = 4
+		gt.height = 64
+		_haz_mat = StandardMaterial3D.new()
+		_haz_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_haz_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_haz_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_haz_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_haz_mat.albedo_texture = gt
+		_haz_mat.albedo_color = Color(1.0, 0.86, 0.6, 0.32)
+		_haz_mat.no_depth_test = false
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var a := [Vector3(cx - 0.38, 2.0, 1.1), Vector3(cx + 0.38, 2.0, 1.1), Vector3(cx + 0.78, 0.02, 3.3), Vector3(cx - 0.02, 0.02, 3.3)]
+	var uv := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
+	for i in [0, 1, 2, 0, 2, 3]:
+		st.set_uv(uv[i])
+		st.add_vertex(a[i])
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _haz_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	# la mancha de sol en el piso
+	var pool := MeshInstance3D.new()
+	var pq := QuadMesh.new()
+	pq.size = Vector2(1.0, 0.9)
+	pq.orientation = PlaneMesh.FACE_Y
+	pool.mesh = pq
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pm.albedo_color = Color(1.0, 0.85, 0.55, 0.16)
+	pool.material_override = pm
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pool.position = Vector3(cx + 0.38, 0.025, 3.0)
+	add_child(pool)
+
+## cuadros y carteles en la pared del fondo, donde no hay ventana ni mueble alto delante
+func _cuadros(m: Malla, tipo: String, p: Dictionary) -> void:
+	var f0 := _fila(0)
+	var f1 := _fila(1)
+	var marco: Color = Color(p.moldura).darkened(0.2)
+	if tipo == "gym":   # estandartes con el color de la medalla del gimnasio
+		var gc := {"gym1": "#4f9a4a", "gym2": "#a07a4a", "gym3": "#3f7ac0", "gym4": "#d0583a", "gym5": "#6ab8a0", "gym6": "#b060c0"}
+		var c := Color(gc.get(String(L.get("id", "")), p.acento))
+		for fx in [0.25, 0.5, 0.75]:
+			var cx: float = W * fx
+			_cbox(Vector3(cx - 0.42, 2.2, 1.0), Vector3(cx + 0.42, 2.28, 1.12), marco)
+			_cbox(Vector3(cx - 0.36, 1.0, 1.0), Vector3(cx + 0.36, 2.2, 1.08), c)
+			_cbox(Vector3(cx - 0.36, 1.0, 1.08), Vector3(cx + 0.36, 1.08, 1.09), c.darkened(0.3))
+			_cbox(Vector3(cx - 0.15, 1.45, 1.08), Vector3(cx + 0.15, 1.8, 1.09), Color("#f4ecd8"))
+			_cbox(Vector3(cx - 0.08, 1.53, 1.09), Vector3(cx + 0.08, 1.72, 1.1), c.lightened(0.2))
+		return
+	var usados: Array = []
+	for x in range(1, f0.length() - 1):
+		if f0[x] != "x" or f0[x - 1] == "X" or f0[x + 1] == "X":
+			continue
+		if x < f1.length() and f1[x] in "bkYh":
+			continue
+		var lejos := true
+		for u in usados:
+			if absi(u - x) < 3:
+				lejos = false
+		if not lejos:
+			continue
+		usados.append(x)
+		var cx: float = x + 0.5
+		var k := usados.size() - 1
+		if tipo == "lab" and k % 2 == 0:   # pizarra con fórmulas
+			_cbox(Vector3(cx - 0.62, 1.15, 1.0), Vector3(cx + 0.62, 2.0, 1.06), marco)
+			_cbox(Vector3(cx - 0.55, 1.22, 1.06), Vector3(cx + 0.55, 1.93, 1.08), Color("#2f4a3c"))
+			for i in 3:
+				_cbox(Vector3(cx - 0.42, 1.78 - i * 0.18, 1.08), Vector3(cx - 0.42 + 0.3 + 0.2 * ((i + x) % 3), 1.8 - i * 0.18, 1.09), Color("#dfe8e0"))
+		elif tipo == "centro" and k == 0:   # emblema del centro: cruz blanca en círculo rosa
+			_cbox(Vector3(cx - 0.4, 1.3, 1.0), Vector3(cx + 0.4, 2.1, 1.06), Color(p.acento))
+			_cbox(Vector3(cx - 0.08, 1.45, 1.06), Vector3(cx + 0.08, 1.95, 1.08), Color.WHITE)
+			_cbox(Vector3(cx - 0.25, 1.62, 1.06), Vector3(cx + 0.25, 1.78, 1.08), Color.WHITE)
+		elif tipo == "casa" and k == 1:   # reloj de pared
+			_cbox(Vector3(cx - 0.2, 1.55, 1.0), Vector3(cx + 0.2, 1.95, 1.06), marco)
+			_cbox(Vector3(cx - 0.15, 1.6, 1.06), Vector3(cx + 0.15, 1.9, 1.07), Color("#f4ecd8"))
+			_cbox(Vector3(cx - 0.015, 1.74, 1.07), Vector3(cx + 0.015, 1.86, 1.08), marco)
+			_cbox(Vector3(cx - 0.015, 1.74, 1.07), Vector3(cx + 0.09, 1.765, 1.08), marco)
+		else:   # cuadro: paisaje pintado (cielo, cerro, sol)
+			_cbox(Vector3(cx - 0.42, 1.25, 1.0), Vector3(cx + 0.42, 1.9, 1.06), marco)
+			var cielo := Color("#8ec4e8") if (x + k) % 2 == 0 else Color("#f0b890")
+			_cbox(Vector3(cx - 0.35, 1.32, 1.06), Vector3(cx + 0.35, 1.83, 1.07), cielo)
+			_cbox(Vector3(cx - 0.35, 1.32, 1.07), Vector3(cx + 0.35, 1.5, 1.075), Color("#5f9a52"))
+			_cbox(Vector3(cx - 0.1, 1.32, 1.075), Vector3(cx + 0.35, 1.58, 1.08), Color("#4a7e46"))
+			_cbox(Vector3(cx - 0.24, 1.64, 1.07), Vector3(cx - 0.14, 1.74, 1.08), Color("#fff0b0"))
+		if tipo == "tienda" and k == 0:   # letrero de la tienda sobre el cuadro
+			_cbox(Vector3(cx - 0.7, 2.05, 1.0), Vector3(cx + 0.7, 2.32, 1.08), Color(p.acento))
+
+## muebles del plano, pieza por pieza
+func _muebles(m: Malla) -> void:
+	var tipo := _tipo_interior()
+	var p: Dictionary = PALETA[tipo]
+	var madera := _mat_tex("mueble_madera", tex3("madera"), Color("#c0aa94"))
+	var oscura := _mat_tex("mueble_oscura", tex3("madera"), Color("#8a7260"))
+	var clara := _mat_tex("mueble_clara", tex3("madera_clara"), Color.WHITE)
+	var blanco: Color = Color("#f2eee6")
+	var negro: Color = Color("#2a2630")
+	var rr := RandomNumberGenerator.new()
+	rr.seed = 11
+	var hechas := {}
+	for y in L.rows.size():
+		var row := _fila(y)
+		for x in row.length():
+			var c: String = row[x]
+			if not c in MUEBLES or hechas.has(Vector2i(x, y)):
+				continue
+			match c:
+				"b":   # estante con libros
+					var x0: float = x + 0.04
+					var x1: float = x + 0.96
+					var z0: float = y + 0.04
+					var z1: float = y + 0.62
+					var h := 1.85
+					m.box(oscura, Vector3(x0, 0, z0), Vector3(x1, h, z0 + 0.06), Vector2(2, 2))
+					m.box(madera, Vector3(x0, 0, z0), Vector3(x0 + 0.07, h, z1), Vector2(2, 2))
+					m.box(madera, Vector3(x1 - 0.07, 0, z0), Vector3(x1, h, z1), Vector2(2, 2))
+					m.box(madera, Vector3(x0 - 0.02, h, z0), Vector3(x1 + 0.02, h + 0.06, z1 + 0.03), Vector2(2, 2))
+					for i in 4:
+						var yb := 0.08 + i * 0.44
+						m.box(madera, Vector3(x0, yb - 0.04, z0), Vector3(x1, yb, z1), Vector2(2, 2))
+						var bx := x0 + 0.09
+						if tipo == "tienda":   # productos: frascos, cajas y bolsas, no libros
+							while bx < x1 - 0.2:
+								var w2 := rr.randf_range(0.12, 0.2)
+								var bh2 := rr.randf_range(0.14, 0.3)
+								var pc: Color = [Color("#e8603a"), Color("#4fa8d8"), Color("#f0d060"), Color("#7ac05a"), Color("#e87aa0"), Color("#f4eee0")][rr.randi() % 6]
+								_cbox(Vector3(bx, yb, z0 + 0.15), Vector3(bx + w2 - 0.03, yb + bh2, z1 - 0.06), pc)
+								_cbox(Vector3(bx + 0.02, yb + bh2 * 0.4, z1 - 0.061), Vector3(bx + w2 - 0.05, yb + bh2 * 0.7, z1 - 0.055), Color("#f8f4ec"))
+								bx += w2
+							continue
+						while bx < x1 - 0.14:
+							var w := rr.randf_range(0.06, 0.12)
+							var bh := rr.randf_range(0.24, 0.36)
+							var col := color_mat(Color(LIBROS[rr.randi() % LIBROS.size()]))
+							if rr.randf() < 0.12:   # uno inclinado o un hueco
+								bx += w
+								continue
+							m.box(col, Vector3(bx, yb, z0 + 0.12), Vector3(bx + w - 0.01, yb + bh, z1 - 0.04))
+							bx += w
+				"a", "n":   # mesa o mostrador: junta las casillas vecinas iguales
+					var xe: int = x
+					while xe + 1 < row.length() and row[xe + 1] == c:
+						xe += 1
+					var ye: int = y
+					while ye + 1 < L.rows.size() and _fila(ye + 1).length() > x and _fila(ye + 1)[x] == c:
+						ye += 1
+					for yy in range(y, ye + 1):
+						for xx in range(x, xe + 1):
+							hechas[Vector2i(xx, yy)] = true
+					var a0: Vector3 = Vector3(x + 0.08, 0, y + 0.12)
+					var a1: Vector3 = Vector3(xe + 0.92, 0, ye + 0.88)
+					if c == "a":
+						var ht := 0.72
+						m.box(clara, Vector3(a0.x - 0.04, ht - 0.07, a0.z - 0.04), Vector3(a1.x + 0.04, ht, a1.z + 0.04), Vector2(2, 2))
+						for lx in [a0.x + 0.04, a1.x - 0.12]:
+							for lz in [a0.z + 0.04, a1.z - 0.12]:
+								m.box(madera, Vector3(lx, 0, lz), Vector3(lx + 0.08, ht - 0.07, lz + 0.08))
+						# mantel al medio y un florero
+						var mc: Vector3 = (a0 + a1) * 0.5
+						_cbox(Vector3(mc.x - 0.35, ht, a0.z + 0.05), Vector3(mc.x + 0.35, ht + 0.01, a1.z - 0.05), Color(p.acento).lightened(0.35))
+						_cbox(Vector3(mc.x - 0.07, ht + 0.01, mc.z - 0.07), Vector3(mc.x + 0.07, ht + 0.2, mc.z + 0.07), Color("#e8e0d0"))
+						_cbox(Vector3(mc.x - 0.1, ht + 0.2, mc.z - 0.06), Vector3(mc.x + 0.02, ht + 0.3, mc.z + 0.04), Color("#e85a70"))
+						_cbox(Vector3(mc.x - 0.0, ht + 0.22, mc.z - 0.02), Vector3(mc.x + 0.1, ht + 0.31, mc.z + 0.08), Color("#f0c848"))
+					else:
+						var hm := 0.95
+						var frente := Color(p.zocalo)
+						_cbox(Vector3(a0.x, 0, a0.z), Vector3(a1.x, hm - 0.08, a1.z), frente)
+						_cbox(Vector3(a0.x, 0.35, a0.z - 0.005), Vector3(a1.x, 0.45, a1.z + 0.005), frente.lightened(0.35))
+						m.box(clara, Vector3(a0.x - 0.06, hm - 0.08, a0.z - 0.06), Vector3(a1.x + 0.06, hm, a1.z + 0.06), Vector2(2, 2))
+						if tipo == "tienda":   # caja registradora
+							_cbox(Vector3(a0.x + 0.15, hm, a0.z + 0.15), Vector3(a0.x + 0.55, hm + 0.22, a0.z + 0.5), negro)
+							_cbox(Vector3(a0.x + 0.2, hm + 0.22, a0.z + 0.2), Vector3(a0.x + 0.5, hm + 0.3, a0.z + 0.24), Color("#8fe0a0"), true)
+						elif tipo == "centro":   # campanita y libro de visitas
+							_cbox(Vector3(a1.x - 0.4, hm, a0.z + 0.3), Vector3(a1.x - 0.3, hm + 0.1, a0.z + 0.4), Color("#f0c848"))
+							_cbox(Vector3(a0.x + 0.3, hm, a0.z + 0.25), Vector3(a0.x + 0.65, hm + 0.04, a0.z + 0.5), Color("#3f6fa8"))
+				"e":   # cama
+					var z0: float = y + 0.02
+					m.box(oscura, Vector3(x + 0.05, 0, z0), Vector3(x + 0.95, 0.85, z0 + 0.1), Vector2(2, 2))
+					m.box(madera, Vector3(x + 0.06, 0, z0 + 0.1), Vector3(x + 0.94, 0.3, y + 1.15), Vector2(2, 2))
+					_cbox(Vector3(x + 0.1, 0.3, z0 + 0.1), Vector3(x + 0.9, 0.44, y + 1.1), blanco)
+					_cbox(Vector3(x + 0.2, 0.44, z0 + 0.14), Vector3(x + 0.8, 0.54, z0 + 0.38), Color("#fffaf0"))
+					_cbox(Vector3(x + 0.08, 0.3, z0 + 0.45), Vector3(x + 0.92, 0.48, y + 1.12), Color(p.acento))
+					_cbox(Vector3(x + 0.08, 0.48, z0 + 0.45), Vector3(x + 0.92, 0.49, z0 + 0.55), Color(p.acento).lightened(0.3))
+				"v":   # tele sobre un mueble bajo
+					m.box(madera, Vector3(x + 0.08, 0, y + 0.2), Vector3(x + 0.92, 0.42, y + 0.7), Vector2(2, 2))
+					_cbox(Vector3(x + 0.14, 0.42, y + 0.26), Vector3(x + 0.86, 0.95, y + 0.5), negro)
+					_cbox(Vector3(x + 0.19, 0.47, y + 0.5), Vector3(x + 0.81, 0.9, y + 0.51), Color("#6ab8e8"), true)
+				"p":   # escritorio con computador
+					m.box(madera, Vector3(x + 0.06, 0.62, y + 0.15), Vector3(x + 0.94, 0.7, y + 0.8), Vector2(2, 2))
+					m.box(oscura, Vector3(x + 0.08, 0, y + 0.18), Vector3(x + 0.3, 0.62, y + 0.78), Vector2(2, 2))
+					m.box(oscura, Vector3(x + 0.8, 0, y + 0.18), Vector3(x + 0.92, 0.62, y + 0.78), Vector2(2, 2))
+					_cbox(Vector3(x + 0.2, 0.7, y + 0.22), Vector3(x + 0.8, 1.18, y + 0.34), Color("#d8d8e0"))
+					_cbox(Vector3(x + 0.25, 0.75, y + 0.34), Vector3(x + 0.75, 1.13, y + 0.345), Color("#58b8f0"), true)
+					_cbox(Vector3(x + 0.28, 0.7, y + 0.45), Vector3(x + 0.72, 0.72, y + 0.6), Color("#c8c8d0"))
+				"h":   # máquina curadora: base, bandeja con esferas que brillan
+					_cbox(Vector3(x + 0.05, 0, y + 0.1), Vector3(x + 0.95, 0.9, y + 0.85), blanco)
+					_cbox(Vector3(x + 0.05, 0.3, y + 0.09), Vector3(x + 0.95, 0.4, y + 0.86), Color(p.acento))
+					_cbox(Vector3(x + 0.12, 0.9, y + 0.15), Vector3(x + 0.88, 1.0, y + 0.8), Color("#d0c8d8"))
+					for i in 6:
+						var ex: float = x + 0.22 + (i % 3) * 0.24
+						var ez: float = y + 0.3 + (i / 3) * 0.26
+						_cbox(Vector3(ex - 0.06, 1.0, ez - 0.06), Vector3(ex + 0.06, 1.1, ez + 0.06), Color("#ff6a7a") if i % 2 == 0 else Color("#fff4f0"), true)
+					_cbox(Vector3(x + 0.2, 1.0, y + 0.1), Vector3(x + 0.8, 1.45, y + 0.18), Color("#2a2630"))
+					_cbox(Vector3(x + 0.26, 1.06, y + 0.18), Vector3(x + 0.74, 1.39, y + 0.185), Color("#7af0c0"), true)
+				"Y":   # tablón de misiones: corcho con papelitos
+					m.box(oscura, Vector3(x + 0.1, 0, y + 0.5), Vector3(x + 0.18, 1.55, y + 0.58))
+					m.box(oscura, Vector3(x + 0.82, 0, y + 0.5), Vector3(x + 0.9, 1.55, y + 0.58))
+					m.box(madera, Vector3(x + 0.04, 0.7, y + 0.46), Vector3(x + 0.96, 1.6, y + 0.52), Vector2(2, 2))
+					_cbox(Vector3(x + 0.1, 0.76, y + 0.52), Vector3(x + 0.9, 1.54, y + 0.53), Color("#c29564"))
+					for i in 5:
+						var nx: float = x + 0.16 + (i % 3) * 0.24 + rr.randf_range(-0.03, 0.03)
+						var ny := 0.86 + (i / 3) * 0.32 + rr.randf_range(-0.03, 0.05)
+						var nc: Color = [Color("#fff8e0"), Color("#fff0a0"), Color("#d8f0ff")][i % 3]
+						_cbox(Vector3(nx, ny, y + 0.53), Vector3(nx + 0.17, ny + 0.22, y + 0.54), nc)
+						_cbox(Vector3(nx + 0.07, ny + 0.18, y + 0.54), Vector3(nx + 0.1, ny + 0.21, y + 0.555), Color("#d04040"))
+				"k":   # máquina del laboratorio
+					_cbox(Vector3(x + 0.06, 0, y + 0.1), Vector3(x + 0.94, 1.4, y + 0.75), Color("#9aa4b0"))
+					_cbox(Vector3(x + 0.06, 1.4, y + 0.1), Vector3(x + 0.94, 1.46, y + 0.78), Color("#6a7480"))
+					_cbox(Vector3(x + 0.18, 0.75, y + 0.75), Vector3(x + 0.82, 1.25, y + 0.76), negro)
+					_cbox(Vector3(x + 0.22, 0.79, y + 0.76), Vector3(x + 0.78, 1.21, y + 0.765), Color("#80f0a0"), true)
+					for i in 3:
+						var bc: Color = [Color("#ff5a5a"), Color("#f0c848"), Color("#5ab0ff")][i]
+						_cbox(Vector3(x + 0.25 + i * 0.2, 0.5, y + 0.75), Vector3(x + 0.35 + i * 0.2, 0.6, y + 0.78), bc, true)
 
 func _sprite(t: Texture2D, p: Vector3, anchor: Vector2, sx := 1.0, sy := 1.25, tint := Color.WHITE, flip := false, shadows := true) -> Node3D:
 	var piv := Node3D.new()
@@ -513,7 +933,7 @@ func _cerrar_lotes() -> void:
 	_lotes = {}
 	lotear = false
 
-func _luz(p: Vector3, energy := 1.3, rango := 3.6) -> void:
+func _luz(p: Vector3, energy := 1.3, rango := 3.6, halo := true) -> void:
 	# Antes cada farol tenía una luz real; en el celular cada luz obliga a volver a pintar todo el suelo,
 	# así que ahora la luz va pintada: una mancha cálida en el suelo que se suma a lo que hay debajo.
 	var pool := MeshInstance3D.new()
@@ -532,7 +952,9 @@ func _luz(p: Vector3, energy := 1.3, rango := 3.6) -> void:
 	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pool.position = Vector3(p.x, 0.03, p.z)
 	add_child(pool)
-	# halo que brilla (se suma a lo que hay detrás)
+	# halo que brilla (se suma a lo que hay detrás); bajo techo no: se veía como una mancha flotando
+	if not halo:
+		return
 	var h := MeshInstance3D.new()
 	var qm := QuadMesh.new()
 	qm.size = Vector2(1.3, 1.3)
