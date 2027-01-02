@@ -170,13 +170,26 @@ func build(lay: Dictionary, props_meta: Dictionary) -> void:
 	sprite_sh = load("res://shaders/sprite3d.gdshader")
 	var interior: bool = L.get("interior", false)
 	var cueva: bool = L.get("cueva", false) or L.get("cerrado", false)   # cerrado: grieta de volcán (sin bosque alrededor)
+	_preparar_alturas()
 	_ambiente(interior, cueva)
 	_suelo()
 	_agua()
 	var m := Malla.new()
 	for b in L.buildings:
 		_en_casa = true
-		_casa(m, b)
+		if terrazas():   # cada casa sobre la altura de su terraza
+			var antes := get_child_count()
+			var mc := Malla.new()
+			_casa(mc, b)
+			var a := alt(float(b.x) + float(b.get("door", 2)) + 0.5, float(b.y) + float(b.h) - 0.5)
+			var nodos: Array = []
+			for i in range(antes, get_child_count()):
+				nodos.append(get_child(i))
+			mc.build(self).position.y = a
+			for nd in nodos:
+				(nd as Node3D).position.y += a
+		else:
+			_casa(m, b)
 		_en_casa = false
 	if interior:
 		_paredes(m)
@@ -365,6 +378,11 @@ func _suelo() -> void:
 		fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		return
 	_suelo_vivo(piso, L.get("suelo", "suelo_villa"), Vector2.ONE)
+	if terrazas():
+		var tope := piso.material_override
+		piso.queue_free()
+		_suelo_terrazas(tope)
+		return
 	# pasto de afuera (alrededor del mapa, bajo el bosque)
 	var afuera := _plano("pasto_grande", Vector3(W / 2.0, -0.02, Hh / 2.0 + 2.0), Vector2(W + 60, Hh + 20), Vector2((W + 60) / 8.0, (Hh + 20) / 8.0))
 	_suelo_vivo(afuera, "pasto_grande", Vector2((W + 60) / 8.0, (Hh + 20) / 8.0))
@@ -405,7 +423,8 @@ func _agua() -> void:
 		for x in row.length():
 			if row[x] == "~":
 				agua_mat = agua_mat if agua_mat else ShaderMaterial.new()
-				m.quad(agua_mat, Vector3(x, 0.012, y + 1), Vector3(x + 1, 0.012, y + 1), Vector3(x + 1, 0.012, y), Vector3(x, 0.012, y), Vector2(0, 0), Vector2(1, 1), Vector3.UP)
+				var ya := alt(x + 0.5, y + 0.5) + 0.012
+				m.quad(agua_mat, Vector3(x, ya, y + 1), Vector3(x + 1, ya, y + 1), Vector3(x + 1, ya, y), Vector3(x, ya, y), Vector2(0, 0), Vector2(1, 1), Vector3.UP)
 				n += 1
 	if n == 0:
 		return
@@ -430,8 +449,10 @@ func _bloques(m: Malla) -> void:
 		var tbz := int(floor((float(b[1]) + float(b[3])) * 0.5))
 		var fb := _fila(tbz)
 		if not inter and tbx >= 0 and tbx < fb.length() and fb[tbx] == "=":
-			_escalon(m, float(b[0]), float(b[2]), float(tbz))
+			if not terrazas():
+				_escalon(m, float(b[0]), float(b[2]), float(tbz))
 			continue
+		var ab := alt((float(b[0]) + float(b[2])) * 0.5, float(b[3]) - 0.05)
 		var mt: StandardMaterial3D = mat(b[6])
 		var tint := Color(b[7])
 		if tint != Color.WHITE:
@@ -440,7 +461,150 @@ func _bloques(m: Malla) -> void:
 				_mats[k] = mat(b[6]).duplicate()
 				_mats[k].albedo_color = tint
 			mt = _mats[k]
-		m.box(mt, Vector3(b[0], b[4], b[1]), Vector3(b[2], b[5], b[3]), Vector2(2, 2))
+		m.box(mt, Vector3(b[0], float(b[4]) + ab, b[1]), Vector3(b[2], float(b[5]) + ab, b[3]), Vector2(2, 2))
+
+# ---------------------------------------------------------------- terrazas
+## Desniveles del terreno: cada fila con bordillo («=») separa dos alturas. Al norte de la fila el
+## suelo está ALT más alto; el bordillo es un borde de tierra del que se salta hacia abajo, y las
+## casillas pisables de esa fila (el camino) son una subida que se camina en los dos sentidos.
+## Antes el suelo era plano y el bordillo, una rampita suelta encima.
+const ALT := 0.75
+var _lineas: Array = []   # [fila, tipo por columna: 1 = subida (se camina), 0 = borde]
+var _cam_alt := 0.0
+
+func _preparar_alturas() -> void:
+	_lineas.clear()
+	_cam_alt = 0.0
+	if L.get("interior", false) or L.get("cueva", false) or L.get("cerrado", false):
+		return
+	var libres: String = L.get("libres", ".:f")
+	for y in L.rows.size():
+		var r := String(L.rows[y])
+		if r.count("=") < 3:
+			continue
+		var t := PackedByteArray()
+		t.resize(r.length())
+		for x in r.length():
+			t[x] = 1 if (r[x] != "=" and libres.contains(r[x])) else 0
+		_lineas.append([float(y), t])
+
+func terrazas() -> bool:
+	return not _lineas.is_empty()
+
+## altura del suelo (en unidades 3D) en la casilla (x, z)
+func alt(x: float, z: float) -> float:
+	if _lineas.is_empty():
+		return 0.0
+	var xi := int(floor(x))
+	var h := 0.0
+	for l in _lineas:
+		var f: float = l[0]
+		var t: PackedByteArray = l[1]
+		if xi >= 0 and xi < t.size() and t[xi] == 1:
+			h += clampf((f + 1.75 - z) / 2.0, 0.0, 1.0)   # la subida: de f+1.75 (abajo) a f-0.25 (arriba)
+		elif z < f + 0.75:
+			h += 1.0
+	return h * ALT
+
+func _mats_terraza() -> void:
+	if _mats.has("terraza_tierra"):
+		return
+	var tm: StandardMaterial3D = mat("acantilado").duplicate()
+	tm.albedo_color = Color(0.92, 0.92, 0.9)
+	_mats["terraza_tierra"] = tm
+	var bm: StandardMaterial3D = mat("pasto").duplicate()
+	bm.albedo_color = Color("#5e9440")
+	_mats["terraza_borde"] = bm
+
+## suelo del mapa en terrazas (celdas de 1/4 de casilla), con los frentes de tierra y un labio de
+## pasto en cada borde; y alrededor, el pasto de afuera a la misma altura (bajo el bosque)
+func _suelo_terrazas(tope: Material) -> void:
+	_mats_terraza()
+	var tierra: Material = _mats["terraza_tierra"]
+	var borde: Material = _mats["terraza_borde"]
+	var m := Malla.new()
+	_terreno(m, tope, tierra, borde, 0.0, 0.0, W, Hh, 4, true, 0.0)
+	m.build(self, true)   # los bordes echan su sombra sobre el pasto de abajo
+	# afuera: anillo de celdas de una casilla, con el pasto grande
+	var tmp := MeshInstance3D.new()
+	_suelo_vivo(tmp, "pasto_grande", Vector2.ONE)
+	var mat_f: Material = tmp.material_override
+	tmp.free()
+	var fuera := Malla.new()
+	for caja in [[-30.0, -14.0, W + 30.0, 0.0], [-30.0, Hh, W + 30.0, Hh + 12.0], [-30.0, 0.0, 0.0, Hh], [W, 0.0, W + 30.0, Hh]]:
+		_terreno(fuera, mat_f, tierra, borde, caja[0], caja[1], caja[2], caja[3], 1, false, -0.02)
+	var fi := fuera.build(self, false)
+	fi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+## una zona rectangular del terreno: cara de arriba (uv del mapa o del mundo) y frentes donde cambia la altura
+func _terreno(m: Malla, tope: Material, tierra: Material, borde: Material, ax: float, az: float, bx: float, bz: float, n: int, uv_mapa: bool, dy: float) -> void:
+	var s := 1.0 / n
+	var nx := int(round((bx - ax) * n))
+	var nz := int(round((bz - az) * n))
+	var h0 := PackedFloat32Array()
+	var h1 := PackedFloat32Array()
+	h0.resize(nx * nz)
+	h1.resize(nx * nz)
+	for j in nz:
+		var z0 := az + j * s
+		for i in nx:
+			var xc := ax + (i + 0.5) * s
+			h0[j * nx + i] = alt(xc, z0 + 0.001) + dy
+			h1[j * nx + i] = alt(xc, z0 + s - 0.001) + dy
+	# caras de arriba: tramos de celdas seguidas con la misma altura, en una sola pieza
+	for j in nz:
+		var z0 := az + j * s
+		var z1 := z0 + s
+		var i := 0
+		while i < nx:
+			var k := j * nx + i
+			var i1 := i + 1
+			while i1 < nx and absf(h0[j * nx + i1] - h0[k]) < 0.001 and absf(h1[j * nx + i1] - h1[k]) < 0.001:
+				i1 += 1
+			var x0 := ax + i * s
+			var x1 := ax + i1 * s
+			var u0 := Vector2(x0 / W, z1 / Hh) if uv_mapa else Vector2(x0 / 8.0, z1 / 8.0)
+			var u2 := Vector2(x1 / W, z0 / Hh) if uv_mapa else Vector2(x1 / 8.0, z0 / 8.0)
+			m.quad(tope, Vector3(x0, h1[k], z1), Vector3(x1, h1[k], z1), Vector3(x1, h0[k], z0), Vector3(x0, h0[k], z0), u0, u2)
+			i = i1
+	# frentes: entre una fila de celdas y la siguiente
+	for j in nz - 1:
+		var z := az + (j + 1) * s
+		var i := 0
+		while i < nx:
+			var a := h1[j * nx + i]
+			var b := h0[(j + 1) * nx + i]
+			if absf(a - b) < 0.005:
+				i += 1
+				continue
+			var i1 := i + 1
+			while i1 < nx and absf(h1[j * nx + i1] - a) < 0.001 and absf(h0[(j + 1) * nx + i1] - b) < 0.001:
+				i1 += 1
+			var x0 := ax + i * s
+			var x1 := ax + i1 * s
+			var hi := maxf(a, b)
+			var lo := minf(a, b)
+			var nrm := Vector3(0, 0, 1) if a > b else Vector3(0, 0, -1)
+			m.quad(tierra, Vector3(x0, lo, z), Vector3(x1, lo, z), Vector3(x1, hi - 0.04, z), Vector3(x0, hi - 0.04, z), Vector2(x0 / 2.0, -lo / ALT), Vector2(x1 / 2.0, -(hi - 0.04) / ALT), nrm)
+			if a > b:   # labio de pasto que asoma sobre el frente de tierra
+				m.quad(borde, Vector3(x0, hi - 0.07, z + 0.05), Vector3(x1, hi - 0.07, z + 0.05), Vector3(x1, hi + 0.004, z - 0.08), Vector3(x0, hi + 0.004, z - 0.08), Vector2(x0 / 2.0, 0.0), Vector2(x1 / 2.0, 0.1), Vector3(0, 0.6, 1).normalized())
+			i = i1
+	# costados (los bordes de la subida): entre una columna de celdas y la siguiente
+	for i in nx - 1:
+		var x := ax + (i + 1) * s
+		for j in nz:
+			var k := j * nx + i
+			var l0 := h0[k]
+			var l1 := h1[k]
+			var r0 := h0[k + 1]
+			var r1 := h1[k + 1]
+			if absf(l0 - r0) < 0.005 and absf(l1 - r1) < 0.005:
+				continue
+			var z0 := az + j * s
+			var z1 := z0 + s
+			var nrm := Vector3(1, 0, 0) if l0 + l1 > r0 + r1 else Vector3(-1, 0, 0)
+			m.tri(tierra, Vector3(x, l0, z0), Vector3(x, l1, z1), Vector3(x, r1, z1), Vector2(z0 / 2.0, -l0 / ALT), Vector2(z1 / 2.0, -l1 / ALT), Vector2(z1 / 2.0, -r1 / ALT), nrm)
+			m.tri(tierra, Vector3(x, l0, z0), Vector3(x, r1, z1), Vector3(x, r0, z0), Vector2(z0 / 2.0, -l0 / ALT), Vector2(z1 / 2.0, -r1 / ALT), Vector2(z0 / 2.0, -r0 / ALT), nrm)
 
 ## Escalón de tierra («=»): un borde de pasto un poco alzado con el frente de tierra, como un
 ## relieve del terreno (se baja saltando, no se sube). Antes era una tirita de piedra que parecía muro.
@@ -989,7 +1153,7 @@ func _luz(p: Vector3, energy := 1.3, rango := 3.6, halo := true) -> void:
 	_halos.append([pm, 0.16 * energy, 0.5 * energy])
 	pool.material_override = pm
 	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	pool.position = Vector3(p.x, 0.03, p.z)
+	pool.position = Vector3(p.x, alt(p.x, p.z) + 0.03, p.z)
 	add_child(pool)
 	# halo que brilla (se suma a lo que hay detrás); bajo techo no: se veía como una mancha flotando
 	if not halo:
@@ -1019,7 +1183,7 @@ func _deco() -> void:
 	var pm := Malla.new()
 	for d in L.deco:
 		var k: String = d.k
-		var p := Vector3(d.x, 0, d.y)
+		var p := Vector3(d.x, alt(d.x, d.y), d.y)
 		if d.has("quitar"):
 			var piezas := Malla.new()
 			if k == "roca":
@@ -1111,7 +1275,7 @@ func _roca(m: Malla, p: Vector3, tint: Color, s := 1.0, grieta := false) -> void
 var nodos_rec := {}   # "x,y" -> Node3D con lo recogible
 func nodo_rec(x: int, y: int, k: String, listo: bool) -> void:
 	var g := Node3D.new()
-	g.position = Vector3(x + 0.5, 0, y + 0.5)
+	g.position = Vector3(x + 0.5, alt(x + 0.5, y + 0.5), y + 0.5)
 	add_child(g)
 	var extra := Node3D.new()
 	g.add_child(extra)
@@ -1213,6 +1377,7 @@ func _bosque() -> void:
 	# flores y matas sueltas en el borde sur
 	for i in (40 if villa else 0):
 		var fp := Vector3(rng.randf_range(0, W), 0, rng.randf_range(Hh - 0.6, Hh + 4.5))
+		fp.y = alt(fp.x, fp.z)
 		if absf(fp.x - 15.0) < 1.4:
 			continue
 		_prop("flores" if rng.randf() < 0.6 else "arbusto", fp, rng.randf_range(0.8, 1.2), Color.WHITE, rng.randf() < 0.5, false)
@@ -1234,8 +1399,8 @@ func _bosque() -> void:
 	for i in pts.size():   # cada uno a una profundidad distinta (nunca dos en el mismo plano)
 		pts[i] = pts[i] + Vector3(0, 0, i * 0.0005)
 	for p in pts:
-		var y := 0.0
-		if p.z < -1.0:
+		var y := alt(p.x, p.z)
+		if p.z < -1.0 and villa:
 			y = (-1.0 - p.z) * tan(deg_to_rad(HILL))
 		var far := clampf(-p.z / 20.0, 0.0, 1.0)
 		var tint := Color(1, 1, 1).darkened(rng.randf_range(0.02, 0.16) + far * 0.18)
@@ -1459,10 +1624,11 @@ func _halo() -> MeshInstance3D:
 	return mi
 
 func to3(p: Vector2, h_px := 0.0) -> Vector3:
-	return Vector3(p.x / T.x, h_px / T.x / cos(deg_to_rad(pitch)), p.y / T.y)
+	return Vector3(p.x / T.x, h_px / T.x / cos(deg_to_rad(pitch)) + alt(p.x / T.x, p.y / T.y), p.y / T.y)
 
 func _process(_dt: float) -> void:
 	var ky := 1.0 / cos(deg_to_rad(pitch))
+	_cam_alt = lerpf(_cam_alt, alt(target.x, target.z), clampf(_dt * 5.0, 0.0, 1.0))
 	for r in actores:
 		var a: Actor = r.a
 		var t: Texture2D = a.cur_tex
@@ -1483,11 +1649,17 @@ func _process(_dt: float) -> void:
 		var s := a.px_scale * clampf(a.appear, 0.0, 1.0)
 		r.piv.scale = Vector3(s * a.estira.x, s * ky * a.estira.y, s)
 		var ground := a.position + a.slide + a.empuje
-		r.piv.position = to3(ground, a.hop) + Vector3(0, 0, a.z_bias + r.z)
+		# altura del terreno, suavizada: al saltar un borde baja con una caída corta, en la rampa sube parejo
+		var at := alt(ground.x / T.x, ground.y / T.y)
+		var ant: float = r.get("alt", INF)
+		var ah := at if (a.sin_suavizar or ant == INF or absf(at - ant) > 1.2) else move_toward(ant, at, _dt * (6.0 if at < ant else 3.0))
+		r["alt"] = ah
+		var dalt := ah - at
+		r.piv.position = to3(ground, a.hop) + Vector3(0, dalt, a.z_bias + r.z)
 		# punto de la cabeza en pantalla: el globito y la marca (!/?) van ahí, sin irse de lado con la perspectiva
 		a.cabeza = cam3.unproject_position(r.piv.position + Vector3(0, a.anchor.y / 32.0 * s * ky, 0))
 		var bw := a.shadow_w / 10.0 * clampf(1.0 - a.hop / 80.0, 0.3, 1.0) * clampf(a.appear, 0.0, 1.0)
-		r.blob.position = to3(ground) + Vector3(0, 0.02, 0)
+		r.blob.position = to3(ground) + Vector3(0, 0.02 + dalt, 0)
 		r.blob.scale = Vector3(bw * 0.75, 1, bw * 0.5)
 		if a.aura.a > 0.0:   # halo rojo de los alfas, que late
 			if not r.has("aura"):
@@ -1503,7 +1675,7 @@ func _process(_dt: float) -> void:
 
 # ---------------------------------------------------------------- cámara
 func aim(t2: Vector2, off := Vector2.ZERO) -> void:
-	target = Vector3(t2.x / T.x, 0, t2.y / T.y)
+	target = Vector3(t2.x / T.x, _cam_alt, t2.y / T.y)
 	var p := deg_to_rad(pitch)
 	var look := target + Vector3(0, lift, 0)
 	cam3.position = look + Vector3(0, sin(p), cos(p)) * dist
@@ -1540,7 +1712,9 @@ func pasto_alto(r: Rect2) -> void:
 	while y < r.end.y:
 		var x := r.position.x + 0.15 + rr.randf() * 0.2
 		while x < r.end.x:
-			pts.append(Vector3(x + rr.randf_range(-0.1, 0.1), 0.0, y + rr.randf_range(-0.06, 0.06)))
+			var px: float = x + rr.randf_range(-0.1, 0.1)
+			var pz: float = y + rr.randf_range(-0.06, 0.06)
+			pts.append(Vector3(px, alt(px, pz), pz))
 			x += 0.42
 		y += 0.3
 	mm.instance_count = pts.size()
@@ -1582,7 +1756,9 @@ func _matitas() -> void:
 				continue   # solo sobre pasto (no en caminos, plazas ni arena)
 			var n := int(clampf((ruido.get_noise_2d(x, y) + 0.45) * 5.0, 0.0, 4.0))
 			for k in n:
-				pts.append(Vector3(x + rr.randf_range(0.1, 0.9), 0.0, y + rr.randf_range(0.15, 0.95)))
+				var px: float = x + rr.randf_range(0.1, 0.9)
+				var pz: float = y + rr.randf_range(0.15, 0.95)
+				pts.append(Vector3(px, alt(px, pz), pz))
 	if pts.is_empty():
 		return
 	var mm := MultiMesh.new()

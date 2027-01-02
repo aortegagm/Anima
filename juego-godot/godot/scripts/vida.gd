@@ -928,10 +928,10 @@ func _despejar_zona() -> void:
 			continue
 		var z: Rect2 = R.zona
 		var opciones := [
-			[p.x - z.position.x, Vector2(z.position.x - 0.6, p.y)],
-			[z.end.x - p.x, Vector2(z.end.x + 0.6, p.y)],
-			[p.y - z.position.y, Vector2(p.x, z.position.y - 0.6)],
-			[z.end.y - p.y, Vector2(p.x, z.end.y + 0.6)]]
+			[p.x - z.position.x, Vector2(z.position.x - 1.0, p.y)],
+			[z.end.x - p.x, Vector2(z.end.x + 1.0, p.y)],
+			[p.y - z.position.y, Vector2(p.x, z.position.y - 1.2)],
+			[z.end.y - p.y, Vector2(p.x, z.end.y + 1.4)]]
 		opciones.sort_custom(func(u, v): return u[0] < v[0])
 		var fuera: Vector2 = opciones[0][1]
 		if a.path.size() == 1 and (a.path[0] / Main.T).distance_to(fuera) < 0.3:

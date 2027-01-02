@@ -1035,6 +1035,29 @@ func _hay_borde(q: Vector2) -> bool:
 	return false
 
 ## salto del escalón: un arco corto hacia abajo, polvo al caer; tu ánima salta detrás
+## en las terrazas no se trepa por los costados de una subida ni por un borde (solo por la subida)
+func _no_trepa(a: Vector2, b: Vector2) -> bool:
+	return m.mundo.alt(b.x, b.y) - m.mundo.alt(a.x, a.y) < 0.12
+
+## el combate no queda partido por un desnivel: si cabe, la zona se corre dentro de la terraza donde estás
+func _en_terraza(c: Vector2, p: Vector2) -> Vector2:
+	if not m.mundo.terrazas():
+		return c
+	var z0 := -INF
+	var z1 := INF
+	for l in m.mundo._lineas:
+		var borde: float = float(l[0]) + 0.75
+		if borde <= p.y:
+			z0 = maxf(z0, borde + 1.0)   # una casilla de aire bajo el borde de arriba (la subida)
+		else:
+			z1 = minf(z1, borde - 0.2)
+	z0 = maxf(z0, 0.5)
+	z1 = minf(z1, float(m.L.h) - 0.5)
+	var ry := RY / Main.T.y + 0.4
+	if z1 - z0 < ry * 2.0:
+		return c
+	return Vector2(c.x, clampf(c.y, z0 + ry, z1 - ry))
+
 func _saltar_escalon(p: Vector2, fila: float) -> void:
 	var llega := Vector2(p.x, fila + 1.55)
 	if not _libre(llega):
@@ -1044,13 +1067,21 @@ func _saltar_escalon(p: Vector2, fila: float) -> void:
 	P.face("frente")
 	P.play("caminar", false, 12.0)
 	m.sfx("esquivar", -12.0)
+	# un salto en arco que baja de verdad el desnivel: la altura la lleva el salto, no el terreno
+	var desde := P.position
+	var a0: float = m.mundo.alt(p.x, p.y)
+	var a1: float = m.mundo.alt(llega.x, llega.y)
+	var px_u: float = Main.T.x * cos(deg_to_rad(m.mundo.pitch))   # px de «hop» por unidad 3D de altura
+	P.sin_suavizar = true
 	var tw: Tween = m.create_tween()
-	tw.tween_property(P, "position", llega * Main.T, 0.42).set_trans(Tween.TRANS_LINEAR)
-	var th: Tween = m.create_tween()
-	th.tween_property(P, "hop", 14.0, 0.18).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-	th.tween_property(P, "hop", 0.0, 0.24).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_method(func(t: float):
+		P.position = desde.lerp(llega * Main.T, t)
+		var q := P.position / Main.T
+		var yv := lerpf(a0, a1, t) + 4.0 * 0.3 * t * (1.0 - t)
+		P.hop = maxf(0.0, (yv - m.mundo.alt(q.x, q.y)) * px_u), 0.0, 1.0, 0.46)
 	await tw.finished
 	P.hop = 0.0
+	P.sin_suavizar = false
 	m.sfx("pasto", -12.0)
 	P.estira = Vector2(1.12, 0.88)
 	m.create_tween().tween_property(P, "estira", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -1076,14 +1107,14 @@ func _caminar(dt: float) -> void:
 			v *= 0.0   # quieto mientras apuntas
 		var nx := p + Vector2(v.x, 0)
 		var atascado := not _libre(p, true)
-		if atascado or _libre(nx):
+		if (atascado or _libre(nx)) and _no_trepa(p, nx):
 			p = nx
 		var ny := p + Vector2(0, v.y)
 		# escalón de tierra: caminando hacia abajo contra él, saltas al otro lado
 		if v.y > 0.0 and d.y > 0.5 and _tile(ny + Vector2(0, 0.25)) == "=" and _tile(p) != "=":
 			_saltar_escalon(p, floorf(ny.y + 0.25))
 			return
-		if atascado or _libre(ny, v.y > 0.0):
+		if (atascado or _libre(ny, v.y > 0.0)) and _no_trepa(p, ny):
 			p = ny
 		var antes := P.position / Main.T
 		P.position = p * Main.T
@@ -1701,9 +1732,9 @@ func _apartar_gente(centro: Vector2) -> void:
 			var hx := rx - absf(d.x)
 			var hy := (ry + 0.5) - absf(d.y)
 			if hy < hx:
-				fuera.y = centro.y + signf(d.y if d.y != 0.0 else 1.0) * (ry + 0.9)
+				fuera.y = centro.y + signf(d.y if d.y != 0.0 else 1.0) * (ry + 1.5)
 			else:
-				fuera.x = centro.x + signf(d.x if d.x != 0.0 else 1.0) * (rx + 0.4)
+				fuera.x = centro.x + signf(d.x if d.x != 0.0 else 1.0) * (rx + 0.9)
 			_apartados.append([a, a.position])
 			a.path = [fuera * Main.T]
 			a.speed = 95.0
@@ -1742,9 +1773,9 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	_pos_antes = [P.position, P.view, entrenador.position if entrenador else Vector2.ZERO]
 	_arena_muros = m.L.get("cueva", false) or m.L.get("grieta", false)
 	if entrenador and not (m.L.get("centro_combate") is Array) and not _arena_muros:
-		centro = _centro_entre(P.position / Main.T, entrenador.position / Main.T)
+		centro = _en_terraza(_centro_entre(P.position / Main.T, entrenador.position / Main.T), P.position / Main.T)
 	elif _salvaje_pos != Vector2.INF and not _arena_muros:
-		centro = _centro_entre(P.position / Main.T, _salvaje_pos / Main.T)
+		centro = _en_terraza(_centro_entre(P.position / Main.T, _salvaje_pos / Main.T), P.position / Main.T)
 	m.sfx("reto", -5.0)
 	P.show_emote("!")
 	P.play("reposo")

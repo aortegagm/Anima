@@ -306,7 +306,7 @@ func _process(dt: float) -> void:
 		cam_off = Vector2.ZERO
 	mundo.aim(cam.position, cam_off)
 	_lente(dt)
-	world.transform = mundo.overlay(Vector3(arena_c.x, 0, arena_c.y) if cam_fight else Vector3.INF)
+	world.transform = mundo.overlay(Vector3(arena_c.x, mundo.alt(arena_c.x, arena_c.y), arena_c.y) if cam_fight else Vector3.INF)
 	# ver a través de casas y árboles que tapan a tu personaje (shaders/ver_jug.gdshaderinc)
 	var pj: Actor = A.get("player") if A.has("player") else null
 	if pj and is_instance_valid(pj) and pj.visible:
@@ -393,7 +393,7 @@ func _draw_arena() -> void:
 func _pa(p: Vector2) -> Vector2:
 	if mundo == null or mundo.cam3 == null:
 		return p
-	return world.transform.affine_inverse() * mundo.cam3.unproject_position(Vector3(p.x / T.x, 0, p.y / T.y))
+	return world.transform.affine_inverse() * mundo.cam3.unproject_position(mundo.to3(p))
 
 ## borde cerrado, partido en tramos cortos (la perspectiva curva un poco las rectas largas)
 func _linea_a(esq: Array, col: Color, w: float) -> void:

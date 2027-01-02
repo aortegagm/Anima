@@ -224,7 +224,8 @@ func current_texture() -> Texture2D:
 
 var emote := ""
 var emote_t := 0.0
-var cabeza := Vector2.INF   # en 3D: la cabeza en pantalla (mundo3d.gd la pone cada cuadro)
+var cabeza := Vector2.INF
+var sin_suavizar := false   # mientras salta un borde: la altura la lleva el salto (sin la caída suavizada del terreno)   # en 3D: la cabeza en pantalla (mundo3d.gd la pone cada cuadro)
 
 ## dónde va lo de arriba de la cabeza, en coordenadas de este nodo (x, y del borde de arriba)
 func _sobre_cabeza(extra: float) -> Vector2:
