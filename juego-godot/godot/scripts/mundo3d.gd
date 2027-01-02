@@ -41,7 +41,7 @@ func mat(name: String, cut := false) -> StandardMaterial3D:
 	if not _mats.has(k):
 		var m := StandardMaterial3D.new()
 		m.albedo_texture = tex3(name)
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC if pintado else BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 		m.roughness = 1.0
 		m.metallic_specular = 0.1
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -139,8 +139,10 @@ class Malla:
 		return mi
 
 # ---------------------------------------------------------------- armado
+var pintado := false    # prueba de estilo pintado (Config.pintado())
 func build(lay: Dictionary, props_meta: Dictionary) -> void:
 	L = lay
+	pintado = Config.pintado() and not L.get("interior", false) and not L.get("cueva", false)
 	W = float(L.w)
 	Hh = float(L.h)
 	meta = props_meta
@@ -160,6 +162,8 @@ func build(lay: Dictionary, props_meta: Dictionary) -> void:
 	m.build(self)
 	lotear = true
 	_deco()
+	if pintado:
+		_matas()
 	if not interior and not cueva:
 		_bosque()
 	_cerrar_lotes()
@@ -202,14 +206,18 @@ func _ambiente(interior := false, cueva := false) -> void:
 			e.background_color = Color("#1a0c08")
 			e.fog_light_color = Color("#1a0c08")
 			e.ambient_light_color = Color("#e0b098")
+	if pintado and not interior and not cueva:   # estilo pintado: luz de tarde más cálida y sombras menos frías
+		e.ambient_light_color = Color("#b8c8c0")
+		e.ambient_light_energy = 0.58
+		e.fog_light_color = Color("#cfe0e8")
 	we.environment = e
 	add_child(we)
 	env = e
 	_base = {"bg": e.background_color, "amb": e.ambient_light_color, "ae": e.ambient_light_energy, "fog": e.fog_light_color}
 	var sun := DirectionalLight3D.new()
 	sol = sun
-	sun.light_color = Color("#ffe2bc")             # sol de tarde, cálido
-	sun.light_energy = 0.95 * (0.7 if cueva else 1.0) * (1.0 - float(L.get("oscuro", 0.0)))
+	sun.light_color = Color("#ffe0b0") if pintado else Color("#ffe2bc")             # sol de tarde, cálido
+	sun.light_energy = (0.98 if pintado else 0.95) * (0.7 if cueva else 1.0) * (1.0 - float(L.get("oscuro", 0.0)))
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.2
@@ -294,13 +302,36 @@ func _suelo() -> void:
 		(fuera.material_override as StandardMaterial3D).albedo_color = Color(0.42, 0.36, 0.32)
 		return
 	# pasto de afuera (alrededor del mapa, bajo el bosque)
-	_plano("pasto", Vector3(W / 2.0, -0.02, Hh / 2.0 + 2.0), Vector2(W + 60, Hh + 20), Vector2((W + 60) / 2.0, (Hh + 20) / 2.0))
+	var fuera := _plano("pasto", Vector3(W / 2.0, -0.02, Hh / 2.0 + 2.0), Vector2(W + 60, Hh + 20), Vector2((W + 60) / 2.0, (Hh + 20) / 2.0))
+	if pintado:
+		_suelo_pintado(piso, tex3(L.get("suelo", "suelo_villa")), Vector2(W, Hh))
+		_suelo_pintado(fuera, null, Vector2(W + 60, Hh + 20), Color(0.27, 0.5, 0.22))
 	if not _es_villa():
 		return
 	# la colina del norte: sube detrás del pueblo
 	var hill := _plano("pasto_bosque", Vector3(15, 0, -14), Vector2(90, 30), Vector2(45, 15))
+	if pintado:
+		_suelo_pintado(hill, null, Vector2(90, 30), Color(0.22, 0.42, 0.2))
 	hill.rotation.x = deg_to_rad(HILL)
 	hill.position = Vector3(15, 15.0 * sin(deg_to_rad(HILL)) - 0.05, -1.0 - 15.0 * cos(deg_to_rad(HILL)))
+
+## estilo pintado: el suelo con pinceladas encima (shaders/suelo_pintado.gdshader)
+func _suelo_pintado(mi: MeshInstance3D, base: Texture2D, casillas: Vector2, color := Color(0, 0, 0, 0)) -> void:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/suelo_pintado.gdshader")
+	if base:
+		m.set_shader_parameter("base", base)
+	m.set_shader_parameter("det_pasto", _det("det_pasto"))
+	m.set_shader_parameter("det_tierra", _det("det_tierra"))
+	m.set_shader_parameter("casillas", casillas)
+	m.set_shader_parameter("color_fijo", Color(color.r, color.g, color.b, 1.0) if color.a > 0.0 else Color(0, 0, 0, 0))
+	mi.material_override = m
+
+func _det(k: String) -> Texture2D:
+	var t := tex_pintada(k)
+	if t:
+		_esc.erase(t.get_instance_id())   # se repite: no es un dibujo con tamaño
+	return t
 
 ## Agua («~» en el mapa): una capa animada encima del suelo dibujado (antes quedaba quieta)
 var agua_mat: ShaderMaterial = null
@@ -364,7 +395,7 @@ func _sprite(t: Texture2D, p: Vector3, anchor: Vector2, sx := 1.0, sy := 1.25, t
 	piv.scale = Vector3(sx, sy, sx)
 	var q := MeshInstance3D.new()
 	var qm := QuadMesh.new()
-	var sz := t.get_size()
+	var sz := _tam(t)
 	qm.size = sz / 32.0
 	q.mesh = qm
 	q.position = Vector3((sz.x / 2 - anchor.x) / 32.0, (anchor.y - sz.y / 2) / 32.0, 0)
@@ -377,25 +408,73 @@ func _sprite(t: Texture2D, p: Vector3, anchor: Vector2, sx := 1.0, sy := 1.25, t
 	return piv
 
 func prop_tex(k: String) -> Texture2D:
+	if pintado:
+		var tp := tex_pintada(k)
+		if tp:
+			return tp
 	return Arte.tex("res://arte/props/%s.png" % k)
+
+## pinturas de arte/pintado (tools/pintado.py), con mipmaps para que de lejos no titilen
+var _esc := {}   # id de la textura -> cuántas veces más grande que el pixel art
+func tex_pintada(k: String) -> Texture2D:
+	var path := "res://arte/pintado/%s.png" % k
+	if not _tex.has(path):
+		var t0 := Arte.tex(path)
+		var t: Texture2D = null
+		if t0:
+			var img := t0.get_image()
+			if img.is_compressed():
+				img.decompress()
+			img.generate_mipmaps()
+			t = ImageTexture.create_from_image(img)
+			_esc[t.get_instance_id()] = 4.0
+		_tex[path] = t
+	return _tex[path]
+
+func _tam(t: Texture2D) -> Vector2:
+	return t.get_size() / float(_esc.get(t.get_instance_id(), 1.0))
 
 func _prop(k: String, p: Vector3, s := 1.0, tint := Color.WHITE, flip := false, shadows := true) -> Node3D:
 	var an: Array = meta[k].anchor
+	var t := prop_tex(k)
+	if pintado and k == "arbol2" and rng.randf() < 0.3:   # algunos árboles en flor (mismo tamaño que arbol2)
+		t = prop_tex("arbol_flor")
 	if lotear:   # al armar el mapa: se juntan y se dibujan todos los iguales de una vez
-		_lote(prop_tex(k), p, Vector2(an[0], an[1]), s, 1.25 * s, tint, flip, shadows)
+		_lote(t, p, Vector2(an[0], an[1]), s, 1.25 * s, tint, flip, shadows)
 		return null
-	return _sprite(prop_tex(k), p, Vector2(an[0], an[1]), s, 1.25 * s, tint, flip, shadows)
+	return _sprite(t, p, Vector2(an[0], an[1]), s, 1.25 * s, tint, flip, shadows)
+
+## estilo pintado: matas de pasto (y algunas con flores) sobre el pasto, meciéndose con el viento
+func _matas() -> void:
+	var tm := tex_pintada("mata")
+	var tf := tex_pintada("mata_flor")
+	if tm == null or tf == null:
+		return
+	var rr := RandomNumberGenerator.new()
+	rr.seed = 5
+	for y in L.rows.size():
+		var row := String(L.rows[y])
+		for x in row.length():
+			var ch := row[x]
+			if ch != "." and ch != "f":
+				continue
+			var n := rr.randi_range(1, 3)
+			for i in n:
+				var p := Vector3(x + rr.randf_range(0.1, 0.9), 0, y + rr.randf_range(0.15, 0.95))
+				var flor := rr.randf() < (0.6 if ch == "f" else 0.12)
+				var s := rr.randf_range(0.75, 1.2)
+				_lote(tf if flor else tm, p, Vector2(8, 12), s, s * 1.25, Color(0.82, 0.86, 0.78).darkened(rr.randf_range(0.0, 0.15)), rr.randf() < 0.5, false, 0.05)
 
 # ---------------------------------------------------------------- dibujos en lote
 ## Cada árbol, arbusto o flor suelto era una pieza aparte que la tarjeta gráfica dibujaba por separado
 ## (en Villa Musgo, unas 700 por cuadro). Ahora los que usan el mismo dibujo van juntos en una sola.
 var lotear := false
 var _lotes := {}
-func _lote(t: Texture2D, p: Vector3, anchor: Vector2, sx: float, sy: float, tint: Color, flip: bool, shadows: bool) -> void:
-	var key := "%d_%s" % [t.get_instance_id(), shadows]
+func _lote(t: Texture2D, p: Vector3, anchor: Vector2, sx: float, sy: float, tint: Color, flip: bool, shadows: bool, viento := 0.0) -> void:
+	var key := "%d_%s_%s" % [t.get_instance_id(), shadows, viento]
 	if not _lotes.has(key):
-		_lotes[key] = {"t": t, "an": anchor, "sh": shadows, "xf": [], "c": []}
-	var sz := t.get_size()
+		_lotes[key] = {"t": t, "an": anchor, "sh": shadows, "xf": [], "c": [], "v": viento}
+	var sz := _tam(t)
 	var off := Vector3((sz.x / 2 - anchor.x) / 32.0, (anchor.y - sz.y / 2) / 32.0, 0)
 	if flip:
 		off.x = -off.x
@@ -404,13 +483,14 @@ func _lote(t: Texture2D, p: Vector3, anchor: Vector2, sx: float, sy: float, tint
 
 func _cerrar_lotes() -> void:
 	var sh: Shader = load("res://shaders/sprite3d_lote.gdshader")
+	var sh_p: Shader = load("res://shaders/sprite3d_pintado.gdshader")
 	for key in _lotes:
 		var lt: Dictionary = _lotes[key]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
 		var qm := QuadMesh.new()
-		qm.size = (lt.t as Texture2D).get_size() / 32.0
+		qm.size = _tam(lt.t) / 32.0
 		mm.mesh = qm
 		mm.instance_count = lt.xf.size()
 		for i in lt.xf.size():
@@ -419,8 +499,11 @@ func _cerrar_lotes() -> void:
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
 		var m := ShaderMaterial.new()
-		m.shader = sh
+		var es_pintura := _esc.has((lt.t as Texture2D).get_instance_id())
+		m.shader = sh_p if es_pintura else sh
 		m.set_shader_parameter("tex", lt.t)
+		if es_pintura:
+			m.set_shader_parameter("viento", lt.v)
 		mi.material_override = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if lt.sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
@@ -976,11 +1059,15 @@ func overlay() -> Transform2D:
 ## (MultiMesh), así no suman llamadas de dibujo.
 func pasto_alto(r: Rect2) -> void:
 	var t := Arte.tex("res://arte/tex3d/hierba_alta.png")
+	if pintado and tex_pintada("hierba_alta"):
+		t = tex_pintada("hierba_alta")
 	var qm := QuadMesh.new()
-	qm.size = t.get_size() / 32.0 * 0.8
+	qm.size = _tam(t) / 32.0 * 0.8
 	qm.center_offset = Vector3(0, qm.size.y / 2.0, 0)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var pintura := _esc.has(t.get_instance_id())
+	mm.use_custom_data = pintura   # el sombreador pintado lee el tinte de cada copia
 	mm.mesh = qm
 	var pts: Array = []
 	var rr := RandomNumberGenerator.new()
@@ -996,8 +1083,16 @@ func pasto_alto(r: Rect2) -> void:
 	for i in pts.size():
 		var s := rr.randf_range(0.85, 1.15)
 		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(s * (1.0 if rr.randf() < 0.5 else -1.0), s * 1.25, s)), pts[i]))
+		if pintura:
+			mm.set_instance_custom_data(i, Color(1, 1, 1, 0))
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	mi.material_override = sprite_mat(t, Color.WHITE, false)
+	if pintura:   # pintado: con viento
+		var pm := ShaderMaterial.new()
+		pm.shader = load("res://shaders/sprite3d_pintado.gdshader")
+		pm.set_shader_parameter("tex", t)
+		pm.set_shader_parameter("viento", 0.06)
+		mi.material_override = pm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
