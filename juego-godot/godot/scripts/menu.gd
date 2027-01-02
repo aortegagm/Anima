@@ -107,6 +107,9 @@ static func _cargar() -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
+	if _maq and pant != "mapa":   # la maqueta solo existe mientras se mira el mapa
+		_maq.queue_free()
+		_maq = null
 	_aviso_t = maxf(0.0, _aviso_t - dt)
 	queue_redraw()
 
@@ -1361,107 +1364,51 @@ func _casita(x: float, y: float, techo: Color, seen: bool) -> void:
 	P([[x - 4, y - 1], [x + 4, y - 1], [x + 2, y - 3], [x - 2, y - 3]], techo)
 	R(x - 2, y - 3, 3, 1, techo.lightened(0.35))
 
+var _maq: Maqueta = null
+
 func _mapa() -> void:
 	var D: Dictionary = Region.D
 	var aqui := Region.de(j.mapa)
 	if _msel == "" or not D.nodes.has(_msel):
 		_msel = aqui if aqui != "" else "pueblo_alba"
-	# el dibujo de la región (tools/mapa_region.py); encima, lo que cambia según tu avance
+	# la maqueta en 3D (maqueta.gd); encima, los nombres de los lugares y los cuadros
+	if _maq == null:
+		_maq = Maqueta.new(j)
+		add_child(_maq)
+	_maq.sel = _msel
+	_maq.aqui = aqui
 	_ox = 0.0
-	I(tex("mapa_region"), 0, 0, 426, 240)
-	for i in 26:   # brillos del mar que van y vienen
-		var f := sin(_t * 1.6 + i * 2.3)
-		if f > 0.55:
-			var wx := fmod(i * 71.0 + _t * 3.0, 426.0)
-			var wy := float((i * 43) % 240)
-			if wx < 60 or wx > 360 or wy > 205 or wy < 12:
-				R(wx, wy, 3, 1, Color(0.85, 0.95, 1, (f - 0.55) * 1.6))
-	var glow := Constelacion.glow()
-	for i in 3:   # sombras de nubes que cruzan despacio
-		var cx := fmod(_t * (5.0 + i * 2.0) + i * 160.0, 560.0) - 70.0
-		I(glow, cx - 50, 40 + i * 60 - 30, 100, 60, Color(0.05, 0.08, 0.2, 0.13))
-	_ox = 53.0
+	var r := _a_borde(Rect2(0, 0, 426 * S, 240 * S))   # en pantallas más anchas llena todo el ancho
+	var tam := Vector2i(int(r.size.x / r.size.y * 720.0), 720)
+	if _maq.size != tam:
+		_maq.size = tam
+	draw_texture_rect(_maq.get_texture(), r, false)
 	var V: Dictionary = j.visitados
-	var ch1: bool = j.flags.get("chapter1_done", false)
-	var lineas_c := []
-	for l in D.links:   # caminos: borde oscuro y tierra clara; punteados si no los conoces
-		if not (D.nodes.has(l[0]) and D.nodes.has(l[1])) or not Region.visible(j, l[0]) or not Region.visible(j, l[1]):
-			continue
-		var A: Dictionary = D.nodes[l[0]]
-		var B: Dictionary = D.nodes[l[1]]
-		var pa := Vector2((_ox + A.x) * S, A.y * S)
-		var pb := Vector2((_ox + B.x) * S, B.y * S)
-		if V.has(l[0]) or V.has(l[1]):
-			draw_line(pa, pb, Color("#5a4428"), 3.2 * S / 2.0)
-			lineas_c.append([pa, pb])
-		else:
-			var n := int(pa.distance_to(pb) / (4.0 * S))
-			for q in n:
-				if q % 2 == 0:
-					draw_line(pa.lerp(pb, float(q) / n), pa.lerp(pb, float(q + 1) / n), Color(0.95, 0.9, 0.75, 0.7), 1.2 * S / 2.0)
-	for lc in lineas_c:
-		draw_line(lc[0], lc[1], Color("#f4e2a8"), 1.6 * S / 2.0)
-	if not ch1:   # lo que falta por descubrir, tapado de niebla (dos capas que se mueven distinto)
-		var nubes := []
-		for id in D.nodes:
-			if not Region.visible(j, id):
-				nubes.append([D.nodes[id].x, D.nodes[id].y, 30.0])
-		for b in D.geo.BIOMES:
-			if b.k in ["volcano", "dusk"]:
-				nubes.append([b.x, b.y, b.r * 1.3 + 8.0])
-		for capa in 2:
-			for i in nubes.size():
-				var nb: Array = nubes[i]
-				var r: float = nb[2]
-				var o := Vector2(sin(_t * (0.3 + capa * 0.2) + i * 1.3) * 5.0, cos(_t * 0.25 + i + capa) * 3.0)
-				I(nube(), nb[0] - r + o.x, nb[1] - r * 0.75 + o.y, r * 2, r * 1.5, Color(0.88, 0.9, 0.97, 0.8 if capa == 0 else 0.45))
-	for id in D.nodes:   # lugares
+	for id in D.nodes:   # nombres y zonas para tocar
 		if not Region.visible(j, id):
 			continue
 		var nd: Dictionary = D.nodes[id]
+		var q := _maq.en_pantalla(id)
+		if q.x < 0.0:
+			continue
+		var x := (r.position.x + q.x * r.size.x) / S
+		var y := (r.position.y + q.y * r.size.y) / S
 		var seen: bool = V.has(id)
-		var x: float = nd.x
-		var y: float = nd.y
-		match nd.kind:
-			"town":
-				var techo := Color(D.geo.ROOFS.get(id, "#e85848")) if seen else Color("#8a8098")
-				R(x - 7, y + 3, 15, 2, Color(0, 0, 0, 0.28))
-				_casita(x - 3, y - 1, techo.darkened(0.15), seen)
-				_casita(x + 3, y + 1, techo, seen)
-			"cave":
-				P([[x - 7, y + 4], [x - 4, y - 4], [x + 1, y - 6], [x + 6, y - 2], [x + 7, y + 4]], "#2a2230")
-				P([[x - 6, y + 3], [x - 3, y - 3], [x + 1, y - 5], [x + 5, y - 2], [x + 6, y + 3]], "#8a7a6a" if seen else "#7a7488")
-				P([[x - 3, y + 3], [x - 2, y - 1], [x + 2, y - 1], [x + 3, y + 3]], "#140e18")
-			"tower":
-				R(x - 4, y + 4, 9, 2, Color(0, 0, 0, 0.28))
-				R(x - 3, y - 6, 6, 11, "#1e1628")
-				R(x - 2, y - 5, 4, 10, "#6a4a90" if seen else "#7a7488")
-				P([[x - 4, y - 6], [x, y - 13], [x + 4, y - 6]], "#1e1628")
-				P([[x - 3, y - 7], [x, y - 12], [x + 3, y - 7]], "#9a6ac0" if seen else "#8a8098")
-				R(x - 1, y - 3, 2, 2, "#ffe080" if int(_t * 2.0) % 2 == 0 else "#c0a040")
-			"forest":
-				C(x, y, 4, "#1e4a24")
-				C(x, y, 3, "#5ab048" if seen else "#8a9a8a")
-			_:
-				C(x, y, 3, "#2a2236")
-				C(x, y, 2, "#f8d048" if seen else "#c8c0a0")
 		var idd: String = id
-		Z(x - 10, y - 10, 20, 20, func():
+		Z(x - 11, y - 14, 22, 22, func():
+			if _msel == idd and D.nodes[idd].kind == "town":
+				_viajar()
+				return
 			_msel = idd
 			_blip())
-	var sn: Dictionary = D.nodes[_msel]   # el lugar elegido: anillo dorado que late
-	var rr := 9.0 + sin(_t * 5.0) * 1.2
-	draw_arc(Vector2((_ox + sn.x) * S, sn.y * S), (rr + 0.6) * S, 0, TAU, 40, Color("#2a2236"), 1.4 * S)
-	draw_arc(Vector2((_ox + sn.x) * S, sn.y * S), rr * S, 0, TAU, 40, Color("#ffd048"), 0.9 * S)
-	if aqui != "" and D.nodes.has(aqui):   # tú estás aquí: alfiler rojo que rebota
-		var h: Dictionary = D.nodes[aqui]
-		var bob := absf(sin(_t * 4.0)) * -3.0
-		R(h.x - 2, h.y - 2, 5, 1, Color(0, 0, 0, 0.3))
-		P([[h.x, h.y - 5 + bob], [h.x - 3, h.y - 11 + bob], [h.x + 3, h.y - 11 + bob]], "#2a1018")
-		C(h.x, h.y - 12 + bob, 4, "#2a1018")
-		C(h.x, h.y - 12 + bob, 3, "#ff4848")
-		C(h.x - 1, h.y - 13 + bob, 1, "#ffb0a0")
-		P([[h.x, h.y - 6 + bob], [h.x - 2, h.y - 10 + bob], [h.x + 2, h.y - 10 + bob]], "#ff4848")
+		if not (nd.kind == "town" or (seen and nd.kind != "route")) and id != _msel:
+			continue
+		var nom: String = Arte.json("res://datos/mapas/%s.json" % id).get("nombre", id) if seen else "???"
+		var w := ancho(nom)
+		var es: bool = id == _msel
+		R(x - w / 2.0 - 3, y + 7, w + 6, 12, Color(0.07, 0.05, 0.11, 0.9 if es else 0.62))
+		T(nom, x, y + 9, "#ffe080" if es else ("#ffffff" if nd.kind == "town" else "#e8e0c8"), 1)
+	_ox = 53.0
 	# cuadro con el lugar elegido
 	var sel: Dictionary = D.nodes[_msel]
 	var nom: String = Arte.json("res://datos/mapas/%s.json" % _msel).get("nombre", _msel)
@@ -1474,17 +1421,19 @@ func _mapa() -> void:
 	for li in dl.size():
 		T(dl[li], 10, 252 - bh + li * 11, "#d8d0e8")
 	if sel.kind == "town":
-		boton("VIAJAR", 258, 212, 58, 18, func():
-			var porq := Region.por_que_no(j, _msel)
-			if porq != "":
-				_avisar(porq)
-				_blip()
-				return
-			j._tras_menu = "viajar:" + _msel
-			_cerrar())
+		boton("VIAJAR", 258, 212, 58, 18, func(): _viajar())
 	_ox = 0.0
 	boton("VOLVER", 362, 1, 60, 18, func(): _atras())
 	_ox = 53.0
+
+func _viajar() -> void:
+	var porq := Region.por_que_no(j, _msel)
+	if porq != "":
+		_avisar(porq)
+		_blip()
+		return
+	j._tras_menu = "viajar:" + _msel
+	_cerrar()
 
 # ---------------------------------------------------------------- códice
 var _csel := 0

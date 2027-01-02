@@ -3567,6 +3567,21 @@ func _bot() -> void:
 		await m.wait(3.0)
 		m.get_tree().quit()
 		return
+	if OS.get_environment("BOT") == "mapa":   # prueba: la maqueta del mapa de la región
+		for id in ["pueblo_alba", "ruta1", "villa_musgo", "ruta2", "bosque", "ciudad_roca", "puerto_marea"]:
+			visitados[id] = true
+		if OS.get_environment("CAP2") != "":
+			flags["chapter1_done"] = true
+		_abrir_menu()
+		await m.wait(0.6)
+		_menu._elegir_pausa("mapa")
+		await m.wait(3.0)
+		_menu._msel = "ciudad_roca"
+		await m.wait(2.5)
+		_menu._msel = "puerto_marea"
+		await m.wait(2.5)
+		m.get_tree().quit()
+		return
 	if OS.get_environment("BOT") == "captura":   # prueba: modo captura con la esfera en arco
 		flags["got_starter"] = true
 		mochila["esfera"] = 5
