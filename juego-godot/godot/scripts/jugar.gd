@@ -728,7 +728,7 @@ func _vigilar() -> void:
 		var dv: Vector2 = dirs.get(a.view, Vector2(0, 1))
 		var rel := p - gp
 		var lejos := rel.dot(dv)
-		if lejos > 0.3 and lejos <= float(g.entrenador.ve) + 0.5 and absf(rel.cross(dv)) < 0.6:
+		if lejos > 0.3 and lejos <= float(g.entrenador.ve) + 0.5 and absf(rel.cross(dv)) < 0.6 and misma_altura(p, gp):
 			_retado(g, a)
 			return
 
@@ -1039,24 +1039,34 @@ func _hay_borde(q: Vector2) -> bool:
 func _no_trepa(a: Vector2, b: Vector2) -> bool:
 	return m.mundo.alt(b.x, b.y) - m.mundo.alt(a.x, a.y) < 0.12
 
-## el combate no queda partido por un desnivel: si cabe, la zona se corre dentro de la terraza donde estás
+## el combate nunca queda partido por un desnivel: la zona se arma dentro de una sola terraza
+## (la tuya; si no cabe, la de abajo, a la que se baja saltando; si tampoco, la de arriba)
 func _en_terraza(c: Vector2, p: Vector2) -> Vector2:
 	if not m.mundo.terrazas():
 		return c
-	var z0 := -INF
-	var z1 := INF
+	var bordes: Array = [-INF]
 	for l in m.mundo._lineas:
-		var borde: float = float(l[0]) + 0.75
-		if borde <= p.y:
-			z0 = maxf(z0, borde + 1.0)   # una casilla de aire bajo el borde de arriba (la subida)
-		else:
-			z1 = minf(z1, borde - 0.2)
-	z0 = maxf(z0, 0.5)
-	z1 = minf(z1, float(m.L.h) - 0.5)
-	var ry := RY / Main.T.y + 0.4
-	if z1 - z0 < ry * 2.0:
-		return c
-	return Vector2(c.x, clampf(c.y, z0 + ry, z1 - ry))
+		bordes.append(float(l[0]) + 0.75)   # donde está la pared de cada escalón
+	bordes.append(INF)
+	bordes.sort()
+	var ry := RY / Main.T.y + 0.15
+	var my := RY / Main.T.y
+	var yo := 0
+	for i in bordes.size() - 1:
+		if p.y >= bordes[i] and p.y < bordes[i + 1]:
+			yo = i
+	for i in [yo, yo + 1, yo - 1]:
+		if i < 0 or i >= bordes.size() - 1:
+			continue
+		var lo: float = maxf(float(bordes[i]) + 0.15 + ry, my + 0.5)
+		var hi: float = minf(float(bordes[i + 1]) - 0.15 - ry, float(m.L.h) - my - 0.5)
+		if lo <= hi:
+			return Vector2(c.x, clampf(c.y, lo, hi))
+	return c
+
+## misma terraza (los entrenadores no te ven ni te alcanzan a través de un desnivel)
+func misma_altura(a: Vector2, b: Vector2) -> bool:
+	return absf(m.mundo.alt(a.x, a.y) - m.mundo.alt(b.x, b.y)) < 0.1
 
 func _saltar_escalon(p: Vector2, fila: float) -> void:
 	var llega := Vector2(p.x, fila + 1.55)
@@ -1727,14 +1737,20 @@ func _apartar_gente(centro: Vector2) -> void:
 			continue
 		var d := a.position / Main.T - centro
 		if absf(d.x) < rx and d.y > -ry - 0.5 and d.y < ry + 0.5:
-			# sale caminando de la zona por el lado más cercano (antes desaparecía)
-			var fuera := a.position / Main.T
-			var hx := rx - absf(d.x)
-			var hy := (ry + 0.5) - absf(d.y)
-			if hy < hx:
-				fuera.y = centro.y + signf(d.y if d.y != 0.0 else 1.0) * (ry + 1.5)
-			else:
-				fuera.x = centro.x + signf(d.x if d.x != 0.0 else 1.0) * (rx + 0.9)
+			# sale caminando de la zona por el lado más cercano que quede en su misma terraza
+			# (nunca trepa ni cruza un escalón)
+			var aqui := a.position / Main.T
+			var salidas := [
+				[rx - d.x, Vector2(centro.x + rx + 0.9, aqui.y)],
+				[rx + d.x, Vector2(centro.x - rx - 0.9, aqui.y)],
+				[(ry + 0.5) - d.y, Vector2(aqui.x, centro.y + ry + 1.5)],
+				[(ry + 0.5) + d.y, Vector2(aqui.x, centro.y - ry - 1.5)]]
+			salidas.sort_custom(func(u, v): return u[0] < v[0])
+			var fuera: Vector2 = salidas[0][1]
+			for q in salidas:
+				if misma_altura(aqui, q[1]):
+					fuera = q[1]
+					break
 			_apartados.append([a, a.position])
 			a.path = [fuera * Main.T]
 			a.speed = 95.0

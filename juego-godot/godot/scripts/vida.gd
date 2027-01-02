@@ -373,6 +373,7 @@ func combate_inicio(c: Vector2, rx: float, ry: float, rival: Actor) -> void:
 	en_combate = true
 	_pelea_c = c
 	R.zona = Rect2(c - Vector2(rx, ry), Vector2(rx, ry) * 2.0)
+	m.zona_combate = R.zona
 	m.ui.callar()
 	_fin_duelo(false)
 	for cv in conv.duplicate():
@@ -478,6 +479,7 @@ func combate_fin() -> void:
 		return
 	en_combate = false
 	R.zona = Rect2()
+	m.zona_combate = Rect2()
 	for w in publico:
 		if w.has("s"):
 			w.s.ocupado = false
@@ -934,6 +936,10 @@ func _despejar_zona() -> void:
 			[z.end.y - p.y, Vector2(p.x, z.end.y + 1.4)]]
 		opciones.sort_custom(func(u, v): return u[0] < v[0])
 		var fuera: Vector2 = opciones[0][1]
+		for o in opciones:   # por un lado que quede en su misma terraza (sin trepar un escalón)
+			if absf(m.mundo.alt(o[1].x, o[1].y) - m.mundo.alt(p.x, p.y)) < 0.1:
+				fuera = o[1]
+				break
 		if a.path.size() == 1 and (a.path[0] / Main.T).distance_to(fuera) < 0.3:
 			continue
 		a.path = [fuera * Main.T]

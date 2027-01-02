@@ -534,11 +534,19 @@ func director() -> void:
 	await ui.close_dialog()
 	await battle()
 
+var zona_combate := Rect2()   # en casillas; mientras hay un combate en el mapa, nadie entra
+
 func _wander(a: Actor, pts: Array, spd: float) -> void:
 	a.set_meta("wander", true)
 	var i := 0
 	while a.get_meta("wander", false):
-		await a.walk([pts[i % pts.size()]], spd)
+		var q: Vector2 = pts[i % pts.size()]
+		# su paseo no cruza el campo de combate: espera a que termine
+		while zona_combate.has_area() and (zona_combate.has_point(q / T) or zona_combate.has_point((a.position + q) / 2.0 / T)) and a.get_meta("wander", false):
+			if a.path.is_empty():
+				a.action = "reposo"
+			await wait(0.5)
+		await a.walk([q], spd)
 		if not a.get_meta("wander", false):
 			break
 		await wait(rng.randf_range(0.4, 1.6))
