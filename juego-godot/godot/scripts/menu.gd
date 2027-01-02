@@ -1592,11 +1592,17 @@ func _gear() -> void:
 		var y: float = 25.0 + i * 23
 		var it = j.gear.eq.get(sl.k)
 		caja(6, y, 150, 21, "light" if _gsel != i else "dark")
-		T(sl.name, 11, y + 1.5, "#8a7a9a" if _gsel != i else "#c8b8e8")
+		# una sola línea (antes dos, apretadas contra el borde): ranura a la izquierda, pieza a la derecha
+		T(sl.name, 11, y + 6, "#6a5a7a" if _gsel != i else "#c8b8e8")
+		var izq := 11.0 + ancho(sl.name) + 8.0
 		if it:
-			T(Botin.nombre(it), 11, y + 11, Botin.color(it).darkened(0.35) if _gsel != i else Botin.color(it))
+			var nom := Botin.nombre(it)
+			while nom.length() > 3 and ancho(nom) > 151.0 - izq:
+				nom = nom.substr(0, nom.length() - 2) + "…"
+				nom = nom.replace("……", "…")
+			T(nom, 151, y + 6, Botin.color(it).darkened(0.35) if _gsel != i else Botin.color(it), 2)
 		else:
-			T("vacío", 11, y + 11, "#b0a8c0")
+			T("vacío", 151, y + 6, "#b0a8c0", 2)
 		var ii: int = i
 		Z(6, y, 150, 21, func():
 			_blip()

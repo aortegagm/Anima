@@ -4487,6 +4487,10 @@ func _bot_pantallas() -> void:
 		for i in 4:
 			gear.bolsa.append(Botin.al_azar(20 + i * 3, 0.5, i, int(gear.sig) + i))
 		gear.sig = int(gear.sig) + 4
+	if gear.eq.is_empty():   # una pieza puesta, para ver cómo se muestra
+		var pz: Dictionary = gear.bolsa[1]
+		gear.eq[pz.slot] = pz
+		gear.bolsa.remove_at(1)
 	await m.wait(1.5)
 	var pants := ["pausa", "equipo", "ficha", "mochila", "gear", "misiones", "codice", "mapa", "tarjeta"]
 	for p in pants:
