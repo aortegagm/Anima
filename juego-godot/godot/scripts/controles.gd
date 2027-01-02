@@ -19,6 +19,10 @@ var puede_duo := false           # hay otra ánima sana en el equipo y quedan us
 var puede_huir := false          # solo contra salvajes
 var carga_i := -1                # ataque que se está cargando (mantener apretado)
 var carga_k := 0.0               # 0..1 cuánto lleva cargado
+var esferas := 0                 # en modo captura: cuántas quedan
+var fauna := false               # en el mapa hay ánimas salvajes a la vista: sigilo, esfera y cebo
+var sigilo := false
+var cebos := 0
 var bot := false                 # jugador automático (para grabar el video): no lee el teclado
 var corriendo := false           # B apretado (o Mayús / X): corre
 var correr_bot := false          # el jugador automático corre
@@ -45,10 +49,19 @@ func _botones() -> Array:
 		# A y B como en el juego en JavaScript: A (verde) habla, B (rojo) corre mientras lo apretás
 		out.append(["a", Vector2(W - 190, H - 210), 95.0, "Hablar" if hablar_visible else "", Color(0.35, 0.75, 0.38), 0.0])
 		out.append(["b", Vector2(W - 410, H - 140), 72.0, "Correr", Color(0.88, 0.38, 0.38), 0.0])
+		if fauna:
+			out.append(["sigilo", Vector2(W - 120, 290), 52.0, "Sigilo", Color(0.55, 0.9, 0.6) if sigilo else Color(0.55, 0.6, 0.7), 0.0])
+			if esferas > 0:
+				out.append(["esfera_campo", Vector2(W - 330, H - 330), 60.0, "Esfera", Color(1.0, 0.5, 0.45), 0.0])
+			if cebos > 0:
+				out.append(["cebo", Vector2(W - 120, 440), 48.0, "Cebo", Color(1.0, 0.55, 0.75), 0.0])
 	elif modo == "dialogo":
 		# más arriba: abajo está el recuadro del texto
 		out.append(["a", Vector2(W - 170, H - 470), 90.0, "Seguir", Color(0.35, 0.75, 0.38), 0.0])
 		out.append(["b", Vector2(W - 370, H - 420), 70.0, "Seguir", Color(0.88, 0.38, 0.38), 0.0])
+	elif modo == "captura":   # mueves al entrenador; mantén «Lanzar» para apuntar y suelta para tirar
+		out.append(["lanzar", Vector2(W - 200, H - 190), 92.0, "Lanzar (%d)" % esferas, Color(1.0, 0.5, 0.45), 0.0])
+		out.append(["volver", Vector2(W - 420, H - 130), 66.0, "Volver", Color(0.75, 0.85, 1.0), 0.0])
 	elif modo == "combate":
 		var pos := [Vector2(W - 200, H - 190), Vector2(W - 400, H - 130), Vector2(W - 330, H - 330), Vector2(W - 150, H - 400)]
 		for i in mini(4, ataques.size()):
@@ -93,7 +106,7 @@ func _input(ev: InputEvent) -> void:
 		else:
 			var solto: String = _toques.get(ev.index, "")
 			_toques.erase(ev.index)
-			if solto.begins_with("atq"):   # soltar el ataque: sale (cargado si lo mantuviste)
+			if solto.begins_with("atq") or solto == "lanzar" or solto == "esfera_campo":   # soltar el ataque: sale (cargado si lo mantuviste)
 				boton.emit(solto + "_fin")
 			if ev.index == _joy_id:
 				_joy_id = -1
@@ -112,6 +125,19 @@ func _input(ev: InputEvent) -> void:
 		if Time.get_ticks_msec() - _toque_ms > 600:   # con el mouse (en el celular ya llegó el toque)
 			if not (tocar_en.is_valid() and tocar_en.call(ev.position)):
 				boton.emit("a")
+	elif ev is InputEventKey and modo == "mundo" and not ev.echo and ev.keycode == KEY_F:
+		boton.emit("esfera_campo" if ev.pressed else "esfera_campo_fin")
+	elif ev is InputEventKey and ev.pressed and not ev.echo and modo == "mundo" and ev.keycode in [KEY_C, KEY_V]:
+		boton.emit("sigilo" if ev.keycode == KEY_C else "cebo")
+	elif ev is InputEventKey and not ev.pressed and modo == "captura":
+		if ev.keycode == KEY_SPACE or ev.keycode == KEY_J:
+			boton.emit("lanzar_fin")
+	elif ev is InputEventKey and ev.pressed and not ev.echo and modo == "captura":
+		match ev.keycode:
+			KEY_SPACE, KEY_J:
+				boton.emit("lanzar")
+			KEY_C, KEY_Q, KEY_X, KEY_ESCAPE:
+				boton.emit("volver")
 	elif ev is InputEventKey and not ev.pressed and modo == "combate":
 		var suelta := {KEY_J: 0, KEY_1: 0, KEY_K: 1, KEY_2: 1, KEY_L: 2, KEY_3: 2, KEY_I: 3, KEY_4: 3}
 		if suelta.has(ev.keycode):

@@ -11,6 +11,8 @@ var comp: Actor               # tu ánima, que te sigue
 var inicial := "tofu"
 var estado := "mundo"         # mundo, dialogo, combate, trans
 var _con_carga := OS.get_environment("BOT") == ""   # el jugador automático ataca al tiro, sin cargar
+var _captura := false         # modo captura: mueves al entrenador y lanzas la esfera en arco (js/capture.js)
+var _cap := {}                # {carga, stun, cd, vuelo, mira}
 var _chg := {}                # ataque que se está cargando: {i, t, snd}
 var _syn := 0.0               # Sinergia de tu ánima (0-100): se llena con el tiempo y al pelear
 var _syn_ri := 0.0            # la del rival (solo entrenadores, líderes y jefes)
@@ -24,6 +26,9 @@ var _furia_t := 0.0           # jefes en furia: cada tanto caen peligros en la a
 var _cruje := 0.0             # cada cuánto cruje el pasto alto al pisarlo
 var terreno: Terreno          # fuego en la hierba y agua electrificada durante los combates (terreno.gd)
 var rutinas: Rutinas          # lo que hace cada habitante según la hora (rutinas.gd)
+var fauna: Fauna              # ánimas salvajes que se ven en la hierba (fauna.gd)
+var sigilo := false           # caminar agachado: te detectan mucho menos
+var _tiro := {}               # lanzar en el mapa: {carga, vuelo, mira}
 var activo := false           # hay combate en curso (main.gd le pasa los golpes)
 var rng := RandomNumberGenerator.new()
 var _rastro: Array = []       # posiciones recientes del jugador (para que el ánima lo siga)
@@ -540,6 +545,10 @@ func _armar_gente() -> void:
 		_objetos[o.flag] = b
 	rutinas = Rutinas.new(self)
 	rutinas.armar()
+	fauna = Fauna.new(self)
+	fauna.armar()
+	sigilo = false
+	_tiro = {"carga": -1.0, "vuelo": false, "mira": null}
 	terreno = Terreno.new(self)
 	m.mundo.add_child(terreno)
 
@@ -775,8 +784,30 @@ func _boton(b: String) -> void:
 		return
 	if b == "a":
 		b = "hablar"
+	if estado == "mundo" and fauna and fauna.hay():   # sigilo, esfera y cebo en el mapa
+		if b == "sigilo":
+			sigilo = not sigilo
+			m.sfx("blip", -10.0)
+			return
+		if b == "esfera_campo" and not apuntando_campo() and _esfera() != "":
+			_tiro.carga = 0.0
+			return
+		if b == "esfera_campo_fin" and _tiro.carga >= 0.0:
+			_lanzar_campo(false)
+			return
+		if b == "cebo" and not apuntando_campo() and _cebos() > 0:
+			_lanzar_campo(true)
+			return
 	if estado == "combate" and b == "atrapar" and activo and not _atrapando and _salvaje_ahora:
 		_atrapar()
+		return
+	if estado == "combate" and activo and _captura:
+		if b == "volver":
+			_salir_captura()
+		elif b == "lanzar" and _cap.carga < 0.0 and _cap.stun <= 0.0 and _cap.cd <= 0.0 and not _cap.vuelo:
+			_cap.carga = 0.0
+		elif b == "lanzar_fin" and _cap.carga >= 0.0:
+			_lanzar_arco()
 		return
 	if estado == "combate" and activo and not _atrapando:
 		if b == "arte":
@@ -919,6 +950,9 @@ func _process(dt: float) -> void:
 				rutinas.tick(dt)
 			if terreno:
 				terreno.tick(dt, [])
+			if fauna and estado == "mundo":
+				fauna.tick(dt)
+				_tick_campo(dt)
 			_hora_t -= dt
 			if _hora_t <= 0.0:
 				_hora_t = 1.0
@@ -936,8 +970,8 @@ func _process(dt: float) -> void:
 	if _farol and P:
 		_farol.position = m.mundo.to3(P.position) + Vector3(0, 1.6, 0.3)
 	if ctl:
-		ctl.modo = "mundo" if estado == "mundo" else ("combate" if estado == "combate" and activo else "nada")
-		if m.ui.dlg_on and ctl.modo != "combate":
+		ctl.modo = "mundo" if estado == "mundo" else ((("captura" if _captura else "combate")) if estado == "combate" and activo else "nada")
+		if m.ui.dlg_on and not ctl.modo in ["combate", "captura"]:
 			ctl.modo = "dialogo"
 
 ## ¿se puede pisar? Casillas del juego (datos/mapas: «libres»), obstáculos, gente y bordes con salida.
@@ -980,7 +1014,9 @@ func _caminar(dt: float) -> void:
 	if d.length() > 0.05:
 		var p := P.position / Main.T
 		var corre: bool = ctl.corriendo
-		var v := d * VEL_MUNDO * (1.7 if corre else 1.0) * dt
+		var v := d * VEL_MUNDO * (1.7 if corre else (0.55 if sigilo else 1.0)) * dt
+		if apuntando_campo():
+			v *= 0.0   # quieto mientras apuntas
 		var nx := p + Vector2(v.x, 0)
 		var atascado := not _libre(p, true)
 		if atascado or _libre(nx):
@@ -1010,7 +1046,13 @@ func _caminar(dt: float) -> void:
 			_paso += (p - antes).length()
 			if _paso > 1.0:
 				_paso = 0.0
-				if rng.randf() < float(m.L.get("tasa", 0.1)) * (1.6 if m.L.get("cueva", false) else 2.2) and not _repelente():
+				# con ánimas visibles en el mapa salen la mitad al azar (como el original); el sigilo, aún menos
+				var tasa := float(m.L.get("tasa", 0.1)) * (1.6 if m.L.get("cueva", false) else 2.2)
+				if fauna and fauna.hay():
+					tasa *= 0.5
+				if sigilo:
+					tasa *= 0.4
+				if rng.randf() < tasa and not _repelente():
 					_salvaje()
 					return
 		if absf(d.x) > absf(d.y):
@@ -1238,7 +1280,7 @@ static var _campo := {}
 func puede_campo(k: String) -> bool:
 	if _campo.is_empty():
 		_campo = _js("field_skills")
-	var c: Dictionary = _campo.get(k, {})
+	var c: Dictionary = _tiro.get(k, {})
 	if c.is_empty() or medallas() <= int(c.badge):
 		return false
 	for e in equipo:
@@ -1308,6 +1350,207 @@ func salvajes_ahora() -> Array:
 			continue
 		out.append(s)
 	return out
+
+## una de las ánimas que se ven en la hierba te tocó (o la asustaste con una esfera): combate
+func salvaje_visible(k: String, nv: int, alfa: bool) -> void:
+	if estado != "mundo" or equipo.is_empty():
+		return
+	_salvaje_ahora = true
+	_g_rival = {}
+	_cola = []
+	_alfa = alfa
+	await combate(k, nv, _centro_pasto(), null)
+
+func apuntando_campo() -> bool:
+	return not _tiro.is_empty() and (_tiro.carga >= 0.0 or _tiro.vuelo)
+
+func _cebos() -> int:
+	return int(mochila.get("baya_dulce", 0))
+
+## mantén «Esfera» en el mapa: la marca va hacia la criatura más cercana (o hacia donde miras) y la
+## distancia va y viene; al soltar, la esfera cae ahí. Si no te vio, ¡captura por sorpresa!
+func _tick_campo(dt: float) -> void:
+	ctl.fauna = fauna.hay() and not equipo.is_empty()
+	ctl.sigilo = sigilo
+	if not fauna.hay() and sigilo:
+		sigilo = false
+	P.estira = P.estira.lerp(Vector2(1.06, 0.84) if sigilo else Vector2.ONE, minf(1.0, dt * 12.0))   # agachado
+	ctl.esferas = _contar_esferas()
+	ctl.cebos = _cebos()
+	if _tiro.carga < 0.0:
+		if _tiro.mira and is_instance_valid(_tiro.mira):
+			_tiro.mira.visible = false
+		return
+	_tiro.carga += dt
+	var q := _mira_campo()
+	if _tiro.mira == null or not is_instance_valid(_tiro.mira):
+		_tiro.mira = _nueva_mira()
+	_tiro.mira.visible = true
+	_tiro.mira.position = m.mundo.to3(q, 0.0) + Vector3(0, 0.05, 0)
+	var sobre := not fauna.en(q, 0.7).is_empty()
+	(_tiro.mira.material_override as StandardMaterial3D).albedo_color = Color(1, 0.9, 0.3, 0.95) if sobre else Color(1, 1, 1, 0.75)
+	_tiro.mira.scale = Vector3.ONE * (0.5 + 0.05 * sin(Time.get_ticks_msec() * 0.012))
+	P.face_to(q)
+
+func _mira_campo() -> Vector2:
+	var dir := Vector2(0, 1)
+	match P.view:
+		"lado": dir = Vector2(1, 0)
+		"izq": dir = Vector2(-1, 0)
+		"espalda": dir = Vector2(0, -1)
+	var c := fauna.cercana(P.position, 7.0)
+	if not c.is_empty():
+		dir = ((c.a.position - P.position) / Main.T).normalized()
+	var k := pingpong(_tiro.carga * 0.8, 1.0)
+	return P.position + dir * (1.2 + k * 5.0) * Main.T
+
+func _lanzar_campo(cebo: bool) -> void:
+	var q: Vector2 = _mira_campo() if not cebo else P.position + {"lado": Vector2(3, 0), "izq": Vector2(-3, 0), "espalda": Vector2(0, -3)}.get(P.view, Vector2(0, 3)) * Main.T
+	_tiro.carga = -1.0
+	if _tiro.mira and is_instance_valid(_tiro.mira):
+		_tiro.mira.visible = false
+	var bola := "baya_dulce" if cebo else _esfera()
+	if bola == "" or int(mochila.get(bola, 0)) <= 0:
+		return
+	_tiro.vuelo = true
+	mochila[bola] = int(mochila[bola]) - 1
+	P.face_to(q)
+	m.sfx("lanzar", -6.0)
+	var a3: Vector3 = m.fx3.pies(P) + Vector3(0, 1.0, 0)
+	var b3: Vector3 = m.mundo.to3(q, 0.0) + Vector3(0, 0.25, 0)
+	var dist: float = ((q - P.position) / Main.T).length()
+	var dur := 0.3 + dist * 0.05
+	var n = m.fx3._bill("fx_glow", Color(1.0, 0.45, 0.65, 1) if cebo else Color(1, 0.35, 0.3, 1), 0.5)
+	m.fx3.add_child(n)
+	var t := 0.0
+	while t < dur and is_inside_tree():
+		t += get_process_delta_time()
+		var k := clampf(t / dur, 0.0, 1.0)
+		n.position = a3.lerp(b3, k) + Vector3(0, sin(k * PI) * (0.7 + dist * 0.3), 0)
+		await Engine.get_main_loop().process_frame
+	m.fx3._fin(n)
+	_tiro.vuelo = false
+	if estado != "mundo":
+		return
+	if cebo:
+		if _tile(q / Main.T) == "~":
+			m.fx.pop_text(q + Vector2(0, -20), "El cebo se hundió en el agua...", Color("#ffd0d0"))
+			return
+		fauna.poner_cebo(q)
+		m.sfx("blip", -8.0)
+		return
+	var c := fauna.en(q, 0.85)
+	if OS.get_environment("BOT") == "fauna":
+		var cc := fauna.en(q, 9.0)
+		print("campo: cayó en ", q / Main.T, " la más cercana a ", ((cc.a.position - q) / Main.T).length() if not cc.is_empty() else -1.0)
+	if c.is_empty():
+		m.fx.pop_text(q + Vector2(0, -20), "¡Fallaste!", Color("#ffd0d0"))
+		m.sfx("blip", -10.0)
+		return
+	if not Fauna.sin_ver(c):   # ya te vio: la esfera rebota
+		m.fx.pop_text(c.a.position + Vector2(0, -50), "¡Está alerta! La esfera rebota.", Color("#ffd0d0"))
+		m.sfx("golpe", -10.0)
+		if c.brava:
+			fauna._pelear(c)
+		else:
+			c.est = "huye"
+			c.meta = c.a.position / Main.T + Vector2(rng.randf_range(-2.5, 2.5), rng.randf_range(-1.5, 1.5))
+		return
+	await _sorpresa(c, bola)
+
+func _sorpresa(c: Dictionary, bola: String) -> void:
+	_set_estado("trans")
+	c.atrapada = true
+	var a: Actor = c.a
+	var notas := ["¡Por sorpresa!"]
+	var bonus := 1.6
+	if c.est == "come":
+		bonus *= 1.3
+		notas.append("Distraído comiendo")
+	if sigilo:
+		bonus *= 1.2
+		notas.append("Sigilo")
+	var mult := float(_dato_obj(bola).get("ball", 1.0))
+	var tp: Array = Menu.ESP.get(c.k, {}).get("tipos", [])
+	if bola == "esfera_nocturna" and not Reloj.de_dia():
+		mult = 2.5
+		notas.append("¡Nocturna eficaz!")
+	elif bola == "esfera_red" and ("agua" in tp or "bicho" in tp):
+		mult = 2.5
+		notas.append("¡Red eficaz!")
+	elif bola == "esfera_rapida":
+		mult = 3.0
+		notas.append("¡Rápida eficaz!")
+	elif bola == "esfera_pesada" and "roca" in tp:
+		mult = 2.5
+		notas.append("¡Pesada eficaz!")
+	if c.alfa:
+		bonus *= 0.6
+		notas.append("Alfa: se resiste")
+	var tasa := float(Menu.ESP.get(c.k, {}).get("catch", 120))
+	var p := 1.0 if mult >= 100.0 else clampf(tasa * mult * bonus / 3.0 / 255.0, 0.01, 1.0)
+	if OS.get_environment("BOT") != "":
+		print("sorpresa: ", c.k, " p=%.2f" % p, " ", notas)
+	for i in notas.size():
+		m.fx.pop_text(a.position + Vector2(0, -50 - i * 18), notas[i], Color("#fff080"))
+	var esfera = m.fx3._bill("fx_glow", Color(1, 0.35, 0.3, 1), 0.6)
+	m.fx3.add_child(esfera)
+	esfera.position = m.fx3.pies(a) + Vector3(0, 0.3, 0)
+	m.fx3.glow(esfera.position, Color(1, 1, 1, 1), 1.0, 0.2, 1.4)
+	m.sfx("aparece", -5.0)
+	a.play("reposo")
+	var tw: Tween = m.create_tween()
+	tw.tween_property(a, "appear", 0.0, 0.25)
+	var ok := true
+	var sacudidas := 0
+	for i in 3:
+		await m.wait(0.7)
+		if rng.randf() < pow(p, 1.0 / 3.0):
+			sacudidas += 1
+			var tw2: Tween = m.create_tween()
+			tw2.tween_property(esfera, "position:x", esfera.position.x + 0.15, 0.08)
+			tw2.tween_property(esfera, "position:x", esfera.position.x - 0.15, 0.12)
+			tw2.tween_property(esfera, "position:x", esfera.position.x, 0.08)
+			m.sfx("blip", -8.0)
+		else:
+			ok = false
+			break
+	m.fx3._fin(esfera)
+	if not ok:
+		m.fx3.glow(m.fx3.pies(a) + Vector3(0, 0.6, 0), Color(1, 1, 1, 1), 1.0, 0.15, 1.4)
+		m.create_tween().tween_property(a, "appear", 1.0, 0.2)
+		c.atrapada = false
+		m.ui.show_big(["¡Se escapó!", "¡Casi!", "¡Por poco!"][sacudidas], Color("#ffb0a0"), 1.0)
+		_set_estado("mundo")
+		if c.brava:   # enojada: te ataca
+			fauna._pelear(c)
+		else:
+			c.est = "huye"
+			c.meta = a.position / Main.T + (a.position - P.position).normalized() * 3.0
+		return
+	fauna.quitar(c)
+	var nombre: String = String(ANIMA[c.k][0]) + (" alfa" if c.alfa else "")
+	var nueva := {"k": c.k, "nivel": c.nv, "exp": 0, "hp": -1}
+	if c.alfa:
+		nueva.alfa = true
+	flags["atrapado_" + c.k] = true
+	vistos[c.k] = true
+	stats["stealth_catch"] = int(stats.get("stealth_catch", 0)) + 1
+	var a_caja := equipo.size() >= MAX_EQUIPO
+	if a_caja:
+		caja.append(nueva)
+	else:
+		equipo.append(nueva)
+	m.play_music("victoria")
+	P.face("frente")
+	P.play("animar", false, 4.0)
+	_set_estado("dialogo")
+	await m.ui.say("", "¡Capturaste a %s sin luchar!" % nombre)
+	await m.ui.say("", ("%s se guardó en la PC de los Centros Ánima." if a_caja else "%s se une a tu equipo.") % nombre)
+	await m.ui.close_dialog()
+	P.play("reposo")
+	m.play_music(m.L.get("musica", "pueblo"))
+	_set_estado("mundo")
 
 func _salvaje() -> void:
 	var lista: Array = salvajes_ahora()
@@ -1381,6 +1624,9 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	tw.tween_property(m.ui, "fade_a", 1.0, 0.25)
 	await tw.finished
 	# todos a sus puestos
+	if fauna:
+		fauna.ocultar()
+	P.estira = Vector2.ONE
 	_cx = centro * Main.T
 	_arena_muros = m.L.get("cueva", false) or m.L.get("grieta", false)
 	m.arena_c = centro
@@ -1498,6 +1744,12 @@ func _esfera() -> String:
 			return k
 	return "maestra" if int(mochila.get("maestra", 0)) > 0 else ""
 
+func _contar_esferas() -> int:
+	var n := 0
+	for k in ORDEN_ESFERAS + ["maestra"]:
+		n += int(mochila.get(k, 0))
+	return n
+
 func _vivos() -> int:
 	var n := 0
 	for i in equipo.size():
@@ -1510,6 +1762,7 @@ func _vivos() -> int:
 ## (1 en los dos primeros gimnasios, 2 después)
 func _reset_extra() -> void:
 	_chg = {}
+	_captura = false
 	_syn = 0.0
 	_syn_ri = 0.0
 	_despedir_duo(true)
@@ -1545,6 +1798,7 @@ func _tick_extra(dt: float) -> void:
 	if not _salvaje_ahora or _es_jefe():
 		_syn_ri = minf(100.0, _syn_ri + 100.0 / (22.0 * 1.6) * dt)
 	ctl.sinergia = _syn / 100.0
+	ctl.esferas = _contar_esferas()
 	ctl.puede_duo = _banca() >= 0 and duo.is_empty() and _duo_usos < _duo_max()
 	if m.ui.hp.has("izq"):
 		m.ui.hp.izq.syn = _syn / 100.0
@@ -1997,8 +2251,12 @@ func _combate(dt: float) -> void:
 			yo.hp = mini(yo.max, yo.hp + int(yo.regen))
 			yo.regen -= int(yo.regen)
 			m.ui.hp[yo.lado].hp = float(yo.hp)
-	# tu ánima: la mueves tú (más lento mientras carga un ataque)
-	_mover(yo, ctl.dir * 165.0 * yo.get("velx", 1.0) * (0.5 if not _chg.is_empty() else 1.0), dt)
+	# tu ánima: la mueves tú (más lento mientras carga un ataque); en modo captura la mueve el juego
+	# y tú mueves al entrenador
+	if _captura:
+		_tick_captura(dt)
+	else:
+		_mover(yo, ctl.dir * 165.0 * yo.get("velx", 1.0) * (0.5 if not _chg.is_empty() else 1.0), dt)
 	if _atrapando:
 		return
 	# el rival: busca su distancia, rodea, ataca y a veces esquiva
@@ -2012,6 +2270,8 @@ func _combate(dt: float) -> void:
 	var pref := 175.0
 	var dirv := g / maxf(dist, 1.0)
 	var want: Vector2 = dirv * clampf((dist - pref) * 2.0, -120.0, 120.0) + dirv.orthogonal() * ri.strafe * 70.0
+	if _salvaje_ahora and ri.hp < ri.max * 0.3:   # un salvaje agotado se mueve más lento: es el momento de capturarlo
+		want *= 0.5
 	ri.vel = ri.vel.lerp(want, 1.0 - exp(-4.0 * dt))
 	_mover(ri, ri.vel, dt)
 	ri.pensar -= dt
@@ -2362,6 +2622,8 @@ func golpe(src: Actor, dst: Actor) -> void:
 	if f == yo and cerca and _tal(yo, "furia") > 0:
 		for mv2 in yo.movs:
 			mv2.cd = maxf(0.0, mv2.cd - 0.2 * _tal(yo, "furia"))
+	if _captura and o == ri:   # mientras intentas capturar, tus golpes nunca lo debilitan (queda con 1 PS)
+		dmg = mini(dmg, maxi(0, o.hp - 1))
 	if not go.is_empty() and go.uniq.has("fenix") and not o.get("fenix_usado", false) and o.hp - dmg <= 0:
 		o.fenix_usado = true   # Fénix: resiste un golpe mortal una vez por combate
 		dmg = maxi(0, o.hp - int(o.max * 0.3))
@@ -2410,14 +2672,227 @@ func golpe_zona(src: Actor, dst: Actor, c: Vector3, r: float) -> bool:
 ## Lanzas una esfera: el ánima salvaje entra, la esfera se sacude y, con suerte, se queda.
 ## Mientras más débil esté, más fácil es atraparla.
 func _atrapar() -> void:
+	if _esfera() == "":
+		m.ui.show_big("¡No te quedan esferas!", Color("#ff9090"), 1.0)
+		return
+	if OS.get_environment("BOT") != "" and OS.get_environment("BOT") != "captura":
+		await _capturar(1.0, [])   # el jugador automático lanza derecho
+		return
+	_entrar_captura()
+
+# ---------------------------------------------------------------- modo captura (js/capture.js)
+const VEL_ENTRENADOR := 150.0
+
+func _entrar_captura() -> void:
+	if _captura:
+		return
+	_captura = true
+	_chg = {}
+	ctl.carga_i = -1
+	var viejo := _cap   # la marca y los puntitos se reutilizan de un combate a otro
+	_cap = {"carga": -1.0, "stun": 0.0, "cd": 0.0, "vuelo": false, "mira": viejo.get("mira")}
+	if viejo.has("puntos"):
+		_cap.puntos = viejo.puntos
+	P.position = _dentro(P.position)
+	m.sfx("blip", -6.0)
+	if not flags.has("tuto_captura"):
+		flags["tuto_captura"] = true
+		m.ui.show_big("Modo captura", Color("#fff0a0"), 2.6, "Mueve al entrenador. Mantén «Lanzar» y suelta cuando la marca esté sobre el ánima")
+
+func _salir_captura() -> void:
+	if not _captura:
+		return
+	_captura = false
+	if _cap.get("mira") and is_instance_valid(_cap.mira):
+		_cap.mira.visible = false
+	for b in _cap.get("puntos", []):
+		b.visible = false
+	_cap.carga = -1.0
+	m.sfx("blip", -10.0)
+
+## dónde caería la esfera ahora: hacia el ánima, a una distancia que va y viene mientras mantienes
+func _punto_mira() -> Vector2:
+	var d: Vector2 = ri.a.position - P.position
+	var dir := Vector2(d.x, d.y * 1.6).normalized()
+	var k := pingpong(_cap.carga * 0.9, 1.0)
+	var dist := 50.0 + k * 300.0
+	return _dentro(P.position + Vector2(dir.x, dir.y / 1.6) * dist)
+
+func _tick_captura(dt: float) -> void:
+	_cap.stun = maxf(0.0, _cap.stun - dt)
+	_cap.cd = maxf(0.0, _cap.cd - dt)
+	# el entrenador se mueve (más lento mientras apunta; aturdido no)
+	var v: Vector2 = ctl.dir * VEL_ENTRENADOR * (0.6 if _cap.carga >= 0.0 else 1.0)
+	if _cap.stun > 0.0:
+		v = _cap.get("empuje", Vector2.ZERO)
+		_cap.empuje = v * 0.9
+	P.position = _dentro(P.position + v * Vector2(1, 0.62) * dt)
+	if v.length() > 20.0 and _cap.stun <= 0.0:
+		if absf(v.x) > absf(v.y):
+			P.view = "lado" if v.x > 0 else "izq"
+		else:
+			P.view = "frente" if v.y > 0 else "espalda"
+		if P.action != "caminar":
+			P.play("caminar", false, 9.0)
+	elif P.action == "caminar":
+		P.play("reposo")
+	# si el rival te toca, te aturde
+	var g: Vector2 = (P.position - ri.a.position) * Vector2(1, 1.6)
+	if _cap.stun <= 0.0 and not ri.caido and g.length() < 44.0:
+		_cap.stun = 1.2
+		_cap.carga = -1.0
+		_cap.empuje = g.normalized() / Vector2(1, 1.6) * 240.0
+		P.flash = 1.0
+		m.shake = maxf(m.shake, 4.0)
+		m.sfx("golpe", -8.0)
+		m.fx.pop_text(m.body(P) + Vector2(0, -30), "¡Ay! Aturdido", Color("#ffb0b0"))
+	# apuntar: una marca en el suelo
+	if _cap.carga >= 0.0:
+		_cap.carga += dt
+		var q := _punto_mira()
+		if _cap.mira == null or not is_instance_valid(_cap.mira):
+			_cap.mira = _nueva_mira()
+		_cap.mira.visible = true
+		_cap.mira.position = m.mundo.to3(q, 0.0) + Vector3(0, 0.05, 0)
+		var sobre: bool = ((ri.a.position - q) / Main.T).length() < 0.95
+		(_cap.mira.material_override as StandardMaterial3D).albedo_color = Color(1, 0.9, 0.3, 0.95) if sobre else Color(1, 1, 1, 0.75)
+		_cap.mira.scale = Vector3.ONE * (0.55 + 0.05 * sin(t_combate * 12.0))
+		P.face_to(q)
+		# el arco que hará la esfera, en puntitos
+		if not _cap.has("puntos"):
+			_cap.puntos = []
+			for i in 7:
+				var b = m.fx3._bill_nuevo("fx_glow", true, true)
+				(b.material_override as StandardMaterial3D).albedo_color = Color(1, 1, 1, 0.7)
+				b.scale = Vector3.ONE * 0.16
+				m.fx3.add_child(b)
+				_cap.puntos.append(b)
+		var a3: Vector3 = m.fx3.pies(P) + Vector3(0, 1.0, 0)
+		var b3: Vector3 = m.mundo.to3(q, 0.0) + Vector3(0, 0.25, 0)
+		var alto := 0.8 + ((q - P.position) / Main.T).length() * 0.35
+		for i in _cap.puntos.size():
+			var k: float = (i + 1.0 + fmod(t_combate * 3.0, 1.0)) / (_cap.puntos.size() + 1.0)
+			_cap.puntos[i].visible = k < 1.0
+			_cap.puntos[i].position = a3.lerp(b3, k) + Vector3(0, sin(k * PI) * alto, 0)
+	else:
+		if _cap.mira and is_instance_valid(_cap.mira):
+			_cap.mira.visible = false
+		for b in _cap.get("puntos", []):
+			b.visible = false
+	# tu ánima te protege: se pone entre tú y el rival y lo ataca si se te acerca
+	var e: Dictionary = ri
+	var ang: Vector2 = (e.a.position - P.position)
+	var punto: Vector2 = P.position + ang.limit_length(90.0) * 0.6 + ang.normalized().orthogonal() * 30.0
+	var want: Vector2 = (punto - yo.a.position).limit_length(1.0) * clampf(yo.a.position.distance_to(punto) * 3.0, 0.0, 150.0)
+	_mover(yo, want / Vector2(1, 0.62), dt)
+	if not e.caido and (g.length() < 150.0 or e.busy > 0.0) and yo.busy <= 0.0 and rng.randf() < dt * 1.2:
+		for i in yo.movs.size():
+			var mk: String = yo.movs[i].k
+			if yo.movs[i].cd <= 0.0 and MOV[mk][4] != "propio" and MOV[mk][2] > 0:
+				_lanzar(yo, ri, i)
+				break
+
+func _nueva_mira() -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(2, 2)
+	qm.orientation = PlaneMesh.FACE_Y
+	mi.mesh = qm
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mt.no_depth_test = true
+	mt.albedo_texture = m.mundo.tex3("fx_anillo")
+	mi.material_override = mt
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.fx3.add_child(mi)
+	return mi
+
+## suelta: la esfera vuela en arco al punto marcado y solo atrapa si cae sobre el ánima
+func _lanzar_arco() -> void:
 	var bola := _esfera()
 	if bola == "":
+		_cap.carga = -1.0
 		return
+	var q := _punto_mira()
+	_cap.carga = -1.0
+	if _cap.mira and is_instance_valid(_cap.mira):
+		_cap.mira.visible = false
+	for b in _cap.get("puntos", []):
+		b.visible = false
+	_cap.cd = 0.9
+	_cap.vuelo = true
+	mochila[bola] = int(mochila[bola]) - 1
+	ctl.puede_atrapar = _esfera() != ""
+	P.play("disparar" if not P.frames("disparar", P.view).is_empty() else "reposo")
+	m.sfx("lanzar", -5.0)
+	var a3: Vector3 = m.fx3.pies(P) + Vector3(0, 1.0, 0)
+	var b3: Vector3 = m.mundo.to3(q, 0.0) + Vector3(0, 0.25, 0)
+	var dist: float = ((q - P.position) / Main.T).length()
+	var dur := 0.25 + dist * 16.0 / 520.0
+	var alto := 0.8 + dist * 0.35
+	var esfera = m.fx3._bill("fx_glow", Color(1, 0.35, 0.3, 1), 0.6)
+	m.fx3.add_child(esfera)
+	var t := 0.0
+	while t < dur and is_inside_tree():
+		t += get_process_delta_time()
+		var k := clampf(t / dur, 0.0, 1.0)
+		esfera.position = a3.lerp(b3, k) + Vector3(0, sin(k * PI) * alto, 0)
+		if rng.randf() < 0.5:
+			m.fx3.glow(esfera.position, Color(1, 1, 1, 0.5), 0.2, 0.2, 1.0)
+		await Engine.get_main_loop().process_frame
+	_cap.vuelo = false
+	if not activo:
+		m.fx3._fin(esfera)
+		return
+	# ¿cayó sobre el ánima?
+	var dd: float = ((ri.a.position - q) / Main.T).length()
+	var maestra := float(_dato_obj(bola).get("ball", 1.0)) >= 100.0
+	if OS.get_environment("BOT") == "captura":
+		print("captura: cayó a ", snappedf(dd, 0.01), " casillas del ánima (invul ", ri.invul, ")")
+	var fallo := ""
+	if ri.caido or (dd > 0.95 and not maestra):
+		fallo = "¡Fallaste!"
+	elif ri.invul > 0.0 and not maestra:
+		fallo = "¡Esquivó la esfera!"
+	if fallo != "":
+		m.sfx("blip", -6.0)
+		m.fx.pop_text(m.body(ri.a) + Vector2(0, -30) if fallo != "¡Fallaste!" else q + Vector2(0, -20), fallo, Color("#ffd0d0"))
+		var tw: Tween = m.create_tween()   # rebota y se pierde
+		tw.tween_property(esfera, "position", esfera.position + Vector3(rng.randf_range(-0.8, 0.8), 0.5, rng.randf_range(-0.4, 0.4)), 0.2)
+		tw.tween_property(esfera, "position:y", 0.1, 0.2)
+		tw.tween_callback(m.fx3._fin.bind(esfera))
+		return
+	# ¡cayó encima! bonos como en el original
+	var bonus := 1.0
+	var notas: Array = []
+	if dd < 0.4:
+		bonus *= 1.2
+		notas.append("¡Lanzamiento preciso!")
+	var mira_der: bool = ri.a.view == "lado"
+	if (mira_der and P.position.x < ri.a.position.x) or (not mira_der and P.position.x > ri.a.position.x):
+		bonus *= 1.3
+		notas.append("¡Por la espalda!")
+	if ri.busy > 0.0:
+		bonus *= 1.3
+		notas.append("¡Momento perfecto!")
+	m.fx3._fin(esfera)
+	for i in notas.size():
+		m.fx.pop_text(m.body(ri.a) + Vector2(0, -40 - i * 18), notas[i], Color("#fff080"))
+	await _capturar(bonus, notas, bola)
+
+## la esfera ya llegó al ánima: entra, se sacude y, con suerte, se queda
+func _capturar(bonus: float, _notas: Array, bola := "") -> void:
+	if bola == "":
+		bola = _esfera()
+		if bola == "":
+			return
+		mochila[bola] = int(mochila[bola]) - 1
+		ctl.puede_atrapar = _esfera() != ""
 	_atrapando = true
 	if OS.get_environment("BOT") != "":
 		print("atrapar: lanzo ", bola, ", PS del rival ", ri.hp, "/", ri.max)
-	mochila[bola] = int(mochila[bola]) - 1
-	ctl.puede_atrapar = _esfera() != ""
 	# como en el juego: cuanto menos vida y más fácil la especie, mejor; cada esfera tiene su fuerza
 	var tasa := float(Menu.ESP.get(ri.k, {}).get("catch", 120)) / 255.0
 	var mult := float(_dato_obj(bola).get("ball", 1.0))
@@ -2432,20 +2907,23 @@ func _atrapar() -> void:
 	var prob := 1.0 if mult >= 100.0 else clampf((1.0 - float(ri.hp) / ri.max * 0.8) * (0.55 + tasa) * mult, 0.08, 0.97)
 	if ri.get("alfa", false) and mult < 100.0:
 		prob *= 0.6   # los alfas se resisten
+	if mult < 100.0:
+		prob = clampf(prob * bonus, 0.08, 0.97)
 	var rival: Actor = ri.a
 	ri.busy = 99.0
-	P.play("disparar" if not P.frames("disparar", P.view).is_empty() else "reposo")
-	m.sfx("lanzar", -5.0)
-	var a3: Vector3 = m.fx3.pies(P) + Vector3(0, 1.0, 0)
 	var b3: Vector3 = m.fx3.pies(rival) + Vector3(0, 0.6, 0)
 	var esfera = m.fx3._bill("fx_glow", Color(1, 0.35, 0.3, 1), 0.7)
 	m.fx3.add_child(esfera)
-	var t := 0.0
-	while t < 0.5 and is_inside_tree():
-		t += get_process_delta_time()
-		var k := clampf(t / 0.5, 0.0, 1.0)
-		esfera.position = a3.lerp(b3, k) + Vector3(0, sin(k * PI) * 1.6, 0)
-		await Engine.get_main_loop().process_frame
+	if not _captura:   # lanzamiento directo (jugador automático)
+		P.play("disparar" if not P.frames("disparar", P.view).is_empty() else "reposo")
+		m.sfx("lanzar", -5.0)
+		var a3: Vector3 = m.fx3.pies(P) + Vector3(0, 1.0, 0)
+		var t := 0.0
+		while t < 0.5 and is_inside_tree():
+			t += get_process_delta_time()
+			var k := clampf(t / 0.5, 0.0, 1.0)
+			esfera.position = a3.lerp(b3, k) + Vector3(0, sin(k * PI) * 1.6, 0)
+			await Engine.get_main_loop().process_frame
 	m.fx3.glow(b3, Color(1, 0.4, 0.35, 1), 1.2, 0.2, 1.6)
 	m.sfx("aparece", -5.0)
 	var tw: Tween = m.create_tween()
@@ -2476,6 +2954,7 @@ func _atrapar() -> void:
 		return
 	# ¡atrapada!
 	activo = false
+	_salir_captura()
 	m.fx3.glow(esfera.position, Color(1, 0.95, 0.6, 1), 1.0, 0.3, 1.6)
 	m.fx3._fin(esfera)
 	m.play_music("victoria")
@@ -2521,6 +3000,7 @@ func _atrapar() -> void:
 
 func _fin(gana: Dictionary, pierde: Dictionary) -> void:
 	activo = false
+	_salir_captura()
 	_chg = {}
 	ctl.carga_i = -1
 	_despedir_duo(true)
@@ -2782,6 +3262,8 @@ func _volver(gana: Dictionary, pierde: Dictionary) -> void:
 	_alfa = false
 	ctl.puede_atrapar = false
 	var tw3: Tween = m.create_tween()
+	if fauna:
+		fauna.mostrar()
 	tw3.tween_property(m.ui, "fade_a", 0.0, 0.4)
 	await tw3.finished
 
@@ -3025,6 +3507,96 @@ func _bot() -> void:
 		await m.wait(1.5)
 		print("constel: ataques ", movs_de(inicial))
 		print("constel: bonos ", Constelacion.bonos(inicial, tableros[inicial]))
+		m.get_tree().quit()
+		return
+	if OS.get_environment("BOT") == "fauna":   # prueba: ánimas visibles, sigilo, cebo y captura por sorpresa
+		flags["got_starter"] = true
+		mochila["esfera"] = 5
+		mochila["baya_dulce"] = 2
+		await m.wait(1.0)
+		print("FAUNA max ", fauna.maximo, " vivas ", fauna.lista.size(), " spots ", fauna.spots.size())
+		for c in fauna.lista:
+			print("  ", c.k, " nv", c.nv, " brava ", c.brava, " emb ", c.emboscada, " manada ", c.manada, " en ", c.a.position / Main.T)
+		ctl.bot = true
+		# 1) cebo delante de una tímida: se acerca a comer
+		var c0: Dictionary = {}
+		for c in fauna.lista:
+			if not c.brava and not c.emboscada:
+				c0 = c
+				break
+		if c0.is_empty():
+			c0 = fauna.lista[0]
+			c0.brava = false
+		sigilo = true
+		P.position = c0.a.position + Vector2(-5.5, 0) * Main.T
+		if not _libre(P.position / Main.T):
+			P.position = c0.a.position + Vector2(5.5, 0) * Main.T
+		P.face_to(c0.a.position)
+		await m.wait(0.5)
+		fauna.poner_cebo(c0.a.position + Vector2(-1.5, 0) * Main.T)
+		await m.wait(4.0)
+		print("FAUNA tras cebo: estado ", c0.est, " dist al cebo ", ((c0.a.position - fauna.cebos[0].p) / Main.T).length() if not fauna.cebos.is_empty() else -1.0)
+		# 2) esfera por sorpresa
+		_boton("esfera_campo")
+		var t0 := 0.0
+		while t0 < 4.0 and fauna.en(_mira_campo(), 0.3).is_empty():
+			t0 += get_process_delta_time()
+			await Engine.get_main_loop().process_frame
+		_boton("esfera_campo_fin")
+		await m.wait(4.5)
+		while m.ui.dlg_on:
+			m.ui.avanzar(false)
+			await m.wait(0.4)
+		print("FAUNA tras esfera: equipo ", equipo.size(), " sorpresas ", stats.get("stealth_catch", 0), " estado ", estado)
+		# 3) una brava te persigue y empieza el combate
+		sigilo = false
+		var c1: Dictionary = fauna.lista[0] if not fauna.lista.is_empty() else {}
+		if not c1.is_empty():
+			c1.brava = true
+			c1.emboscada = false
+			c1.a.visible = true
+			P.position = c1.a.position + Vector2(-3.0, 0) * Main.T
+			print("FAUNA c1 est ", c1.est, " t0 ", c1.t0)
+			var t1 := 0.0
+			while estado == "mundo" and t1 < 6.0:
+				t1 += get_process_delta_time()
+				if Engine.get_process_frames() % 30 == 0:
+					print("   c1 ", c1.est, " dist ", ((c1.a.position - P.position) / Main.T).length(), " P ", P.position / Main.T, " en lista ", fauna.lista.has(c1))
+				await Engine.get_main_loop().process_frame
+			print("FAUNA persecución: estado ", estado, " tras ", snappedf(t1, 0.1), " s")
+		await m.wait(3.0)
+		m.get_tree().quit()
+		return
+	if OS.get_environment("BOT") == "captura":   # prueba: modo captura con la esfera en arco
+		flags["got_starter"] = true
+		mochila["esfera"] = 5
+		_salvaje_ahora = true
+		combate("rabin", 4, _centro_pasto(), null)
+		await _esperar_estado("combate")
+		ctl.bot = true
+		await m.wait(1.0)
+		ri.hp = int(ri.max * 0.15)
+		ri.pensar = 99.0
+		_atrapar()
+		print("CAPTURA modo: ", _captura, " esferas ", _contar_esferas())
+		for intento in 4:
+			if estado != "combate" or not activo:
+				break
+			ctl.dir = Vector2(0.6, 0.2) if intento == 0 else Vector2.ZERO
+			await m.wait(0.6)
+			ctl.dir = Vector2.ZERO
+			_boton("lanzar")
+			var t0 := 0.0
+			while t0 < 3.0:
+				t0 += get_process_delta_time()
+				# el primer intento se suelta mal a propósito (para ver el «¡Fallaste!»)
+				var sobre: bool = ((ri.a.position - _punto_mira()) / Main.T).length() < 0.4
+				if (intento == 0 and t0 > 0.15) or (intento > 0 and sobre):
+					break
+				await Engine.get_main_loop().process_frame
+			_boton("lanzar_fin")
+			await m.wait(4.5)
+			print("CAPTURA intento ", intento, ": estado ", estado, " activo ", activo, " esferas ", _contar_esferas(), " equipo ", equipo.size())
 		m.get_tree().quit()
 		return
 	if OS.get_environment("BOT") == "duori":   # prueba: el entrenador rival llama a su Dúo

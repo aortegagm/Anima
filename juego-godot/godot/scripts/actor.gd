@@ -239,7 +239,8 @@ func _draw_emote() -> void:
 	draw_rect(r.grow(-1), Color.WHITE)
 	draw_rect(Rect2(-1, r.end.y - 1, 3, 3), Color("#282030"))
 	draw_rect(Rect2(0, r.end.y - 1, 1, 2), Color.WHITE)
-	BitFont.draw(self, emote, r.position + Vector2(5 if emote == "!" else 3, 3), Color("#e83a3a") if emote == "!" else Color("#282030"))
+	var col: Color = {"!": Color("#e83a3a"), "♥": Color("#e0407a"), "♪": Color("#3a6ad8")}.get(emote, Color("#282030"))
+	BitFont.draw(self, emote, r.position + Vector2(5 if emote == "!" else 3, 3), col)
 
 ## marca de misión sobre la cabeza: "!" dorado (encargo nuevo) o "?" celeste (cumplido / entrega)
 var marca := ""
