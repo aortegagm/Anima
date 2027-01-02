@@ -14,6 +14,11 @@ var ataques: Array = []          # [{nombre, col, cd, max}] lo llena jugar.gd
 var esquiva := {"cd": 0.0, "max": 1.0}
 var hablar_visible := false
 var puede_atrapar := false      # combate contra un ánima salvaje y quedan esferas
+var sinergia := 0.0              # 0..1: cuando se llena aparecen «Arte» y «Dúo» (como el original)
+var puede_duo := false           # hay otra ánima sana en el equipo y quedan usos
+var puede_huir := false          # solo contra salvajes
+var carga_i := -1                # ataque que se está cargando (mantener apretado)
+var carga_k := 0.0               # 0..1 cuánto lleva cargado
 var bot := false                 # jugador automático (para grabar el video): no lee el teclado
 var corriendo := false           # B apretado (o Mayús / X): corre
 var correr_bot := false          # el jugador automático corre
@@ -52,6 +57,12 @@ func _botones() -> Array:
 		out.append(["esquivar", Vector2(W - 560, H - 120), 62.0, "Esquivar", Color(0.75, 0.85, 1.0), esquiva.cd / maxf(esquiva.max, 0.01)])
 		if puede_atrapar:
 			out.append(["atrapar", Vector2(W - 600, H - 290), 62.0, "Atrapar", Color(1.0, 0.5, 0.45), 0.0])
+		# la Sinergia se llena con el tiempo y al pelear: entonces puedes desatar el Arte Ánima o llamar al Dúo
+		out.append(["arte", Vector2(W - 560, H - 470), 64.0, "Arte", Color(1.0, 0.78, 0.3), 1.0 - sinergia])
+		if puede_duo:
+			out.append(["duo", Vector2(W - 375, H - 545), 58.0, "Dúo", Color(0.45, 0.85, 1.0), 1.0 - sinergia])
+		if puede_huir:
+			out.append(["huir", Vector2(W - 100, 250), 50.0, "Huir", Color(0.72, 0.74, 0.8), 0.0])
 	return out
 
 var tocar_en := Callable()   # la pregunta con opciones del diálogo (ui.gd)
@@ -80,7 +91,10 @@ func _input(ev: InputEvent) -> void:
 				_joy_p = p
 				get_viewport().set_input_as_handled()
 		else:
+			var solto: String = _toques.get(ev.index, "")
 			_toques.erase(ev.index)
+			if solto.begins_with("atq"):   # soltar el ataque: sale (cargado si lo mantuviste)
+				boton.emit(solto + "_fin")
 			if ev.index == _joy_id:
 				_joy_id = -1
 				dir = Vector2.ZERO
@@ -98,6 +112,10 @@ func _input(ev: InputEvent) -> void:
 		if Time.get_ticks_msec() - _toque_ms > 600:   # con el mouse (en el celular ya llegó el toque)
 			if not (tocar_en.is_valid() and tocar_en.call(ev.position)):
 				boton.emit("a")
+	elif ev is InputEventKey and not ev.pressed and modo == "combate":
+		var suelta := {KEY_J: 0, KEY_1: 0, KEY_K: 1, KEY_2: 1, KEY_L: 2, KEY_3: 2, KEY_I: 3, KEY_4: 3}
+		if suelta.has(ev.keycode):
+			boton.emit("atq%d_fin" % suelta[ev.keycode])
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		match ev.keycode:
 			KEY_E, KEY_ENTER, KEY_Z:
@@ -108,6 +126,12 @@ func _input(ev: InputEvent) -> void:
 				boton.emit("menu")
 			KEY_C, KEY_Q:
 				boton.emit("atrapar")
+			KEY_U, KEY_5:
+				boton.emit("arte")
+			KEY_O, KEY_6:
+				boton.emit("duo")
+			KEY_H:
+				boton.emit("huir")
 			KEY_J, KEY_1:
 				boton.emit("atq0")
 			KEY_K, KEY_2:
@@ -147,6 +171,13 @@ func _draw() -> void:
 		var r: float = b[2] * (0.92 if apretado else 1.0)
 		draw_circle(b[1], r, Color(0.05, 0.06, 0.1, 0.55))
 		draw_circle(b[1], r - 6, Color(col.r, col.g, col.b, 0.5 if b[5] <= 0.0 else 0.22))
+		if (b[0] == "arte" or b[0] == "duo") and b[5] <= 0.0:   # Sinergia llena: late y brilla
+			var pl := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
+			draw_circle(b[1], r + 8 + pl * 6, Color(col.r, col.g, col.b, 0.18 + 0.15 * pl))
+		if carga_i >= 0 and b[0] == "atq%d" % carga_i and carga_k > 0.0:   # cargando: un anillo dorado que se llena
+			draw_arc(b[1], r + 10, -PI / 2, -PI / 2 + TAU * carga_k, 48, Color(1, 0.85, 0.3, 0.95), 8.0)
+			if carga_k >= 1.0:
+				draw_circle(b[1], r + 4, Color(1, 0.85, 0.3, 0.25))
 		if b[5] > 0.0:
 			draw_arc(b[1], r - 3, -PI / 2, -PI / 2 + TAU * (1.0 - b[5]), 40, Color(1, 1, 1, 0.8), 5.0)
 		else:

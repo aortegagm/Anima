@@ -262,7 +262,8 @@ func _draw() -> void:
 			var x := 10.0 if left else W - 10.0 - 150.0
 			var y := 34.0 if bars > 0.5 else 10.0
 			var off := (1.0 - hp_on) * (-170.0 if left else 170.0)
-			var r := Rect2(x + off, y, 150, 30)
+			var con_syn: bool = h.get("syn", -1.0) >= 0.0
+			var r := Rect2(x + off, y, 150, 36 if con_syn else 30)
 			_box(r, Color("#fbf6ea"))
 			BitFont.draw(self, h.name, r.position + Vector2(6, 5), INK)
 			var lv := "Nv. %d" % h.lv
@@ -279,6 +280,14 @@ func _draw() -> void:
 			draw_rect(Rect2(inner.position, Vector2(inner.size.x * kk, inner.size.y)), col)
 			draw_rect(Rect2(inner.position, Vector2(inner.size.x * kk, 1)), col.lightened(0.35))
 			draw_rect(Rect2(r.position + Vector2(r.size.x - 22, 2), Vector2(16, 3)), h.col)
+			# Sinergia: una barrita dorada debajo de la vida (al llenarse, late)
+			var sy: float = h.get("syn", -1.0)
+			if sy >= 0.0:
+				var sb := Rect2(r.position + Vector2(6, 27), Vector2(138, 4))
+				draw_rect(sb.grow(1), INK)
+				draw_rect(sb, Color("#3a2e44"))
+				var sc := Color("#ffc850") if sy < 1.0 else Color("#ffe890").lerp(Color.WHITE, 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.01))
+				draw_rect(Rect2(sb.position, Vector2(sb.size.x * clampf(sy, 0.0, 1.0), sb.size.y)), sc)
 	# barra de ataques (abajo, a todo el ancho)
 	if moves_on > 0.0 and moves.size() > 0:
 		var y := H - 4.0 - 20.0 * moves_on
@@ -381,7 +390,7 @@ func _draw() -> void:
 			for ix in cols:
 				var d := (float(ix) / cols) * 0.55 + (float(jy) / rows) * 0.45
 				var r := clampf((fade_a * 1.6 - d * 0.6) * 1.25, 0.0, 1.0) * S * 1.05
-				if r <= 0.0:
+				if r < 0.6:
 					continue
 				var c := Vector2(ix * S, jy * S)
 				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)]), col)

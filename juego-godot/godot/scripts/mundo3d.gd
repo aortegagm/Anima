@@ -1064,3 +1064,15 @@ func pasto_alto(r: Rect2) -> void:
 	mi.material_override = sprite_mat(t, Color.WHITE, false)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+	_pastos.append([mm, pts])
+
+var _pastos: Array = []   # [multimesh, puntos] de cada parche de hierba alta (para quemarla en combate)
+## la hierba alta de esa casilla se quema: sus matas desaparecen (hasta que vuelves a entrar al mapa)
+func quemar_pasto(t: Vector2i) -> void:
+	for par in _pastos:
+		var mm: MultiMesh = par[0]
+		var pts: Array = par[1]
+		for i in pts.size():
+			var q: Vector3 = pts[i]
+			if int(floor(q.x)) == t.x and int(floor(q.z)) == t.y:
+				mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(0.001, 0.001, 0.001)), q))

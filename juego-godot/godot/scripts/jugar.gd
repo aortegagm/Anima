@@ -10,7 +10,17 @@ var P: Actor
 var comp: Actor               # tu ánima, que te sigue
 var inicial := "tofu"
 var estado := "mundo"         # mundo, dialogo, combate, trans
+var _con_carga := OS.get_environment("BOT") == ""   # el jugador automático ataca al tiro, sin cargar
+var _chg := {}                # ataque que se está cargando: {i, t, snd}
+var _syn := 0.0               # Sinergia de tu ánima (0-100): se llena con el tiempo y al pelear
+var _syn_ri := 0.0            # la del rival (solo entrenadores, líderes y jefes)
+var duo := {}                 # tu segunda ánima cuando entra a ayudar (Dúo)
+var _duo_usos := 0
+var _huidas := 0              # intentos de huir en este combate (cada uno es más fácil)
+var _pociones_ri := 0         # Hiperpociones que le quedan al líder o jefe
+var _furia_t := 0.0           # jefes en furia: cada tanto caen peligros en la arena
 var _cruje := 0.0             # cada cuánto cruje el pasto alto al pisarlo
+var terreno: Terreno          # fuego en la hierba y agua electrificada durante los combates (terreno.gd)
 var rutinas: Rutinas          # lo que hace cada habitante según la hora (rutinas.gd)
 var activo := false           # hay combate en curso (main.gd le pasa los golpes)
 var rng := RandomNumberGenerator.new()
@@ -528,6 +538,8 @@ func _armar_gente() -> void:
 		_objetos[o.flag] = b
 	rutinas = Rutinas.new(self)
 	rutinas.armar()
+	terreno = Terreno.new(self)
+	m.mundo.add_child(terreno)
 
 ## se ve según lo que ya pasó (oculto_si / muestra_si del juego)
 func _visible(g: Dictionary) -> bool:
@@ -564,7 +576,11 @@ func _tile(p: Vector2) -> String:
 func _en_pasto(p: Vector2) -> bool:
 	if m.L.get("cueva", false):   # en las cuevas salen en cualquier parte
 		return true
-	return _tile(p) == ","
+	return _tile(p) == "," and not _quemado(p)
+
+## la hierba alta que se quemó en un combate ya no cruje ni esconde ánimas (hasta salir del mapa)
+func _quemado(p: Vector2) -> bool:
+	return terreno != null and terreno.quemados.has(Vector2i(int(floor(p.x)), int(floor(p.y))))
 
 ## centro del combate: la arena del gimnasio, o donde estás, sin salirse del mapa
 func _centro_pasto() -> Vector2:
@@ -760,6 +776,28 @@ func _boton(b: String) -> void:
 	if estado == "combate" and b == "atrapar" and activo and not _atrapando and _salvaje_ahora:
 		_atrapar()
 		return
+	if estado == "combate" and activo and not _atrapando:
+		if b == "arte":
+			_arte(yo, ri)
+			return
+		if b == "duo":
+			_invocar_duo()
+			return
+		if b == "huir":
+			_huir()
+			return
+		if b.ends_with("_fin"):   # soltaste el ataque: sale, más fuerte si lo cargaste
+			if not _chg.is_empty() and b == "atq%d_fin" % _chg.i:
+				_soltar_carga()
+			return
+		# mantener apretado carga el ataque (hasta ×1,6); el jugador automático ataca al tiro
+		if b.begins_with("atq") and _con_carga:
+			var i := int(b.substr(3))
+			if i < yo.movs.size() and _chg.is_empty():
+				if yo.movs[i].cd > 0.0 or yo.busy > 0.0 or yo.esq > 0.0:
+					return
+				_chg = {"i": i, "t": 0.0, "snd": false}
+			return
 	if estado == "mundo" and b == "menu":
 		_abrir_menu()
 	elif estado == "mundo" and b == "hablar" and not _cerca.is_empty():
@@ -877,6 +915,8 @@ func _process(dt: float) -> void:
 			Reloj.avanzar(dt)
 			if rutinas:
 				rutinas.tick(dt)
+			if terreno:
+				terreno.tick(dt, [])
 			_hora_t -= dt
 			if _hora_t <= 0.0:
 				_hora_t = 1.0
@@ -957,7 +997,7 @@ func _caminar(dt: float) -> void:
 			return
 		if _revisar_disparadores(p):
 			return
-		if _tile(p) == "," and not m.L.get("cueva", false):   # el pasto alto cruje y suelta hojitas (como el original)
+		if _tile(p) == "," and not m.L.get("cueva", false) and not _quemado(p):   # el pasto alto cruje y suelta hojitas (como el original)
 			_cruje += (p - antes).length()
 			if _cruje > 0.9:
 				_cruje = 0.0
@@ -1403,6 +1443,7 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	else:
 		m.ui.show_big("¡A pelear!", Color.WHITE, 0.9)
 	t_combate = 0.0
+	_reset_extra()
 	activo = true
 	_set_estado("combate")
 
@@ -1462,8 +1503,350 @@ func _vivos() -> int:
 			n += 1
 	return n
 
+# ---------------------------------------------------------------- combate completo (js/combat2.js)
+## al empezar cada combate: Sinergia vacía, sin Dúo, y los líderes y jefes con sus Hiperpociones
+## (1 en los dos primeros gimnasios, 2 después)
+func _reset_extra() -> void:
+	_chg = {}
+	_syn = 0.0
+	_syn_ri = 0.0
+	_despedir_duo(true)
+	_duo_usos = 0
+	_huidas = 0
+	_furia_t = 0.0
+	ctl.carga_i = -1
+	var lider: bool = _entrenador != null and _g_rival.get("entrenador", {}).get("lider", false)
+	_pociones_ri = (1 if medallas() < 2 else 2) if lider else (2 if not _jefe_grieta.is_empty() else 0)
+	ctl.puede_huir = _salvaje_ahora and _jefe_grieta.is_empty() and _legendario == ""
+	if not flags.has("tuto_carga") and OS.get_environment("BOT") == "":   # consejo, una sola vez
+		flags["tuto_carga"] = true
+		m.get_tree().create_timer(2.2).timeout.connect(func():
+			if activo:
+				m.ui.show_big("Consejo", Color("#ffe080"), 2.6, "Mantén apretado un ataque para cargarlo (hasta ×1,6)"))
+	if m.ui.hp.has("izq"):
+		m.ui.hp.izq.syn = 0.0
+	if m.ui.hp.has("der"):
+		m.ui.hp.der.syn = 0.0 if not _salvaje_ahora or _es_jefe() else -1.0
+
+func _es_jefe() -> bool:
+	return not _jefe_grieta.is_empty() or _legendario != "" or ri.get("alfa", false) \
+		or (_entrenador != null and _g_rival.get("entrenador", {}).get("lider", false))
+
+func _tick_extra(dt: float) -> void:
+	# Sinergia: se llena sola en 22 s (la del rival, más lento) y al pelear
+	_syn = minf(100.0, _syn + 100.0 / 22.0 * dt)
+	if _syn >= 100.0 and not flags.has("tuto_syn") and OS.get_environment("BOT") == "":
+		flags["tuto_syn"] = true
+		m.sfx("alerta", -10.0)
+		m.ui.show_big("¡Sinergia llena!", Color("#ffe080"), 2.6, "Arte: un estallido enorme. Dúo: tu otra ánima te ayuda")
+	if not _salvaje_ahora or _es_jefe():
+		_syn_ri = minf(100.0, _syn_ri + 100.0 / (22.0 * 1.6) * dt)
+	ctl.sinergia = _syn / 100.0
+	ctl.puede_duo = _banca() >= 0 and duo.is_empty() and _duo_usos < _duo_max()
+	if m.ui.hp.has("izq"):
+		m.ui.hp.izq.syn = _syn / 100.0
+	if m.ui.hp.has("der") and (not _salvaje_ahora or _es_jefe()):
+		m.ui.hp.der.syn = _syn_ri / 100.0
+	# ataque cargándose
+	if not _chg.is_empty():
+		_chg.t += dt
+		var k := clampf((_chg.t - 0.28) / 0.7, 0.0, 1.0)
+		ctl.carga_i = _chg.i
+		ctl.carga_k = k if _chg.t >= 0.28 else 0.0
+		if _chg.t >= 0.28 and not _chg.snd:
+			_chg.snd = true
+			m.sfx("aparece", -12.0)
+		if _chg.t >= 0.28:
+			var col := Color(TIPO_COL[MOV[yo.movs[_chg.i].k][1]]).lightened(0.3)
+			var c: Vector2 = m.body(yo.a)
+			if rng.randf() < dt * (18.0 + 30.0 * k):
+				var o := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(26, 40)
+				m.fx.p_add(c + o, -o * 3.2, 0.3, col, 1.6 + k * 1.4, 0, "")
+			if k >= 1.0 and not _chg.get("lleno", false):
+				_chg.lleno = true
+				m.fx3.glow(m.fx3.cuerpo(yo.a), Color(col.r, col.g, col.b, 0.8), 1.3, 0.25, 1.8)
+		if _chg.t >= 1.6:   # no se queda pegado: al llegar al máximo sale solo
+			_soltar_carga()
+	# el rival: Arte Ánima cuando llena su Sinergia
+	if _syn_ri >= 100.0 and ri.busy <= 0.0 and ri.esq <= 0.0 and not ri.caido:
+		_arte(ri, yo)
+	# jefes: furia a media vida y peligros en la arena
+	if _es_jefe() and not ri.get("furia", false) and ri.hp > 0 and ri.hp < ri.max * 0.5:
+		_furia()
+	if ri.get("furia", false):
+		_furia_t -= dt
+		if _furia_t <= 0.0:
+			_furia_t = 5.0
+			for i in 2:
+				_peligro(yo.a.position + Vector2(rng.randf_range(-34, 34), rng.randf_range(-14, 14)) + yo.vel * 0.3)
+	# líderes y jefes: Hiperpoción cuando su ánima está en apuros
+	if _pociones_ri > 0 and not ri.get("curado", false) and ri.hp > 0 and ri.hp < ri.max * 0.3 and ri.busy <= 0.0:
+		_hiperpocion()
+	_tick_duo(dt)
+
+func _soltar_carga() -> void:
+	if _chg.is_empty():
+		return
+	var t: float = _chg.t
+	var i: int = _chg.i
+	_chg = {}
+	ctl.carga_i = -1
+	ctl.carga_k = 0.0
+	var cm := 1.0 + minf(1.0, (t - 0.28) / 0.7) * 0.6 if t >= 0.28 else 1.0
+	if i >= yo.movs.size() or yo.movs[i].cd > 0.0 or yo.caido:
+		return
+	yo.cm_next = cm
+	if cm > 1.05:
+		var col := Color(TIPO_COL[MOV[yo.movs[i].k][1]])
+		m.fx.pop_text(m.body(yo.a) + Vector2(0, -40), "¡Cargado ×%s!" % String.num(cm, 1).replace(".", ","), Color("#ffe080"), cm > 1.5)
+		m.fx3.glow(m.fx3.cuerpo(yo.a), Color(col.r, col.g, col.b, 0.9), 1.0 + cm * 0.5, 0.3, 2.0)
+		m.shake = maxf(m.shake, 3.0 * cm)
+	_lanzar(yo, ri, i)
+	yo.cm_next = 1.0
+
+## Arte Ánima (js/battle.js ultimate): con la Sinergia llena, un estallido enorme de su tipo (potencia 130)
+func _arte(f: Dictionary, o: Dictionary) -> void:
+	if f == yo and _syn < 100.0:
+		m.ui.banner("La Sinergia aún no está cargada.", "izq", Color("#ffb0b0"))
+		return
+	if f.caido or o.caido or f.busy > 0.0 or f.esq > 0.0:
+		return
+	if f == yo:
+		_syn = 0.0
+		_chg = {}
+		ctl.carga_i = -1
+	else:
+		_syn_ri = 0.0
+	var tipo: String = f.tipos[0]
+	var col := Color(TIPO_COL[tipo])
+	f.arte_d = ["Arte Ánima", tipo, 130, 0.0, "zona", 0.0]
+	f.busy = 1.3
+	f.invul = maxf(f.invul, 0.9)
+	var s: Actor = f.a
+	m.ui.banner("¡%s desata su ARTE ÁNIMA!" % f.nombre, f.lado, col.lightened(0.25))
+	m.sfx("alerta", -6.0)
+	Engine.time_scale = 0.5 * Main.VEL
+	m.get_tree().create_timer(0.4, true, false, true).timeout.connect(func(): Engine.time_scale = Main.VEL)
+	s.play("disparar" if not s.frames("disparar", s.view).is_empty() else "atacar", true, 8.0)
+	# se junta la energía, y en el suelo se marca hasta dónde llega: si te alejas o esquivas, no te pega
+	var fx3: Efectos3D = m.fx3
+	var c := fx3.pies(s)
+	const R_ARTE := 4.4   # casi tan lejos como se para el rival (como en el original: 95 de alcance, 110 de distancia)
+	fx3.onda(c, Color(col.r, col.g, col.b, 0.55), R_ARTE, R_ARTE, 0.6)
+	fx3.onda(c, Color(1, 0.35, 0.25, 0.7) if f == ri else Color(col.r, col.g, col.b, 0.7), 0.2, R_ARTE, 0.6)
+	fx3.burst(c + Vector3(0, 0.6, 0), {"n": 40, "life": 0.5, "ring": 1.8, "radial": -9.0, "v": Vector2(0.2, 0.6), "s": Vector2(0.08, 0.16), "expl": 0.2, "grad": fx3.grad([Color(1, 1, 1, 0), col.lightened(0.4), Color(col.r, col.g, col.b, 0)])})
+	fx3.glow(c + Vector3(0, 0.7, 0), Color(col.r, col.g, col.b, 0.7), 1.2, 0.55, 2.2)
+	fx3.luz(c + Vector3(0, 0.8, 0), col, 3.0, 4.0, 0.6)
+	await m.wait(0.6)
+	if not activo or f.caido:
+		return
+	# estalla: anillos que se abren, chispas y una luz fuerte
+	c = fx3.pies(s)
+	m.ui.flash(col.lightened(0.5), 0.35)
+	m.shake = maxf(m.shake, 12.0)
+	m.sfx("golpe", -3.0)
+	for k in 3:
+		fx3.onda(c, Color(col.r, col.g, col.b, 0.9 - k * 0.2), 0.3, 4.5 + k * 1.2, 0.5 + k * 0.15)
+	fx3.burst(c + Vector3(0, 0.5, 0), {"tex": "fx_chispa", "n": 60, "life": 0.8, "ring": 0.4, "v": Vector2(5.0, 10.0), "damp": 3.0, "s": Vector2(0.12, 0.24), "grad": fx3.grad([Color.WHITE, col.lightened(0.3), Color(col.r, col.g, col.b, 0)])})
+	fx3.burst(c + Vector3(0, 0.3, 0), {"n": 30, "life": 1.2, "ring": 1.0, "dir": Vector3.UP, "spread": 20.0, "v": Vector2(2.0, 4.5), "s": Vector2(0.1, 0.2), "grad": fx3.grad([col.lightened(0.5), Color(col.r, col.g, col.b, 0)])})
+	fx3.glow(c + Vector3(0, 0.6, 0), Color(1, 1, 1, 0.9), 2.2, 0.3, 2.4)
+	fx3.luz(c + Vector3(0, 1.0, 0), col, 6.0, 8.0, 0.7)
+	var ult: String = f.ult
+	var cm: float = f.get("cm_ult", 1.0)
+	f.ult = "arte"
+	f.cm_ult = 1.0
+	var dv: Vector2 = (o.a.position - s.position) / Main.T
+	if dv.length() <= R_ARTE + 0.3:
+		golpe(s, o.a)
+	elif o == yo:
+		m.fx.pop_text(m.body(o.a) + Vector2(0, -30), "¡Fuera del alcance!", Color("#c8ecff"))
+	f.ult = ult
+	f.cm_ult = cm
+
+## el jefe entra en furia: pega más, piensa más rápido y caen peligros en la arena
+func _furia() -> void:
+	ri.furia = true
+	_furia_t = 2.0
+	ri.pensar = 0.2
+	m.sfx("alerta", -4.0)
+	m.shake = maxf(m.shake, 9.0)
+	m.ui.show_big("¡%s entra en furia!" % ri.nombre, Color("#ff8060"), 1.4)
+	m.fx3.aura(ri.a, 1.6)
+
+func _peligro(p: Vector2) -> void:
+	p = _dentro(p)
+	var fx3: Efectos3D = m.fx3
+	var c: Vector3 = m.mundo.to3(p, 0.0)
+	var col := Color(TIPO_COL[ri.tipos[0]])
+	for k in 3:   # aviso: una marca roja que late un segundo
+		fx3.onda(c, Color(1, 0.3, 0.2, 0.85), 1.1, 0.9, 0.33)
+		await m.wait(0.33)
+		if not activo:
+			return
+	if terreno and ri.tipos[0] in ["fuego", "electrico"]:
+		terreno.impacto(ri.tipos[0], p, true)
+	if ri.tipos[0] == "fuego":
+		fx3.explosion(c + Vector3(0, 0.3, 0), 0.7)
+	else:
+		fx3.golpe(c + Vector3(0, 0.4, 0), col.lightened(0.3), 1.6)
+	fx3.onda(c, Color(col.r, col.g, col.b, 0.9), 0.2, 1.4, 0.35)
+	m.sfx("golpe", -9.0)
+	if OS.get_environment("BOT") == "extras":
+		print("peligro: a ", int(yo.a.position.distance_to(p)), " px de tu ánima")
+	if yo.caido or yo.a.position.distance_to(p) > 44.0:
+		return
+	if yo.invul > 0.0:
+		m.fx.pop_text(m.body(yo.a) + Vector2(0, -30), "¡Esquivó!", Color("#c8ecff"))
+		return
+	var dmg := maxi(1, int(round(yo.max * 0.09)))
+	yo.hp = maxi(0, yo.hp - dmg)
+	m.ui.damage("izq", dmg)
+	yo.a.flash = 1.0
+	m.shake = maxf(m.shake, 6.0)
+	m.fx.pop_text(m.body(yo.a) + Vector2(0, -22), str(dmg), Color("#ff9060"))
+	if yo.hp <= 0:
+		_fin(ri, yo)
+
+## daño del terreno (fuego o agua electrificada) a quien esté encima
+func dano_terreno(f: Dictionary, dmg: int, col: Color) -> void:
+	if not activo or f.caido or f.hp <= 0 or (not duo.is_empty() and f == duo):
+		return
+	f.hp = maxi(0, f.hp - dmg)
+	m.ui.damage(f.lado, dmg)
+	f.a.flash = 0.6
+	m.fx.pop_text(m.body(f.a) + Vector2(0, -22), str(dmg), col)
+	if f.hp <= 0:
+		_fin(ri if f == yo else yo, f)
+
+func _hiperpocion() -> void:
+	ri.curado = true
+	_pociones_ri -= 1
+	var h := int(ri.max * 0.5)
+	ri.hp = mini(ri.max, ri.hp + h)
+	m.ui.hp.der.hp = float(ri.hp)
+	m.ui.hp.der.shown = float(ri.hp)
+	m.sfx("aparece", -6.0)
+	m.ui.show_big("¡%s usa una Hiperpoción!" % (_g_rival.get("nombre", "El rival") if not _g_rival.is_empty() else "El rival"), Color("#a0ffa0"), 1.2)
+	m.fx.pop_text(m.body(ri.a) + Vector2(0, -30), "+%d" % h, Color("#80ff80"), true)
+	var c: Vector3 = m.fx3.pies(ri.a)
+	m.fx3.burst(c + Vector3(0, 0.4, 0), {"n": 24, "life": 1.0, "ring": 0.6, "dir": Vector3.UP, "spread": 15.0, "v": Vector2(1.0, 2.5), "s": Vector2(0.08, 0.15), "grad": m.fx3.grad([Color(0.7, 1, 0.7, 1), Color(0.4, 1, 0.5, 0)])})
+	m.fx3.glow(c + Vector3(0, 0.6, 0), Color(0.6, 1, 0.6, 0.6), 1.4, 0.5, 1.6)
+
+## huir de un salvaje: puede fallar, y cada intento es más fácil (js/battle.js)
+func _huir() -> void:
+	if not ctl.puede_huir or yo.busy > 0.0 or yo.caido:
+		return
+	_huidas += 1
+	var p := 0.45 + 0.04 * (nivel_yo - int(ri.nivel)) + (_huidas - 1) * 0.15 - (0.2 if ri.get("alfa", false) else 0.0)
+	if rng.randf() >= p:
+		m.sfx("esquivar", -6.0)
+		m.ui.show_big("¡No pudiste escapar!", Color("#ffb0a0"), 1.0)
+		yo.busy = 0.8
+		return
+	activo = false
+	_chg = {}
+	ctl.carga_i = -1
+	_despedir_duo(true)
+	_hp_yo = yo.hp
+	guardar_lider()
+	m.sfx("esquivar", -4.0)
+	m.ui.show_big("¡Escapaste sin problemas!", Color("#c8ecff"), 1.0)
+	m.create_tween().tween_property(m.ui, "hp_on", 0.0, 0.3)
+	await m.wait(0.8)
+	ri.caido = true
+	await _volver(yo, ri)
+	_g_rival = {}
+	_cola = []
+	_set_estado("mundo")
+
+# ---- Dúo: tu segunda ánima entra a ayudar unos 10 s (1 vez contra salvajes, 3 contra alfas,
+# entrenadores, líderes y jefes)
+func _duo_max() -> int:
+	return 1 if _salvaje_ahora and not ri.get("alfa", false) and _legendario == "" and _jefe_grieta.is_empty() else 3
+
+func _banca() -> int:
+	for i in range(1, equipo.size()):
+		if int(equipo[i].hp) != 0:
+			return i
+	return -1
+
+func _invocar_duo() -> void:
+	if yo.caido or not duo.is_empty():
+		return
+	if _syn < 100.0 or _duo_usos >= _duo_max() or _banca() < 0:
+		var por := "Ya no puedes invocar más Dúos en este combate." if _duo_usos >= _duo_max() else ("No tienes otra ánima en condiciones." if _banca() < 0 else "La Sinergia aún no está cargada.")
+		m.ui.banner(por, "izq", Color("#ffb0b0"))
+		return
+	var e: Dictionary = equipo[_banca()]
+	_syn = 0.0
+	_duo_usos += 1
+	var pos: Vector2 = _dentro(yo.a.position + Vector2(-20, -46 if yo.a.position.y > _cx.y else 46))
+	var a: Actor = m.A.get("duo")
+	if a == null or not is_instance_valid(a):
+		a = m.actor("duo", "animas", String(e.k), pos / Main.T, "lado")
+	else:
+		a.setup("animas", String(e.k))
+		a.position = pos
+	a.faded = false
+	a.visible = true
+	a.appear = 0.0
+	m.create_tween().tween_property(a, "appear", 1.0, 0.35)
+	duo = _luchador(a, String(e.k), int(e.nivel), "izq")
+	_por_especie(duo)
+	duo.t = 10.0
+	duo.pensar = 0.6
+	var col := Color("#a0e0ff")
+	m.sfx("aparece", -5.0)
+	m.fx3.onda(m.fx3.pies(a), Color(0.5, 0.85, 1.0, 0.9), 0.2, 1.8, 0.45)
+	m.fx3.burst(m.fx3.pies(a) + Vector3(0, 0.5, 0), {"n": 22, "life": 0.7, "r": 0.4, "v": Vector2(1.0, 3.0), "s": Vector2(0.06, 0.14), "grad": m.fx3.grad([Color.WHITE, col, Color(col.r, col.g, col.b, 0)])})
+	m.ui.show_big("¡DÚO! %s entra a ayudar" % duo.nombre, Color("#a0e8ff"), 1.3)
+
+func _tick_duo(dt: float) -> void:
+	if duo.is_empty():
+		return
+	duo.t -= dt
+	for mv in duo.movs:
+		mv.cd = maxf(0.0, mv.cd - dt)
+	if duo.t <= 0.0 or ri.caido:
+		_despedir_duo(false)
+		return
+	# se pone a un costado del rival, del lado contrario a tu ánima, y ataca cuando puede
+	var lado := -1.0 if yo.a.position.y > ri.a.position.y else 1.0
+	var meta: Vector2 = ri.a.position + Vector2(-140.0 if yo.a.position.x < ri.a.position.x else 140.0, 34.0 * lado)
+	var want: Vector2 = (meta - duo.a.position).limit_length(1.0) * clampf(duo.a.position.distance_to(meta) * 3.0, 0.0, 150.0)
+	duo.vel = duo.vel.lerp(want, 1.0 - exp(-5.0 * dt))
+	_mover(duo, duo.vel / Vector2(1, 0.62), dt)
+	if duo.a.position.distance_to(yo.a.position) < 30.0:   # no se encima en tu ánima
+		duo.a.position = _dentro(duo.a.position + (duo.a.position - yo.a.position).normalized() * 4.0)
+	duo.pensar -= dt
+	if duo.pensar <= 0.0 and duo.busy <= 0.0:
+		var listos := []
+		for i in duo.movs.size():
+			if duo.movs[i].cd <= 0.0 and MOV[duo.movs[i].k][4] != "propio":
+				listos.append(i)
+		if listos.size() > 0:
+			_lanzar(duo, ri, listos[rng.randi() % listos.size()])
+		duo.pensar = rng.randf_range(1.3, 2.1)
+
+func _despedir_duo(callado: bool) -> void:
+	if duo.is_empty():
+		return
+	var a: Actor = duo.a
+	duo = {}
+	if not is_instance_valid(a):
+		return
+	if not callado:
+		m.fx.pop_text(m.body(a) + Vector2(0, -30), "%s vuelve" % ANIMA.get(a.key, ["Tu ánima"])[0], Color("#d0d0f0"))
+		m.fx3.burst(m.fx3.pies(a) + Vector3(0, 0.5, 0), {"n": 14, "life": 0.6, "r": 0.4, "v": Vector2(0.8, 2.0), "s": Vector2(0.05, 0.1), "grad": m.fx3.grad([Color.WHITE, Color(1, 1, 1, 0)])})
+	var tw: Tween = m.create_tween()
+	tw.tween_property(a, "appear", 0.0, 0.3)
+	tw.tween_callback(func(): a.faded = true)
+
 ## tu ánima cayó pero te quedan otras: sale la siguiente
 func _siguiente_mio() -> void:
+	_chg = {}
+	ctl.carga_i = -1
+	_despedir_duo(true)
 	_hp_yo = 0
 	guardar_lider()
 	var sig := -1
@@ -1537,6 +1920,9 @@ func _combate(dt: float) -> void:
 	if not activo:
 		return
 	yo.contra_t = maxf(0.0, yo.contra_t - dt)
+	_tick_extra(dt)
+	if terreno:
+		terreno.tick(dt, [yo, ri])
 	var savia: bool = yo.has("gear") and yo.gear.uniq.has("savia")
 	if (_tal(yo, "regen") > 0 or savia) and yo.hp < yo.max:
 		yo.regen += yo.max * 0.006 * (_tal(yo, "regen") + (1 if savia else 0)) * dt
@@ -1544,8 +1930,8 @@ func _combate(dt: float) -> void:
 			yo.hp = mini(yo.max, yo.hp + int(yo.regen))
 			yo.regen -= int(yo.regen)
 			m.ui.hp[yo.lado].hp = float(yo.hp)
-	# tu ánima: la mueves tú
-	_mover(yo, ctl.dir * 165.0 * yo.get("velx", 1.0), dt)
+	# tu ánima: la mueves tú (más lento mientras carga un ataque)
+	_mover(yo, ctl.dir * 165.0 * yo.get("velx", 1.0) * (0.5 if not _chg.is_empty() else 1.0), dt)
 	if _atrapando:
 		return
 	# el rival: busca su distancia, rodea, ataca y a veces esquiva
@@ -1586,7 +1972,7 @@ func _mover(f: Dictionary, v: Vector2, dt: float) -> void:
 			m.fx.ghost(a, a.current_texture(), a.anchor, a.px_scale)
 		return
 	f.busy = maxf(0.0, f.busy - dt)
-	var o: Dictionary = ri if f == yo else yo
+	var o: Dictionary = yo if f == ri else ri
 	a.position = _dentro(a.position + v * Vector2(1, 0.62) * dt)
 	_separar(f)
 	if not a.once:
@@ -1622,7 +2008,7 @@ func _pisable(p: Vector2) -> bool:
 
 ## las dos ánimas no se meten una dentro de la otra
 func _separar(f: Dictionary) -> void:
-	var o: Dictionary = ri if f == yo else yo
+	var o: Dictionary = yo if f == ri else ri
 	if o.is_empty() or o.caido:
 		return
 	var d: Vector2 = (f.a.position - o.a.position) * Vector2(1, 2.2)
@@ -1700,6 +2086,8 @@ func _lanzar(f: Dictionary, o: Dictionary, i: int) -> void:
 			if yo.n_atq % 4 == 0:
 				m.get_tree().create_timer(0.35).timeout.connect(_tempestad)
 	f.ult = mv.k
+	f.cm_ult = float(f.get("cm_next", 1.0))   # ataque cargado: más daño
+	f.cm_next = 1.0
 	f.busy = 0.45
 	if f == yo and not equipo.is_empty():   # el estilo con que pelea decide algunas evoluciones
 		var clave := "imp" if d[4] == "cerca" else ("tem" if d[4] in ["dist", "zona"] else "")
@@ -1791,8 +2179,13 @@ func _lanzar(f: Dictionary, o: Dictionary, i: int) -> void:
 		"esporas":
 			m.sfx("aparece", -6.0); A.runa(s, t)
 		"aura":
-			m.sfx("fuego", -6.0); fx3.aura(s, 1.2); f.atk = 1.4
-			m.get_tree().create_timer(6.0).timeout.connect(func(): f.atk = 1.0)
+			m.sfx("fuego", -6.0); fx3.aura(s, 1.2)
+			if not f.get("aura_on", false):   # +40 % por 6 s, sin borrar los bonos que ya tenía
+				f.aura_on = true
+				f.atk *= 1.4
+				m.get_tree().create_timer(6.0).timeout.connect(func():
+					f.atk /= 1.4
+					f.aura_on = false)
 	# los ataques de la prueba 5 no avisan cuándo golpean: se agenda el golpe
 	if d[5] > 0.0:
 		await m.wait(d[5])
@@ -1830,20 +2223,23 @@ func _tal(f: Dictionary, k: String) -> int:
 func golpe(src: Actor, dst: Actor) -> void:
 	if not activo:
 		return
-	var f: Dictionary = yo if src == yo.a else ri
-	var o: Dictionary = ri if f == yo else yo
+	var f: Dictionary = yo if src == yo.a else (duo if not duo.is_empty() and src == duo.a else ri)
+	var o: Dictionary = yo if f == ri else ri
 	if dst != o.a or o.caido:
 		return
 	if o.invul > 0.0:
 		var perfecta: bool = o.esq > 0.12
 		m.fx.pop_text(m.body(dst) + Vector2(0, -30), "¡Esquiva perfecta!" if perfecta else "¡Esquivó!", Color("#c8ecff"), perfecta)
-		if perfecta and o == yo and _tal(yo, "contra") > 0:
-			yo.contra_t = 3.0
+		if perfecta and o == yo:   # como el original: la esquiva perfecta deja contraatacar (×1,5) y llena Sinergia
+			yo.contra_t = maxf(yo.contra_t, 3.0 if _tal(yo, "contra") > 0 else 1.6)
+			yo.contra_listo = true
+			_syn = minf(100.0, _syn + 12.0)
+			m.fx.pop_text(m.body(dst) + Vector2(0, -52), "¡Contraataca!", Color("#ffe080"))
 		if perfecta and o == yo:
 			Engine.time_scale = 0.3 * Main.VEL
 			m.get_tree().create_timer(0.25, true, false, true).timeout.connect(func(): Engine.time_scale = Main.VEL)
 		return
-	var d: Array = MOV.get(f.ult, MOV.zarpazo)
+	var d: Array = f.arte_d if f.ult == "arte" and f.has("arte_d") else MOV.get(f.ult, MOV.zarpazo)
 	var ef := 1.0
 	for tp in o.tipos:
 		ef *= float(TABLA.get(d[1], {}).get(tp, 1.0))
@@ -1853,6 +2249,15 @@ func golpe(src: Actor, dst: Actor) -> void:
 	extra *= 1.0 + 0.06 * _tal(f, "fuerza" if cerca else "punteria")
 	if f == yo and yo.contra_t > 0.0:
 		extra *= 1.0 + 0.15 * _tal(yo, "contra")
+		if yo.get("contra_listo", false):
+			yo.contra_listo = false
+			extra *= 1.5
+			m.shake = maxf(m.shake, 6.0)
+			m.fx.pop_text(m.body(dst) + Vector2(0, -64), "¡Contraataque!", Color("#ffb040"), true)
+	var cm := float(f.get("cm_ult", 1.0))   # ataque cargado (o Arte Ánima)
+	extra *= cm
+	if f.get("furia", false):
+		extra *= 1.2
 	if f == yo and yo.tal.get("clave", false) and yo.tal.tablero in ["umbrin", "parker"] and d[1] == "sombra":
 		extra *= 1.15
 	if o == yo:
@@ -1895,7 +2300,15 @@ func golpe(src: Actor, dst: Actor) -> void:
 		dmg = maxi(0, o.hp - int(o.max * 0.3))
 		m.fx.pop_text(m.body(dst) + Vector2(0, -52), "¡Fénix!", Color("#ffb040"), true)
 	o.hp = maxi(0, o.hp - dmg)
+	if OS.get_environment("BOT") == "extras":
+		print("golpe: ", f.nombre, " -> ", o.nombre, " ", dmg, " (", f.ult, ") hp ", o.hp)
 	m.ui.damage(o.lado, dmg)
+	# Sinergia: pegar la llena, recibir golpes la baja (como en js/battle.js)
+	if f == yo or f == duo:
+		_syn = minf(100.0, _syn + 6.0 + float(dmg) / o.max * 60.0)
+	elif f == ri:
+		_syn_ri = minf(100.0, _syn_ri + 6.0 + float(dmg) / o.max * 60.0)
+		_syn = maxf(0.0, _syn - 15.0)
 	if not gf.is_empty() and gf.uniq.has("vampiro"):
 		f.hp = mini(f.max, f.hp + int(ceil(dmg * 0.08)))
 	if not go.is_empty() and go.uniq.has("espinas") and cerca and f.hp > 1:
@@ -1913,8 +2326,10 @@ func golpe(src: Actor, dst: Actor) -> void:
 	elif ef < 1.0:
 		m.fx.pop_text(m.body(dst) + Vector2(0, -44), "Poco eficaz…", Color("#b0b8c8"))
 	m.sfx("golpe", -5.0)
+	if terreno and d[1] in ["fuego", "electrico"]:   # el fuego prende la hierba, lo eléctrico el agua
+		terreno.impacto(d[1], dst.position, float(d[2]) * cm >= 90.0)
 	if o.hp <= 0:
-		_fin(f, o)
+		_fin(yo if f == duo else f, o)
 
 func golpe_zona(src: Actor, dst: Actor, c: Vector3, r: float) -> bool:
 	var q: Vector3 = m.fx3.pies(dst)
@@ -2039,6 +2454,9 @@ func _atrapar() -> void:
 
 func _fin(gana: Dictionary, pierde: Dictionary) -> void:
 	activo = false
+	_chg = {}
+	ctl.carga_i = -1
+	_despedir_duo(true)
 	pierde.caido = true
 	if OS.get_environment("BOT") != "":
 		print("combate: gana ", gana.nombre, " (", gana.hp, "/", gana.max, ")")
@@ -2264,6 +2682,8 @@ func _evolucion_a(nuevo: String) -> void:
 
 ## vuelta al pueblo después del combate
 func _volver(gana: Dictionary, pierde: Dictionary) -> void:
+	_despedir_duo(true)
+	ctl.puede_huir = false
 	m.cam_fight = false
 	m.arena_visible = false
 	var tw2: Tween = m.create_tween()
@@ -2449,6 +2869,14 @@ func _bot() -> void:
 		if cam.size() == 2:
 			ctl.bot = true
 			ctl.dir = Vector2(float(cam[0]), float(cam[1]))
+		if OS.get_environment("FUEGO") != "":   # prueba: prende la hierba alta alrededor
+			await m.wait(1.0)
+			var t0 := Vector2i(int(floor(P.position.x / Main.T.x)), int(floor(P.position.y / Main.T.y)))
+			for dy in range(-3, 4):
+				for dx in range(-4, 5):
+					if rng.randf() < 0.3:
+						terreno.prender(t0 + Vector2i(dx, dy))
+			print("fuego: ", terreno.fuegos.size(), " fuegos")
 		if OS.get_environment("FUNDIDO") != "":   # prueba: deja el fundido de rombos a medias
 			await m.wait(2.0)
 			m.ui.fade_a = float(OS.get_environment("FUNDIDO"))
@@ -2530,6 +2958,70 @@ func _bot() -> void:
 		await m.wait(1.5)
 		print("constel: ataques ", movs_de(inicial))
 		print("constel: bonos ", Constelacion.bonos(inicial, tableros[inicial]))
+		m.get_tree().quit()
+		return
+	if OS.get_environment("BOT") == "extras" and _bot_ataque_hecho:
+		m.get_tree().quit()
+		return
+	if OS.get_environment("BOT") == "extras":   # prueba: cargado, Arte, Dúo, furia, Hiperpoción y huir
+		_bot_ataque_hecho = true
+		flags["got_starter"] = true
+		if equipo.size() < 2:
+			equipo.append({"k": "ignito", "nivel": 8, "exp": 0, "hp": -1})
+		_salvaje_ahora = true
+		_alfa = true
+		combate(OS.get_environment("RIVAL") if OS.get_environment("RIVAL") != "" else "burbujo", 8, _centro_pasto(), null)
+		await _esperar_estado("combate")
+		ctl.bot = true
+		_con_carga = true
+		await m.wait(1.5)
+		ri.pensar = 99.0
+		print("EXTRAS inicio: ri ", ri.hp, "/", ri.max, " syn ", int(_syn), " jefe ", _es_jefe(), " huir ", ctl.puede_huir)
+		_boton("atq0")
+		await m.wait(1.1)
+		print("EXTRAS cargando: k ", ctl.carga_k, " chg ", _chg)
+		_boton("atq0_fin")
+		await m.wait(0.1)
+		print("EXTRAS cargado: cm_ult ", yo.get("cm_ult", 0))
+		await m.wait(1.5)
+		print("EXTRAS tras cargado: ri ", ri.hp)
+		_syn = 100.0
+		var h0: int = ri.hp
+		_boton("arte")
+		await m.wait(2.0)
+		print("EXTRAS arte: ri ", h0, " -> ", ri.hp, " syn ", int(_syn))
+		ri.hp = ri.max
+		ri.furia = false
+		ri.pensar = 99.0
+		yo.invul = 99.0
+		_syn = 100.0
+		_boton("duo")
+		await m.wait(0.3)
+		print("EXTRAS duo: ", not duo.is_empty(), " usos ", _duo_usos, "/", _duo_max())
+		await m.wait(5.0)
+		print("EXTRAS duo tras 5 s: ri ", ri.hp, "/", ri.max)
+		print("EXTRAS duo sigue: ", not duo.is_empty())
+		await m.wait(1.0)
+		ri.hp = int(ri.max * 0.2)
+		_pociones_ri = 1
+		ri.busy = 0.0
+		await m.wait(0.5)
+		print("EXTRAS pocion: ri ", ri.hp, "/", ri.max, " quedan ", _pociones_ri)
+		yo.invul = 0.0
+		yo.hp = yo.max
+		ri.pensar = 99.0
+		await m.wait(7.0)
+		ri.pensar = 99.0
+		print("EXTRAS furia: ", ri.get("furia", false), " yo ", yo.hp, "/", yo.max)
+		yo.hp = yo.max
+		var intentos := 0
+		while estado == "combate" and intentos < 8:
+			yo.busy = 0.0
+			_boton("huir")
+			intentos += 1
+			await m.wait(1.2)
+		await m.wait(2.0)
+		print("EXTRAS huir: intentos ", intentos, " estado ", estado, " hp guardado ", equipo[0].hp)
 		m.get_tree().quit()
 		return
 	if OS.get_environment("BOT") == "ataque" and _bot_ataque_hecho:   # perdió y volvió a casa: termina
