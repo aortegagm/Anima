@@ -15,6 +15,8 @@ var _chg := {}                # ataque que se está cargando: {i, t, snd}
 var _syn := 0.0               # Sinergia de tu ánima (0-100): se llena con el tiempo y al pelear
 var _syn_ri := 0.0            # la del rival (solo entrenadores, líderes y jefes)
 var duo := {}                 # tu segunda ánima cuando entra a ayudar (Dúo)
+var duo_ri := {}              # la segunda ánima del entrenador rival, cuando la llama
+var _duo_ri_usos := 0
 var _duo_usos := 0
 var _huidas := 0              # intentos de huir en este combate (cada uno es más fácil)
 var _pociones_ri := 0         # Hiperpociones que le quedan al líder o jefe
@@ -1512,6 +1514,7 @@ func _reset_extra() -> void:
 	_syn_ri = 0.0
 	_despedir_duo(true)
 	_duo_usos = 0
+	_duo_ri_usos = 0
 	_huidas = 0
 	_furia_t = 0.0
 	ctl.carga_i = -1
@@ -1567,9 +1570,12 @@ func _tick_extra(dt: float) -> void:
 				m.fx3.glow(m.fx3.cuerpo(yo.a), Color(col.r, col.g, col.b, 0.8), 1.3, 0.25, 1.8)
 		if _chg.t >= 1.6:   # no se queda pegado: al llegar al máximo sale solo
 			_soltar_carga()
-	# el rival: Arte Ánima cuando llena su Sinergia
+	# el rival: con la Sinergia llena llama a su Dúo (si le queda otra ánima) o desata su Arte Ánima
 	if _syn_ri >= 100.0 and ri.busy <= 0.0 and ri.esq <= 0.0 and not ri.caido:
-		_arte(ri, yo)
+		if _entrenador != null and duo_ri.is_empty() and not _cola.is_empty() and _duo_ri_usos < 3 and rng.randf() < 0.6:
+			_invocar_duo_ri()
+		else:
+			_arte(ri, yo)
 	# jefes: furia a media vida y peligros en la arena
 	if _es_jefe() and not ri.get("furia", false) and ri.hp > 0 and ri.hp < ri.max * 0.5:
 		_furia()
@@ -1583,6 +1589,65 @@ func _tick_extra(dt: float) -> void:
 	if _pociones_ri > 0 and not ri.get("curado", false) and ri.hp > 0 and ri.hp < ri.max * 0.3 and ri.busy <= 0.0:
 		_hiperpocion()
 	_tick_duo(dt)
+	_tick_duo_ri(dt)
+
+func _invocar_duo_ri() -> void:
+	var sig: Array = _cola[0]
+	_syn_ri = 0.0
+	_duo_ri_usos += 1
+	var pos: Vector2 = _dentro(ri.a.position + Vector2(20, -46 if ri.a.position.y > _cx.y else 46))
+	var a: Actor = m.A.get("duo_ri")
+	if a == null or not is_instance_valid(a):
+		a = m.actor("duo_ri", "animas", String(sig[0]), pos / Main.T, "izq")
+	else:
+		a.setup("animas", String(sig[0]))
+		a.position = pos
+	a.faded = false
+	a.visible = true
+	a.appear = 0.0
+	m.create_tween().tween_property(a, "appear", 1.0, 0.35)
+	duo_ri = _luchador(a, String(sig[0]), int(sig[1]), "der")
+	_por_especie(duo_ri)
+	duo_ri.t = 8.0
+	duo_ri.pensar = 0.9
+	vistos[String(sig[0])] = true
+	m.sfx("aparece", -5.0)
+	m.fx3.onda(m.fx3.pies(a), Color(1.0, 0.55, 0.5, 0.9), 0.2, 1.8, 0.45)
+	m.ui.show_big("¡%s llama a %s!" % [_g_rival.get("nombre", "El rival"), duo_ri.nombre], Color("#ffb0a0"), 1.3)
+
+func _tick_duo_ri(dt: float) -> void:
+	if duo_ri.is_empty():
+		return
+	duo_ri.t -= dt
+	for mv in duo_ri.movs:
+		mv.cd = maxf(0.0, mv.cd - dt)
+	if duo_ri.t <= 0.0 or yo.caido or ri.caido:
+		_despedir_duo_ri()
+		return
+	var lado := -1.0 if ri.a.position.y > yo.a.position.y else 1.0
+	var meta: Vector2 = yo.a.position + Vector2(150.0 if ri.a.position.x > yo.a.position.x else -150.0, 34.0 * lado)
+	var want: Vector2 = (meta - duo_ri.a.position).limit_length(1.0) * clampf(duo_ri.a.position.distance_to(meta) * 3.0, 0.0, 140.0)
+	duo_ri.vel = duo_ri.vel.lerp(want, 1.0 - exp(-5.0 * dt))
+	_mover(duo_ri, duo_ri.vel / Vector2(1, 0.62), dt)
+	duo_ri.pensar -= dt
+	if duo_ri.pensar <= 0.0 and duo_ri.busy <= 0.0:
+		var listos := []
+		for i in duo_ri.movs.size():
+			if duo_ri.movs[i].cd <= 0.0 and MOV[duo_ri.movs[i].k][4] != "propio":
+				listos.append(i)
+		if listos.size() > 0:
+			_lanzar(duo_ri, yo, listos[rng.randi() % listos.size()])
+		duo_ri.pensar = rng.randf_range(1.6, 2.6)
+
+func _despedir_duo_ri() -> void:
+	if duo_ri.is_empty():
+		return
+	var a: Actor = duo_ri.a
+	duo_ri = {}
+	if is_instance_valid(a):
+		var tw: Tween = m.create_tween()
+		tw.tween_property(a, "appear", 0.0, 0.3)
+		tw.tween_callback(func(): a.faded = true)
 
 func _soltar_carga() -> void:
 	if _chg.is_empty():
@@ -1829,6 +1894,8 @@ func _tick_duo(dt: float) -> void:
 		duo.pensar = rng.randf_range(1.3, 2.1)
 
 func _despedir_duo(callado: bool) -> void:
+	if callado:
+		_despedir_duo_ri()
 	if duo.is_empty():
 		return
 	var a: Actor = duo.a
@@ -1972,7 +2039,7 @@ func _mover(f: Dictionary, v: Vector2, dt: float) -> void:
 			m.fx.ghost(a, a.current_texture(), a.anchor, a.px_scale)
 		return
 	f.busy = maxf(0.0, f.busy - dt)
-	var o: Dictionary = yo if f == ri else ri
+	var o: Dictionary = yo if (f == ri or f == duo_ri) else ri
 	a.position = _dentro(a.position + v * Vector2(1, 0.62) * dt)
 	_separar(f)
 	if not a.once:
@@ -2223,8 +2290,8 @@ func _tal(f: Dictionary, k: String) -> int:
 func golpe(src: Actor, dst: Actor) -> void:
 	if not activo:
 		return
-	var f: Dictionary = yo if src == yo.a else (duo if not duo.is_empty() and src == duo.a else ri)
-	var o: Dictionary = yo if f == ri else ri
+	var f: Dictionary = yo if src == yo.a else (duo if not duo.is_empty() and src == duo.a else (duo_ri if not duo_ri.is_empty() and src == duo_ri.a else ri))
+	var o: Dictionary = yo if (f == ri or f == duo_ri) else ri
 	if dst != o.a or o.caido:
 		return
 	if o.invul > 0.0:
@@ -2306,7 +2373,7 @@ func golpe(src: Actor, dst: Actor) -> void:
 	# Sinergia: pegar la llena, recibir golpes la baja (como en js/battle.js)
 	if f == yo or f == duo:
 		_syn = minf(100.0, _syn + 6.0 + float(dmg) / o.max * 60.0)
-	elif f == ri:
+	elif f == ri or f == duo_ri:
 		_syn_ri = minf(100.0, _syn_ri + 6.0 + float(dmg) / o.max * 60.0)
 		_syn = maxf(0.0, _syn - 15.0)
 	if not gf.is_empty() and gf.uniq.has("vampiro"):
@@ -2329,7 +2396,7 @@ func golpe(src: Actor, dst: Actor) -> void:
 	if terreno and d[1] in ["fuego", "electrico"]:   # el fuego prende la hierba, lo eléctrico el agua
 		terreno.impacto(d[1], dst.position, float(d[2]) * cm >= 90.0)
 	if o.hp <= 0:
-		_fin(yo if f == duo else f, o)
+		_fin(yo if f == duo else (ri if f == duo_ri else f), o)
 
 func golpe_zona(src: Actor, dst: Actor, c: Vector3, r: float) -> bool:
 	var q: Vector3 = m.fx3.pies(dst)
@@ -2958,6 +3025,25 @@ func _bot() -> void:
 		await m.wait(1.5)
 		print("constel: ataques ", movs_de(inicial))
 		print("constel: bonos ", Constelacion.bonos(inicial, tableros[inicial]))
+		m.get_tree().quit()
+		return
+	if OS.get_environment("BOT") == "duori":   # prueba: el entrenador rival llama a su Dúo
+		flags["got_starter"] = true
+		_salvaje_ahora = false
+		_g_rival = {"nombre": "Rival", "entrenador": {}}
+		combate("burbujo", 8, _centro_pasto(), null)
+		await _esperar_estado("combate")
+		_entrenador = P   # cualquier persona: solo importa que sea un entrenador
+		_cola = [["ignito", 8]]
+		yo.invul = 99.0
+		ri.pensar = 99.0
+		_syn_ri = 100.0
+		await m.wait(0.5)
+		print("DUORI: ", not duo_ri.is_empty(), " ", duo_ri.get("nombre", ""), " syn_ri ", int(_syn_ri))
+		await m.wait(6.0)
+		print("DUORI tras 6 s: sigue ", not duo_ri.is_empty())
+		await m.wait(3.0)
+		print("DUORI tras 9 s: sigue ", not duo_ri.is_empty())
 		m.get_tree().quit()
 		return
 	if OS.get_environment("BOT") == "extras" and _bot_ataque_hecho:
