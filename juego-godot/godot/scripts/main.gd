@@ -38,14 +38,11 @@ func _ready() -> void:
 		Config.recorrido_paso = 0
 		Medidor.limpiar()
 		Partida.borrar()
-	if Config.es_web() and not Config.iniciado:   # pruebas en el navegador: ?mapa=ruta1 (y &estilo=pixel) entra directo
+	if Config.es_web() and not Config.iniciado:   # pruebas en el navegador: ?mapa=ruta1 entra directo a ese mapa
 		var q := str(JavaScriptBridge.eval("location.search", true))
 		var rm := RegEx.create_from_string("[?&]mapa=([a-z0-9_]+)").search(q)
 		if rm:
 			Config.mapa = rm.get_string(1)
-			var re := RegEx.create_from_string("[?&]estilo=([a-z]+)").search(q)
-			if re:
-				Config.estilo = re.get_string(1)
 			Config.modo = "jugar"
 			Config.iniciado = true
 	if Config.es_web() and not Config.iniciado:   # en el navegador: primero la pantalla de inicio
