@@ -1049,13 +1049,15 @@ func aim(t2: Vector2, off := Vector2.ZERO) -> void:
 	cam3.v_offset = -off.y / T.x * 0.6
 
 ## Transformación para dibujar efectos 2D encima, alineados con el mundo 3D cerca del punto que mira la cámara.
-func overlay() -> Transform2D:
-	var sa := cam3.unproject_position(target)
-	var sx := cam3.unproject_position(target + Vector3(1, 0, 0))
-	var sz := cam3.unproject_position(target + Vector3(0, 0, 1))
+## ref: el punto donde la alineación es exacta (en combate, el centro de la arena; si no, lo que mira la cámara)
+func overlay(ref := Vector3.INF) -> Transform2D:
+	var r := target if ref == Vector3.INF else ref
+	var sa := cam3.unproject_position(r)
+	var sx := cam3.unproject_position(r + Vector3(1, 0, 0))
+	var sz := cam3.unproject_position(r + Vector3(0, 0, 1))
 	var ax := (sx - sa) / T.x
 	var az := (sz - sa) / T.y
-	var o := sa - ax * (target.x * T.x) - az * (target.z * T.y)
+	var o := sa - ax * (r.x * T.x) - az * (r.z * T.y)
 	return Transform2D(ax, az, o)
 
 ## Pasto alto (parte jugable): matas en un rectángulo de casillas, todas en un solo dibujo

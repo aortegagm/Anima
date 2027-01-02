@@ -284,7 +284,18 @@ func _process(dt: float) -> void:
 		# hacia donde están las ánimas
 		var medio := (ign.position + bur.position) * 0.5
 		cam_target = arena_c * T + (medio - arena_c * T) * 0.15 + Vector2(0, -14)
-	elif cam_follow:
+		# los botones de ataque ocupan la franja derecha de la pantalla: la arena se corre a la
+		# izquierda para que nunca quede una ánima tapada, y en pantallas más angostas (16:9) la
+		# cámara se aleja lo justo para que la arena entera quepa en lo libre
+		var vp := get_viewport().get_visible_rect().size
+		var libre := vp.x - 640.0 * vp.y / 1080.0
+		var esc := minf(3.48 * vp.y / 1080.0, libre / 470.0)   # px de pantalla por px del mapa
+		mundo.dist = move_toward(mundo.dist, 21.0 * 3.48 * vp.y / 1080.0 / esc, dt * 6.0)
+		var borde := vp.x * 0.5 + (Jugar.RX + 12.0) * esc   # borde derecho de la arena en pantalla
+		_lente_meta = maxf(0.0, borde - (libre - 24.0))
+	else:
+		_lente_meta = 0.0
+	if not (cam_fight and ign and bur) and cam_follow:
 		cam_target = cam_follow.position + Vector2(0, -16)
 	cam.position = cam.position.lerp(cam_target, 1.0 - exp(-cam_speed * dt))
 	if shake > 0.0:
@@ -293,7 +304,8 @@ func _process(dt: float) -> void:
 	else:
 		cam_off = Vector2.ZERO
 	mundo.aim(cam.position, cam_off)
-	world.transform = mundo.overlay()
+	_lente(dt)
+	world.transform = mundo.overlay(Vector3(arena_c.x, 0, arena_c.y) if cam_fight else Vector3.INF)
 	# ver a través de casas y árboles que tapan a tu personaje (shaders/ver_jug.gdshaderinc)
 	var pj: Actor = A.get("player") if A.has("player") else null
 	if pj and is_instance_valid(pj) and pj.visible:
@@ -314,42 +326,84 @@ func _process(dt: float) -> void:
 
 var arena_visible := false
 
+## En combate la imagen se corre a la izquierda con un desplazamiento de lente (proyección
+## «frustum» con offset): la arena queda libre de los botones sin girar la perspectiva, así el
+## rectángulo se sigue viendo derecho
+var _lente_meta := 0.0
+var _lente_px := 0.0
+func _lente(dt: float) -> void:
+	_lente_px = move_toward(_lente_px, _lente_meta, dt * 900.0)
+	var c3 := mundo.cam3
+	if c3 == null:
+		return
+	if _lente_px < 0.5:
+		if c3.projection != Camera3D.PROJECTION_PERSPECTIVE:
+			c3.projection = Camera3D.PROJECTION_PERSPECTIVE
+		return
+	var alto := 2.0 * c3.near * tan(deg_to_rad(c3.fov) * 0.5)
+	c3.projection = Camera3D.PROJECTION_FRUSTUM
+	c3.size = alto
+	c3.frustum_offset = Vector2(_lente_px / get_viewport().get_visible_rect().size.y * alto, 0.0)
+
 func _draw_arena() -> void:
 	if arena_on <= 0.0:
 		return
 	# arena rectangular: fondo apenas oscurecido, borde doble con esquinas marcadas, línea central y
-	# puntos que recorren el borde (el mismo borde que limita a las ánimas, jugar.gd)
+	# puntos que recorren el borde (el mismo borde que limita a las ánimas, jugar.gd). Cada punto se
+	# proyecta con la cámara 3D de verdad (_pa), así el rectángulo calza con el suelo aunque la
+	# cámara no mire justo al centro de la arena
 	var c := (arena_c * T).round()
 	var k := ease(arena_on, 0.5)
 	var hx := Jugar.RX * k
 	var hy := Jugar.RY * k
-	var r := Rect2(c - Vector2(hx, hy), Vector2(hx, hy) * 2.0)
 	var al := arena_on
-	arena.draw_rect(r, Color(0.05, 0.08, 0.12, 0.16 * al))
-	arena.draw_rect(r, Color(1, 0.96, 0.78, 0.55 * al), false, 1.0)
-	arena.draw_rect(r.grow(-4), Color(1, 1, 1, 0.16 * al), false, 1.0)
+	var esq := [c + Vector2(-hx, -hy), c + Vector2(hx, -hy), c + Vector2(hx, hy), c + Vector2(-hx, hy)]
+	var q4 := PackedVector2Array()
+	for p in esq:
+		q4.append(_pa(p))
+	arena.draw_colored_polygon(q4, Color(0.05, 0.08, 0.12, 0.16 * al))
+	_linea_a(esq, Color(1, 0.96, 0.78, 0.55 * al), 1.0)
+	var esq2 := [c + Vector2(-hx + 4, -hy + 4), c + Vector2(hx - 4, -hy + 4), c + Vector2(hx - 4, hy - 4), c + Vector2(-hx + 4, hy - 4)]
+	_linea_a(esq2, Color(1, 1, 1, 0.16 * al), 1.0)
 	# esquinas: escuadras más gruesas
 	var e := 14.0
 	var col := Color(1, 0.9, 0.55, 0.95 * al)
 	for sx in [-1.0, 1.0]:
 		for sy in [-1.0, 1.0]:
 			var q := c + Vector2(hx * sx, hy * sy)
-			arena.draw_line(q, q - Vector2(e * sx, 0), col, 2.0)
-			arena.draw_line(q, q - Vector2(0, e * 0.6 * sy), col, 2.0)
+			arena.draw_line(_pa(q), _pa(q - Vector2(e * sx, 0)), col, 2.0)
+			arena.draw_line(_pa(q), _pa(q - Vector2(0, e * 0.6 * sy)), col, 2.0)
 	# línea central y círculo chico al medio
-	arena.draw_line(c + Vector2(0, -hy + 3), c + Vector2(0, hy - 3), Color(1, 1, 1, 0.22 * al), 1.0)
+	arena.draw_line(_pa(c + Vector2(0, -hy + 3)), _pa(c + Vector2(0, hy - 3)), Color(1, 1, 1, 0.22 * al), 1.0)
 	var pts := PackedVector2Array()
 	for i in 25:
 		var a := TAU * i / 24.0
-		pts.append(c + Vector2(cos(a) * 16.0, sin(a) * 7.0) * k)
+		pts.append(_pa(c + Vector2(cos(a) * 16.0, sin(a) * 7.0) * k))
 	arena.draw_polyline(pts, Color(1, 1, 1, 0.22 * al), 1.0)
 	# puntos que recorren el perímetro
 	var per := 4.0 * (hx + hy)
 	var t := fmod(Time.get_ticks_msec() / 1000.0 * 24.0, 24.0)
 	var d := t
 	while d < per:
-		arena.draw_rect(Rect2(_borde_rect(c, hx, hy, d).round() - Vector2(1, 1), Vector2(2, 2)), Color(1, 1, 1, 0.5 * al))
+		arena.draw_rect(Rect2(_pa(_borde_rect(c, hx, hy, d)).round() - Vector2(1, 1), Vector2(2, 2)), Color(1, 1, 1, 0.5 * al))
 		d += 24.0
+
+## punto del suelo (px del mapa) -> coordenadas locales de la capa 2D, con la perspectiva exacta
+func _pa(p: Vector2) -> Vector2:
+	if mundo == null or mundo.cam3 == null:
+		return p
+	return world.transform.affine_inverse() * mundo.cam3.unproject_position(Vector3(p.x / T.x, 0, p.y / T.y))
+
+## borde cerrado, partido en tramos cortos (la perspectiva curva un poco las rectas largas)
+func _linea_a(esq: Array, col: Color, w: float) -> void:
+	var pl := PackedVector2Array()
+	for i in 4:
+		var a: Vector2 = esq[i]
+		var b: Vector2 = esq[(i + 1) % 4]
+		for j in 8:
+			pl.append(_pa(a.lerp(b, j / 8.0)))
+	pl.append(_pa(esq[0]))
+	arena.draw_polyline(pl, col, w)
 
 ## punto del borde del rectángulo a la distancia d (recorrido en el sentido del reloj desde arriba a la izquierda)
 func _borde_rect(c: Vector2, hx: float, hy: float, d: float) -> Vector2:

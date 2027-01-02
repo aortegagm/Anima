@@ -1610,6 +1610,21 @@ func _por_especie(f: Dictionary) -> void:
 	f.atk *= clampf((st.atk + st.esp) / 120.0, 0.75, 1.35)
 	f.def *= clampf(st.def / 60.0, 0.75, 1.35)
 
+## la gente que quedó dentro del área del combate (p. ej. el que trota en la Ruta 1) se aparta
+## mientras dura la pelea: antes quedaba encima de las ánimas
+var _apartados: Array = []
+func _apartar_gente(centro: Vector2) -> void:
+	var rx := RX / Main.T.x + 1.0
+	var ry := RY / Main.T.y + 1.0
+	for c in m.ysort.get_children():
+		var a := c as Actor
+		if a == null or not a.visible or a == P or a == comp or a == _rival_actor or a == _entrenador:
+			continue
+		var d := a.position / Main.T - centro
+		if absf(d.x) < rx and d.y > -ry - 0.5 and d.y < ry + 0.5:
+			a.visible = false
+			_apartados.append(a)
+
 func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	_set_estado("trans")
 	_entrenador = entrenador
@@ -1661,6 +1676,7 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 		_rival_actor.px_scale *= ri.escala
 		_rival_actor.aura = Color(1.0, 0.12, 0.25, 0.8)
 	ri.strafe = -1.0
+	_apartar_gente(centro)
 	m.ign = comp
 	m.bur = _rival_actor
 	m.cam_fight = true
@@ -3262,6 +3278,10 @@ func _volver(gana: Dictionary, pierde: Dictionary) -> void:
 	_alfa = false
 	ctl.puede_atrapar = false
 	var tw3: Tween = m.create_tween()
+	for a in _apartados:
+		if is_instance_valid(a):
+			a.visible = true
+	_apartados.clear()
 	if fauna:
 		fauna.mostrar()
 	tw3.tween_property(m.ui, "fade_a", 0.0, 0.4)
