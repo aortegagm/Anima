@@ -27,6 +27,7 @@ var _cruje := 0.0             # cada cuánto cruje el pasto alto al pisarlo
 var terreno: Terreno          # fuego en la hierba y agua electrificada durante los combates (terreno.gd)
 var rutinas: Rutinas          # lo que hace cada habitante según la hora (rutinas.gd)
 var fauna: Fauna              # ánimas salvajes que se ven en la hierba (fauna.gd)
+var vida: Vida                # mundo vivo: rutinas para todos, saludos, conversaciones, entrenadores activos (vida.gd)
 var sigilo := false           # caminar agachado: te detectan mucho menos
 var _tiro := {}               # lanzar en el mapa: {carga, vuelo, mira}
 var activo := false           # hay combate en curso (main.gd le pasa los golpes)
@@ -547,7 +548,10 @@ func _armar_gente() -> void:
 		b.position = Vector3(o.x, 0.25, o.y)
 		_objetos[o.flag] = b
 	rutinas = Rutinas.new(self)
+	vida = Vida.new(self)
+	vida.preparar(rutinas)
 	rutinas.armar()
+	vida.armar()
 	fauna = Fauna.new(self)
 	fauna.armar()
 	sigilo = false
@@ -951,6 +955,8 @@ func _process(dt: float) -> void:
 			Reloj.avanzar(dt)
 			if rutinas:
 				rutinas.tick(dt)
+			if vida:
+				vida.tick(dt)
 			if terreno:
 				terreno.tick(dt, [])
 			if fauna and estado == "mundo":
@@ -1000,7 +1006,9 @@ func _libre(p: Vector2, bajando := false) -> bool:
 		for o in m._obst:
 			if q.x > o[1] and q.x < o[3] and q.y > o[2] and q.y < o[4]:
 				return false
-	# la gente no se atraviesa
+	# la gente no se atraviesa (tampoco la que va de paso)
+	if vida and vida.bloquea(p):
+		return false
 	for g in m.L.get("gente", []):
 		var a: Actor = m.A.get(g.id)
 		if a and not a.faded and a.visible and (a.position / Main.T - p).length() < float(g.get("radio", 0.5)):
@@ -1164,6 +1172,10 @@ func _que_hay_cerca() -> Dictionary:
 				mejor = {"tipo": "persona", "g": g, "a": a}
 	if not mejor.is_empty():
 		return mejor
+	if vida:   # alguien que va de paso
+		var w := vida.de_paso_cerca(p)
+		if not w.is_empty():
+			return {"tipo": "paseante", "w": w}
 	# tu ánima compañera (como en el original: «¡Habla con ella de vez en cuando!»)
 	if comp and comp.visible and not comp.faded and not equipo.is_empty() and p.distance_to(comp.position / Main.T) < 1.3:
 		return {"tipo": "compa"}
@@ -1229,6 +1241,8 @@ func _hablar(c: Dictionary) -> void:
 				rutinas.parar(g.id, false)
 			if anda and is_instance_valid(a):
 				_reanudar(g, a)
+		"paseante":
+			await vida.hablar_de_paso(c.w)
 		"compa":
 			await _hablar_compa()
 		"pozo":
@@ -1646,6 +1660,8 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	# todos a sus puestos
 	if fauna:
 		fauna.ocultar()
+	if vida:
+		vida.pausa()
 	P.estira = Vector2.ONE
 	_cx = centro * Main.T
 	_arena_muros = m.L.get("cueva", false) or m.L.get("grieta", false)
@@ -3289,6 +3305,8 @@ func _volver(gana: Dictionary, pierde: Dictionary) -> void:
 	_apartados.clear()
 	if fauna:
 		fauna.mostrar()
+	if vida:
+		vida.reanudar()
 	tw3.tween_property(m.ui, "fade_a", 0.0, 0.4)
 	await tw3.finished
 
@@ -3591,6 +3609,29 @@ func _bot() -> void:
 			print("FAUNA persecución: estado ", estado, " tras ", snappedf(t1, 0.1), " s")
 		await m.wait(3.0)
 		m.get_tree().quit()
+		return
+	if OS.get_environment("BOT") == "vida":   # prueba: paseas por el pueblo mientras la gente vive (VIDA_RAPIDO acelera)
+		flags["got_starter"] = true
+		comp.visible = true
+		comp.faded = false
+		if OS.get_environment("PX") != "":
+			P.at(Vector2(float(OS.get_environment("PX")), float(OS.get_environment("PY"))))
+		var dirs := [Vector2(1, 0), Vector2.ZERO, Vector2(0, 1), Vector2.ZERO, Vector2(-1, 0), Vector2.ZERO, Vector2(0, -1), Vector2.ZERO]
+		var i := 0
+		while is_instance_valid(self):
+			if fauna:   # sin salvajes que interrumpan la prueba
+				for c in fauna.lista.duplicate():
+					fauna.quitar(c)
+				fauna.timer = 999.0
+			if estado == "mundo" and vida and String(vida.escena.get("tipo", "")) == "escapada" and OS.get_environment("ATRAPA") != "":
+				var an: Actor = vida.escena.an   # persigue al ánima que se escapó
+				ctl.dir = (an.position - P.position).normalized()
+				await m.wait(0.2)
+				continue
+			if estado == "mundo":
+				ctl.dir = dirs[i % dirs.size()] * (1.0 if OS.get_environment("QUIETO") == "" else 0.0)
+			await m.wait(1.6 if i % 2 == 0 else 3.0)
+			i += 1
 		return
 	if OS.get_environment("BOT") == "puerta":   # prueba: entra y sale por una puerta caminando (fotos de la transición)
 		await m.wait(1.5)

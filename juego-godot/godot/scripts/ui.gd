@@ -37,6 +37,10 @@ var _gotas: Array = []
 var _salpicas: Array = []
 var _relampago := 0.0
 var _rng := RandomNumberGenerator.new()
+## globos de lo que dice la gente sin abrir el cuadro de diálogo (saludos, conversaciones, órdenes
+## a su ánima). vida.gd los pone; proyectar lleva un Actor a un punto de la pantalla (o INF si no se ve)
+var charlas: Array = []   # {a: Actor, txt, t, dur}
+var proyectar := Callable()
 
 ## el ancho se toma apenas entra a la escena: antes partía en 480 y, mientras se armaba el mapa
 ## nuevo, el telón negro dejaba sin tapar la franja derecha de los celulares alargados (ahí se veía
@@ -46,11 +50,36 @@ func _enter_tree() -> void:
 	W = vs.x
 	H = vs.y
 
+func charla(a: Actor, txt: String, dur := 2.8) -> void:
+	for c in charlas:
+		if c.a == a:
+			charlas.erase(c)
+			break
+	charlas.append({"a": a, "txt": txt, "t": 0.0, "dur": dur})
+
+func callar(a: Actor = null) -> void:
+	if a == null:
+		charlas.clear()
+		return
+	for c in charlas.duplicate():
+		if c.a == a:
+			charlas.erase(c)
+
+func hablando(a: Actor) -> bool:
+	for c in charlas:
+		if c.a == a:
+			return true
+	return false
+
 func _process(dt: float) -> void:
 	var vs := get_viewport_rect().size / 4.0
 	W = vs.x
 	H = vs.y
 	t += dt
+	for c in charlas.duplicate():
+		c.t += dt
+		if c.t >= c.dur or not is_instance_valid(c.a) or not c.a.visible:
+			charlas.erase(c)
 	dlg_open = move_toward(dlg_open, 1.0 if dlg_on else 0.0, dt * 6.0)
 	if dlg_on and dlg_shown < dlg_text.length():
 		var before := int(dlg_shown)
@@ -234,6 +263,44 @@ func _wrap(s: String, maxw: int) -> Array:
 		lines.append(cur)
 	return lines
 
+func _dibujar_charlas() -> void:
+	if charlas.is_empty() or dlg_on or bars > 0.1 or fade_a > 0.3 or not proyectar.is_valid():
+		return
+	var puestos: Array = []
+	var orden := charlas.duplicate()
+	orden.sort_custom(func(x, y): return x.a.position.y > y.a.position.y)   # los de adelante primero
+	for c in orden:
+		var p: Vector2 = proyectar.call(c.a)
+		if not p.is_finite() or p.x < -40 or p.x > W + 40 or p.y < -10 or p.y > H + 40:
+			continue
+		var lineas := _wrap(String(c.txt), 96)
+		var ancho := 0
+		for l in lineas:
+			ancho = maxi(ancho, BitFont.width(l))
+		var r := Rect2(0, 0, ancho + 9, lineas.size() * 10 + 5)
+		r.position = Vector2(roundf(p.x - r.size.x / 2.0), roundf(p.y - r.size.y - 5))
+		r.position.x = clampf(r.position.x, 2, W - r.size.x - 2)
+		r.position.y = maxf(r.position.y, 2)
+		for q in puestos:   # si tapa a otro globo, sube
+			var o: Rect2 = q
+			if r.intersects(o.grow(1)):
+				r.position.y = o.position.y - r.size.y - 2
+		puestos.append(r)
+		var tt: float = c.t
+		var al := minf(1.0, tt * 8.0) * minf(1.0, (float(c.dur) - tt) * 4.0)
+		var pop := 1.0 - maxf(0.0, 0.12 - tt) * 8.0
+		var rr := Rect2(r.position + Vector2(0, pop * 0.0 + (1.0 - pop) * 3.0), r.size)
+		var ink := Color(INK, al)
+		var pap := Color(PAPER, 0.96 * al)
+		draw_rect(rr, ink)
+		draw_rect(rr.grow(-1), pap)
+		var cx := clampf(roundf(p.x), rr.position.x + 4, rr.end.x - 5)
+		if rr.end.y <= p.y:   # colita hacia quien habla
+			draw_colored_polygon(PackedVector2Array([Vector2(cx - 3, rr.end.y - 1), Vector2(cx + 3, rr.end.y - 1), Vector2(cx, rr.end.y + 4)]), ink)
+			draw_colored_polygon(PackedVector2Array([Vector2(cx - 2, rr.end.y - 1), Vector2(cx + 2, rr.end.y - 1), Vector2(cx, rr.end.y + 2)]), pap)
+		for i in lineas.size():
+			BitFont.draw(self, lineas[i], rr.position + Vector2(5, 3 + i * 10), Color(INK, al))
+
 func _box(r: Rect2, fill := PAPER) -> void:
 	draw_rect(r, INK)
 	draw_rect(r.grow(-1), Color("#5a4a6a"))
@@ -253,6 +320,7 @@ func _draw() -> void:
 			draw_arc(Vector2(sp[0], sp[1]), r, PI, TAU, 6, Color(0.8, 0.9, 1.0, 0.5 * (1.0 - sp[2] / 0.25)), 1.0)
 	if _relampago > 0.0:
 		draw_rect(Rect2(0, 0, W, H), Color(1, 1, 1, _relampago * 1.6))
+	_dibujar_charlas()
 	if reloj != "" and bars < 0.1 and not dlg_on:
 		var rw := BitFont.width(reloj) + 10
 		draw_rect(Rect2(6, 18, rw, 15), Color(0.08, 0.06, 0.12, 0.55))

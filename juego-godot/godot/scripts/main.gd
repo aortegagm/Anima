@@ -977,6 +977,9 @@ var _cartel_sub: Label
 
 ## Golpe genérico de los ataques nuevos: lo decide quien arma la escena (aquí, solo el efecto).
 func al_golpear(src: Actor, dst: Actor) -> void:
+	if src.has_meta("vida"):   # ánimas de la gente entrenando o en combates de práctica (vida.gd): solo el efecto
+		dst.flash = 1.0
+		return
 	if jugar and jugar.activo:
 		jugar.golpe(src, dst)
 		return
@@ -1203,6 +1206,9 @@ func desfile() -> void:
 
 ## Golpe de zona: solo pega si el ánima sigue dentro (se puede escapar saliendo a tiempo).
 func al_golpear_zona(src: Actor, dst: Actor, c: Vector3, r: float) -> bool:
+	if src.has_meta("vida"):
+		dst.flash = 1.0
+		return true
 	if jugar and jugar.activo:
 		return jugar.golpe_zona(src, dst, c, r)
 	al_golpear(src, dst)

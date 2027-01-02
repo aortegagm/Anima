@@ -9,10 +9,11 @@ extends RefCounted
 var j   # jugar.gd
 var m   # main.gd
 var est := {}   # id -> estado de cada habitante con rutina
+var gen := {}   # id -> {"sol": [...], "lluvia": [...]}: rutinas armadas por vida.gd para quien no trae una
 var rng := RandomNumberGenerator.new()
 
 const VISTA := {"up": "espalda", "down": "frente", "left": "izq", "right": "lado"}
-const GLOBO := {"talk": "…", "sing": "♪", "sleep": "z", "rest": "…"}
+const GLOBO := {"talk": "…", "sing": "♪", "sleep": "z", "rest": "…", "read": "…", "pray": "…", "listen": "♪"}
 
 func _init(jugar) -> void:
 	j = jugar
@@ -22,24 +23,34 @@ func _init(jugar) -> void:
 static func tiene(g: Dictionary) -> bool:
 	return g.has("js") and g.js is Dictionary and g.js.has("routine") and g.js.routine is Array and not g.js.routine.is_empty()
 
+## la rutina de alguien: la de los datos o la armada por vida.gd (con lluvia, otra)
+func rutina(g: Dictionary) -> Array:
+	if gen.has(g.id):
+		var r: Dictionary = gen[g.id]
+		if r.has("lluvia") and Reloj.es_lluvia(Reloj.clima_en(m.L)):
+			return r.lluvia
+		return r.sol
+	return g.js.routine if tiene(g) else []
+
 ## al entrar al mapa: cada uno aparece donde le toca estar a esta hora
 func armar() -> void:
 	est = {}
 	for g in m.L.get("gente", []):
-		if not tiene(g) or g.has("entrenador"):
+		if not (tiene(g) or gen.has(g.id)) or g.has("entrenador"):
 			continue
 		var a: Actor = m.A.get(g.id)
 		if a == null or not j._visible(g):
 			continue
 		m._stop_wander(a)
 		var s := {"g": g, "a": a, "slot": null, "path": [], "wait": rng.randf_range(0.2, 1.5), "si": 0,
-			"step": null, "act_t": 0.0, "gone": false, "wt": null, "pi": 0, "parado": false, "bloq": 0.0}
+			"step": null, "act_t": 0.0, "gone": false, "wt": null, "pi": 0, "parado": false, "bloq": 0.0,
+			"ocupado": false, "mira": 0.0}
 		est[g.id] = s
 		_colocar(s)
 
 func _tramo(g: Dictionary):
 	var h := Reloj.hora()
-	for r in g.js.routine:
+	for r in rutina(g):
 		var a := float(r.get("from", 0))
 		var b := float(r.get("to", 24))
 		if (h >= a and h < b) if a <= b else (h >= a or h < b):
@@ -147,6 +158,10 @@ func _destino(s: Dictionary):
 			return s.wt
 	return null
 
+static func _casilla_de(p: Vector2) -> Vector2i:
+	var q := p / Main.T
+	return Vector2i(int(floor(q.x)), int(floor(q.y - 0.2)))
+
 static func _casilla(a: Actor) -> Vector2i:
 	var p := a.position / Main.T
 	return Vector2i(int(floor(p.x)), int(floor(p.y - 0.2)))
@@ -179,6 +194,10 @@ func tick(dt: float) -> void:
 			continue
 		if s.parado and not m.ui.dlg_on:   # ya terminó la conversación
 			s.parado = false
+		if s.ocupado:   # vida.gd lo tiene conversando, mirando un combate o en una escena
+			continue
+		if s.mira > 0.0:
+			s.mira -= dt
 		var r = _tramo(s.g)
 		if r != s.slot:
 			# cambia de actividad: si estaba en casa, sale por la puerta
@@ -232,6 +251,7 @@ func tick(dt: float) -> void:
 			s.a.face_to(p * Main.T)
 			continue
 		s.path.pop_front()
+		s.a.hop = 0.0
 		s.a.path = [p * Main.T]
 		s.a.speed = 34.0 * float(r.get("speed", 1.0))
 		s.a.run_action = "caminar"
@@ -275,7 +295,7 @@ func _llego(s: Dictionary, r: Dictionary) -> void:
 
 ## lo que se ve mientras hace algo: gotas al regar, polvo al barrer o cavar, globitos al conversar
 func _actividad(s: Dictionary, dt: float) -> void:
-	if s.a.path.size() > 0:
+	if s.a.path.size() > 0 or s.mira > 0.0:   # caminando, o mirándote porque pasaste cerca
 		return
 	var st = s.step if s.step is Dictionary else s.slot
 	if not (st is Dictionary) or st.get("act") == null:
@@ -303,6 +323,40 @@ func _actividad(s: Dictionary, dt: float) -> void:
 		"fish":
 			if rng.randf() < dt * 0.4:
 				m.fx.p_add(a.position + frente * 40 + Vector2(0, -2), Vector2(0, -8), 0.6, Color(0.8, 0.95, 1.0, 0.8), 2.0, 0, "")
+		"play", "exercise":   # saltitos (niños jugando, alguien haciendo ejercicio)
+			var k := fmod(t * (2.2 if act == "play" else 1.4), 1.0)
+			a.hop = absf(sin(k * PI)) * (5.0 if act == "play" else 3.0) if k < 0.5 else 0.0
+			if act == "exercise" and int(t * 0.7) % 2 == 1:
+				a.view = "frente"
+			elif act == "play" and rng.randf() < dt * 0.3:
+				a.view = ["frente", "izq", "lado"][rng.randi() % 3]
+		"hammer":   # martilla: chispas naranjas y un golpe seco si estás cerca
+			var k2 := fmod(t, 0.9)
+			if k2 < dt * 1.01:
+				for i in 5:
+					m.fx.p_add(mano + Vector2(0, 10), Vector2(rng.randf_range(-30, 30), rng.randf_range(-44, -14)), 0.4, Color("#ffb050") if i % 2 == 0 else Color("#fff0a0"), 1.5, 160, "")
+				if _cerca(s) and (a.position - j.P.position).length() < Main.T.x * 6.0:
+					m.sfx("golpe", -24.0)
+		"paint":   # pinta: gotitas de colores
+			if rng.randf() < dt * 3.0:
+				var pc: Color = [Color("#e85a5a"), Color("#5aa0e8"), Color("#f0d050"), Color("#6ac060")][rng.randi() % 4]
+				m.fx.p_add(mano, Vector2(frente.x * 10 + rng.randf_range(-4, 4), rng.randf_range(-6, 6)), 0.6, pc, 1.5, 60, "")
+		"cook":   # cocina: vapor que sube
+			if rng.randf() < dt * 4.0:
+				m.fx.p_add(mano + Vector2(rng.randf_range(-4, 4), 0), Vector2(rng.randf_range(-3, 3), rng.randf_range(-18, -10)), 1.2, Color(1, 1, 1, 0.45), 2.5, -4, "")
+		"smell":   # huele las flores
+			a.view = "frente" if int(t * 0.5) % 3 == 0 else a.view
+			if fmod(t, 4.0) < dt * 1.01:
+				a.show_emote("♥", 1.4)
+		"search":   # busca algo en el pasto
+			a.view = ["izq", "frente", "lado", "frente"][int(t * 0.8) % 4]
+			if fmod(t, 5.0) < dt * 1.01:
+				a.show_emote("?", 1.3)
+		"clap":   # aplaude
+			var k3 := fmod(t * 3.0, 1.0)
+			a.hop = 1.5 if k3 < 0.3 else 0.0
+			if fmod(t, 3.0) < dt * 1.01:
+				a.show_emote("♥", 1.2)
 		_:
 			if GLOBO.has(act) and fmod(t, 2.6) < dt * 1.01:
 				a.show_emote(GLOBO[act], 1.6)
