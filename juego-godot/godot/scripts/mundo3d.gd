@@ -185,6 +185,7 @@ func build(lay: Dictionary, props_meta: Dictionary) -> void:
 	lotear = true
 	_deco()
 	if not interior and not cueva:
+		_matitas()
 		_luciernagas()
 	if not interior and not cueva:
 		_bosque()
@@ -356,14 +357,36 @@ func _suelo() -> void:
 		var fuera := _plano("madera", Vector3(W / 2.0, -0.03, Hh / 2.0 + 6.0), Vector2(W + 40, Hh + 40), Vector2((W + 40) / 2.0, (Hh + 40) / 2.0))
 		(fuera.material_override as StandardMaterial3D).albedo_color = Color(0.42, 0.36, 0.32)
 		return
+	_suelo_vivo(piso, L.get("suelo", "suelo_villa"), Vector2.ONE)
 	# pasto de afuera (alrededor del mapa, bajo el bosque)
-	_plano("pasto", Vector3(W / 2.0, -0.02, Hh / 2.0 + 2.0), Vector2(W + 60, Hh + 20), Vector2((W + 60) / 2.0, (Hh + 20) / 2.0))
+	var afuera := _plano("pasto_grande", Vector3(W / 2.0, -0.02, Hh / 2.0 + 2.0), Vector2(W + 60, Hh + 20), Vector2((W + 60) / 8.0, (Hh + 20) / 8.0))
+	_suelo_vivo(afuera, "pasto_grande", Vector2((W + 60) / 8.0, (Hh + 20) / 8.0))
 	if not _es_villa():
 		return
 	# la colina del norte: sube detrás del pueblo
 	var hill := _plano("pasto_bosque", Vector3(15, 0, -14), Vector2(90, 30), Vector2(45, 15))
 	hill.rotation.x = deg_to_rad(HILL)
 	hill.position = Vector3(15, 15.0 * sin(deg_to_rad(HILL)) - 0.05, -1.0 - 15.0 * cos(deg_to_rad(HILL)))
+
+var _ruido_suelo: NoiseTexture2D = null
+func _suelo_vivo(mi: MeshInstance3D, texname: String, esc: Vector2) -> void:
+	if _ruido_suelo == null:
+		var fn := FastNoiseLite.new()
+		fn.seed = 7
+		fn.frequency = 0.02
+		fn.fractal_octaves = 3
+		_ruido_suelo = NoiseTexture2D.new()
+		_ruido_suelo.width = 256
+		_ruido_suelo.height = 256
+		_ruido_suelo.seamless = true
+		_ruido_suelo.generate_mipmaps = true
+		_ruido_suelo.noise = fn
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/suelo.gdshader")
+	m.set_shader_parameter("tex", tex3(texname))
+	m.set_shader_parameter("ruido", _ruido_suelo)
+	m.set_shader_parameter("escala", esc)
+	mi.material_override = m
 
 ## Agua («~» en el mapa): una capa animada encima del suelo dibujado (antes quedaba quieta)
 var agua_mat: ShaderMaterial = null
@@ -1065,6 +1088,50 @@ func pasto_alto(r: Rect2) -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	_pastos.append([mm, pts])
+
+## matitas de pasto sueltas sobre el pasto corto (antes el suelo se veía plano, como un papel pintado):
+## salen donde la pintura del suelo es verde, en manchones (más donde el ruido sube), en una sola llamada
+func _matitas() -> void:
+	var img: Image = tex3(L.get("suelo", "suelo_villa")).get_image()
+	if img == null:
+		return
+	if img.is_compressed():
+		img.decompress()
+	var t := Arte.tex("res://arte/tex3d/hierba_alta.png")
+	var qm := QuadMesh.new()
+	qm.size = t.get_size() / 32.0 * 0.34
+	qm.center_offset = Vector3(0, qm.size.y / 2.0, 0)
+	var ruido := FastNoiseLite.new()
+	ruido.seed = 21
+	ruido.frequency = 0.18
+	var rr := RandomNumberGenerator.new()
+	rr.seed = 33
+	var pts: Array = []
+	for y in L.rows.size():
+		var row := String(L.rows[y])
+		for x in row.length():
+			if row[x] != ".":
+				continue
+			var c := img.get_pixel(clampi(int((x + 0.5) / W * img.get_width()), 0, img.get_width() - 1), clampi(int((y + 0.5) / Hh * img.get_height()), 0, img.get_height() - 1))
+			if not (c.g > c.r * 1.12 and c.g > c.b * 1.2):
+				continue   # solo sobre pasto (no en caminos, plazas ni arena)
+			var n := int(clampf((ruido.get_noise_2d(x, y) + 0.45) * 5.0, 0.0, 4.0))
+			for k in n:
+				pts.append(Vector3(x + rr.randf_range(0.1, 0.9), 0.0, y + rr.randf_range(0.15, 0.95)))
+	if pts.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = qm
+	mm.instance_count = pts.size()
+	for i in pts.size():
+		var s := rr.randf_range(0.7, 1.2)
+		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(s * (1.0 if rr.randf() < 0.5 else -1.0), s, s)), pts[i]))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = sprite_mat(t, Color(0.82, 0.92, 0.74), false)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
 
 var _pastos: Array = []   # [multimesh, puntos] de cada parche de hierba alta (para quemarla en combate)
 ## la hierba alta de esa casilla se quema: sus matas desaparecen (hasta que vuelves a entrar al mapa)
