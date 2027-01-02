@@ -59,7 +59,7 @@ func _draw() -> void:
 		_herramientas()
 	else:
 		_principal()
-	T("Prueba 8 · estilo pintado", 6, 231, Color(1, 1, 1, 0.45))
+	T("Prueba 8", 6, 231, Color(1, 1, 1, 0.45))
 	T("Pon el celular de lado", 420, 231, Color(1, 1, 1, 0.45), 2)
 
 ## el mapa de la región, grande y tenue, que se desliza despacio; motas de luz que suben
@@ -131,9 +131,6 @@ func _principal() -> void:
 		calidad = {"alta": "media", "media": "baja", "baja": "alta"}[calidad]
 		_hacer("calidad", calidad))
 	boton("MÁS", 373, 6, 46, 16, func(): _extra = true)
-	# prueba de estilo: se compara el pintado con el pixel art (solo Villa Musgo y Ruta 1)
-	boton("ESTILO: " + Config.estilo.to_upper(), 7, 6, 96, 16, func():
-		Config.estilo = "pixel" if Config.estilo == "pintado" else "pintado")
 
 func _iniciales() -> void:
 	caja(63, 74, 300, 20, "dark")

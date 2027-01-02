@@ -2,12 +2,6 @@ class_name Config
 ## Ajustes elegidos en la pantalla de inicio (versión web para celular).
 
 static var calidad := "alta"      # "alta" (como el video) o "media"
-## Prueba de estilo «pintado» (árboles, pasto y suelo con pinceladas, luz cálida), solo en estos mapas.
-## En la pantalla de título se cambia entre «pintado» y «pixel» para comparar.
-static var estilo := "pintado"
-const MAPAS_PINTADOS := ["villa_musgo", "ruta1"]
-static func pintado() -> bool:
-	return estilo == "pintado" and mapa in MAPAS_PINTADOS
 static var iniciado := false     # ya se pasó por la pantalla de inicio
 static var laboratorio := false
 static var inicial := "tofu"     # ánima inicial en la parte jugable

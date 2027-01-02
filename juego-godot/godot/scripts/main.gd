@@ -52,8 +52,6 @@ func _ready() -> void:
 		get_tree().change_scene_to_file.call_deferred("res://escenas/inicio.tscn")
 		return
 	print("main: armando escena")
-	if OS.get_environment("ESTILO") != "":   # pruebas: ESTILO=pixel o pintado
-		Config.estilo = OS.get_environment("ESTILO")
 	rng.seed = 7
 	Engine.time_scale = VEL
 	var jugando := Config.modo == "jugar" or OS.get_environment("SALTAR") == "jugar"
@@ -120,7 +118,6 @@ func _ready() -> void:
 	if L.get("cueva", false):
 		pm.set_shader_parameter("fog_col", Vector3(0.05, 0.04, 0.07))
 	post_layer.add_child(post)
-	pm.set_shader_parameter("pintado", Config.pintado() and not (L.get("interior", false) or L.get("cueva", false)))
 	var layer := CanvasLayer.new()
 	layer.layer = 2
 	layer.scale = Vector2(4, 4)
@@ -310,8 +307,6 @@ func _process(dt: float) -> void:
 		var ry := Jugar.RY / T.y
 		RenderingServer.global_shader_parameter_set("arena_zona", Vector4(arena_c.x - rx, arena_c.y - ry - 0.6, arena_c.x + rx, arena_c.y + ry + 2.6))
 		RenderingServer.global_shader_parameter_set("arena_fade", ease(arena_on, 0.6))
-		if post_mat and Config.pintado():   # estilo pintado: en combate, el fondo se desenfoca más (como una foto)
-			post_mat.set_shader_parameter("dof", 1.0 + 0.9 * ease(arena_on, 0.6))
 
 var arena_visible := false
 

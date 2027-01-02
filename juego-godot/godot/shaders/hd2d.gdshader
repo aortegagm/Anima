@@ -10,7 +10,6 @@ uniform float focus = 0.56;     // altura enfocada (0 = arriba, 1 = abajo)
 uniform float dof = 1.0;
 uniform float exposure = 0.95;
 uniform float rays = 1.0;
-uniform bool pintado = false;  // prueba de estilo pintado: color más vivo y cálido, menos contraste
 uniform bool lite = false;    // celular en calidad baja: sin desenfoque ni brillo (muchas lecturas por píxel)
 uniform vec3 fog_col = vec3(0.72, 0.83, 0.94);
 
@@ -53,15 +52,9 @@ void fragment() {
 	float l = dot(col, vec3(0.299, 0.587, 0.114));
 	col = mix(col, col * vec3(0.9, 0.96, 1.12), (1.0 - l) * 0.3);   // sombras frías
 	col = mix(col, col * vec3(1.06, 1.0, 0.92), l * 0.25);          // luces cálidas
-	if (pintado) {
-		col = mix(vec3(l), col, 1.03);                                  // color vivo, sin exagerar
-		col *= vec3(1.03, 1.0, 0.9);                                    // tarde cálida
-		col = clamp((col - 0.5) * 1.06 + 0.49, 0.0, 1.0);
-	} else {
-		col = mix(vec3(l), col, 0.86);                                  // color algo más apagado y terroso
-		col *= vec3(1.04, 1.0, 0.93);                                   // luz de tarde, cálida
-		col = clamp((col - 0.5) * 1.1 + 0.5, 0.0, 1.0);                // más contraste
-	}
+	col = mix(vec3(l), col, 0.86);                                  // color algo más apagado y terroso
+	col *= vec3(1.04, 1.0, 0.93);                                   // luz de tarde, cálida
+	col = clamp((col - 0.5) * 1.1 + 0.5, 0.0, 1.0);                // más contraste
 	vec2 q = uv - 0.5;
 	col *= 1.0 - dot(q, q) * 0.75;                                   // viñeta
 	COLOR = vec4(to_srgb(clamp(col, 0.0, 1.0)), 1.0);
