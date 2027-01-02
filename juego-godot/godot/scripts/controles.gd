@@ -2,7 +2,7 @@ class_name Controles
 extends Control
 ## Controles táctiles y de teclado para la parte jugable.
 ## - Joystick a la izquierda: aparece donde apoyas el pulgar.
-## - Botones a la derecha: en el mundo, «Hablar»; en el combate, los 4 ataques y «Esquivar».
+## - Botones a la derecha: en el mundo, «Hablar»; en el combate, los 3 ataques y «Esquivar».
 ## Teclado: WASD o flechas para moverse, E o Enter para hablar, J K L I (o 1-4) para atacar
 ## y Espacio para esquivar.
 
@@ -63,11 +63,12 @@ func _botones() -> Array:
 		out.append(["lanzar", Vector2(W - 200, H - 190), 92.0, "Lanzar (%d)" % esferas, Color(1.0, 0.5, 0.45), 0.0])
 		out.append(["volver", Vector2(W - 420, H - 130), 66.0, "Volver", Color(0.75, 0.85, 1.0), 0.0])
 	elif modo == "combate":
-		var pos := [Vector2(W - 200, H - 190), Vector2(W - 400, H - 130), Vector2(W - 330, H - 330), Vector2(W - 150, H - 400)]
-		for i in mini(4, ataques.size()):
+		# 3 ataques en arco alrededor del pulgar y Esquivar grande, aparte
+		var pos := [Vector2(W - 200, H - 200), Vector2(W - 430, H - 150), Vector2(W - 300, H - 400)]
+		for i in mini(3, ataques.size()):
 			var a: Dictionary = ataques[i]
-			out.append(["atq%d" % i, pos[i], 82.0 if i == 0 else 70.0, a.nombre, a.col, a.cd / maxf(a.max, 0.01)])
-		out.append(["esquivar", Vector2(W - 560, H - 120), 62.0, "Esquivar", Color(0.75, 0.85, 1.0), esquiva.cd / maxf(esquiva.max, 0.01)])
+			out.append(["atq%d" % i, pos[i], 88.0 if i == 0 else 76.0, a.nombre, a.col, a.cd / maxf(a.max, 0.01)])
+		out.append(["esquivar", Vector2(W - 640, H - 130), 74.0, "Esquivar", Color(0.75, 0.85, 1.0), esquiva.cd / maxf(esquiva.max, 0.01)])
 		if puede_atrapar:
 			out.append(["atrapar", Vector2(W - 600, H - 290), 62.0, "Atrapar", Color(1.0, 0.5, 0.45), 0.0])
 		# la Sinergia se llena con el tiempo y al pelear: entonces puedes desatar el Arte Ánima o llamar al Dúo
@@ -164,8 +165,6 @@ func _input(ev: InputEvent) -> void:
 				boton.emit("atq1")
 			KEY_L, KEY_3:
 				boton.emit("atq2")
-			KEY_I, KEY_4:
-				boton.emit("atq3")
 			KEY_SPACE:
 				boton.emit("esquivar" if modo == "combate" else "a")
 

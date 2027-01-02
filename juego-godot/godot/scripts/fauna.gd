@@ -140,7 +140,7 @@ func _pisable(p: Vector2) -> bool:
 		return false
 	var ch := String(m.L.rows[y])[x]
 	var libres: String = m.L.get("libres", ".:f") + ","
-	if not libres.contains(ch) or ch == "~":
+	if not libres.contains(ch) or ch == "~" or ch == "=":
 		return false
 	for o in m._obst:
 		if p.x > o[1] and p.x < o[3] and p.y > o[2] and p.y < o[4]:
@@ -339,6 +339,7 @@ func mostrar() -> void:
 			quitar(c)
 			continue
 		c.a.visible = not c.emboscada
+		c.a.appear = 1.0
 		c.t0 = 0.0
 		if c.est == "carga" or c.est == "alerta":
 			c.est = "pasea"
@@ -353,8 +354,29 @@ func quitar(c: Dictionary) -> void:
 	_pool.append(c.a)
 
 func _pelear(c: Dictionary) -> void:
+	var p: Vector2 = c.a.position
 	quitar(c)
-	j.salvaje_visible(c.k, c.nv, c.alfa)
+	j.salvaje_desde(c.k, c.nv, c.alfa, p)
+
+## empieza un combate: las demás se asustan y huyen lejos de la zona, y se esconden en la hierba
+func dispersar(centro_t: Vector2) -> void:
+	for c in lista:
+		_ojos(c, false)
+		var a: Actor = c.a
+		if not a.visible:
+			continue
+		var d: Vector2 = a.position / T - centro_t
+		var dir := d.normalized() if d.length() > 0.1 else Vector2(1, 0)
+		a.show_emote("!", 0.6)
+		var meta := a.position + dir * T * 3.5
+		_andar(a, dir)
+		var tw: Tween = m.create_tween()
+		tw.tween_interval(0.25)
+		tw.tween_property(a, "position", meta, 0.9).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_property(a, "appear", 0.0, 0.5).set_delay(0.6)
+		tw.tween_callback(func():
+			a.visible = false
+			a.appear = 1.0)
 
 ## la criatura más cercana a un punto (px), si hay una a menos de r casillas
 func en(p_px: Vector2, r: float) -> Dictionary:   # r: radio en casillas

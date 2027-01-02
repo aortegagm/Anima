@@ -224,6 +224,14 @@ func current_texture() -> Texture2D:
 
 var emote := ""
 var emote_t := 0.0
+var cabeza := Vector2.INF   # en 3D: la cabeza en pantalla (mundo3d.gd la pone cada cuadro)
+
+## dónde va lo de arriba de la cabeza, en coordenadas de este nodo (x, y del borde de arriba)
+func _sobre_cabeza(extra: float) -> Vector2:
+	if in3d and cabeza != Vector2.INF:
+		var q := get_global_transform().affine_inverse() * cabeza
+		return Vector2(roundf(q.x), q.y + extra)
+	return Vector2(0, -anchor.y * px_scale + extra - hop)
 
 func show_emote(s: String, dur := 1.2) -> void:
 	emote = s
@@ -232,13 +240,14 @@ func show_emote(s: String, dur := 1.2) -> void:
 func _draw_emote() -> void:
 	if emote == "" or emote_t <= 0.0:
 		return
-	var top := -anchor.y * px_scale + 6.0 - hop
+	var sc := _sobre_cabeza(6.0)
+	var top := sc.y
 	var pop := minf(1.0, (1.4 - emote_t) * 8.0) if emote_t > 1.0 else 1.0
-	var r := Rect2(-6, top - 18 - 3 * pop, 13, 14)
+	var r := Rect2(sc.x - 6, top - 18 - 3 * pop, 13, 14)
 	draw_rect(r, Color("#282030"))
 	draw_rect(r.grow(-1), Color.WHITE)
-	draw_rect(Rect2(-1, r.end.y - 1, 3, 3), Color("#282030"))
-	draw_rect(Rect2(0, r.end.y - 1, 1, 2), Color.WHITE)
+	draw_rect(Rect2(sc.x - 1, r.end.y - 1, 3, 3), Color("#282030"))
+	draw_rect(Rect2(sc.x, r.end.y - 1, 1, 2), Color.WHITE)
 	var col: Color = {"!": Color("#e83a3a"), "♥": Color("#e0407a"), "♪": Color("#3a6ad8")}.get(emote, Color("#282030"))
 	BitFont.draw(self, emote, r.position + Vector2(5 if emote == "!" else 3, 3), col)
 
@@ -247,14 +256,14 @@ var marca := ""
 func _draw_marca() -> void:
 	if marca == "" or emote_t > 0.0:
 		return
-	var top := -anchor.y * px_scale + 4.0 - hop - absf(sin(Time.get_ticks_msec() * 0.003)) * 2.0
-	var c := Vector2(0, top - 12)
+	var sc := _sobre_cabeza(4.0 - absf(sin(Time.get_ticks_msec() * 0.003)) * 2.0)
+	var c := Vector2(sc.x, sc.y - 12)
 	var oro := marca == "!"
 	draw_circle(c, 7.5, Color("#2a1408"))
 	draw_circle(c, 6.0, Color("#ffcc34") if oro else Color("#68ccf8"))
 	draw_circle(c + Vector2(0, -1.5), 4.2, Color("#ffe478") if oro else Color("#b0eeff"))
-	draw_rect(Rect2(-2, c.y + 6, 5, 2), Color("#2a1408"))
-	draw_rect(Rect2(-1, c.y + 8, 3, 1), Color("#2a1408"))
+	draw_rect(Rect2(c.x - 2, c.y + 6, 5, 2), Color("#2a1408"))
+	draw_rect(Rect2(c.x - 1, c.y + 8, 3, 1), Color("#2a1408"))
 	BitFont.draw(self, marca, c + Vector2(-2 if oro else -3, -4), Color.WHITE, Color("#9a5208") if oro else Color("#0e3a70"))
 
 func _draw() -> void:

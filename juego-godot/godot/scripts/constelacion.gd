@@ -336,7 +336,7 @@ func _pedir_aprender(n: Dictionary) -> void:
 	if not j.MOV.has(mk) or _sabe(n):
 		return
 	var movs: Array = j.movs_de(k)
-	if movs.size() < 4:
+	if movs.size() < j.MAX_ATQ:
 		j.ataques[k] = movs + [mk]
 		_avisar("¡%s aprendió %s!" % [j.ANIMA[k][0], j.MOV[mk][0]])
 		return

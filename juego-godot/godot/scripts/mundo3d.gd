@@ -426,6 +426,12 @@ func _bloques(m: Malla) -> void:
 			var fr := _fila(tz)
 			if tx >= 0 and tx < fr.length() and fr[tx] in MUEBLES:
 				continue
+		var tbx := int(floor((float(b[0]) + float(b[2])) * 0.5))
+		var tbz := int(floor((float(b[1]) + float(b[3])) * 0.5))
+		var fb := _fila(tbz)
+		if not inter and tbx >= 0 and tbx < fb.length() and fb[tbx] == "=":
+			_escalon(m, float(b[0]), float(b[2]), float(tbz))
+			continue
 		var mt: StandardMaterial3D = mat(b[6])
 		var tint := Color(b[7])
 		if tint != Color.WHITE:
@@ -435,6 +441,39 @@ func _bloques(m: Malla) -> void:
 				_mats[k].albedo_color = tint
 			mt = _mats[k]
 		m.box(mt, Vector3(b[0], b[4], b[1]), Vector3(b[2], b[5], b[3]), Vector2(2, 2))
+
+## Escalón de tierra («=»): un borde de pasto un poco alzado con el frente de tierra, como un
+## relieve del terreno (se baja saltando, no se sube). Antes era una tirita de piedra que parecía muro.
+func _escalon(m: Malla, x0: float, x1: float, fila: float) -> void:
+	if not _mats.has("escalon_tierra"):
+		var tm: StandardMaterial3D = mat("piedra").duplicate()
+		tm.albedo_color = Color("#9a7448")
+		_mats["escalon_tierra"] = tm
+		var gm: StandardMaterial3D = mat("pasto").duplicate()
+		gm.albedo_color = Color("#d8f0b0")
+		_mats["escalon_pasto"] = gm
+		var bm: StandardMaterial3D = mat("pasto").duplicate()
+		bm.albedo_color = Color("#6a9a48")
+		_mats["escalon_borde"] = bm
+	var tierra: Material = _mats["escalon_tierra"]
+	var pasto: Material = _mats["escalon_pasto"]
+	var borde: Material = _mats["escalon_borde"]
+	var h := 0.34
+	var za := fila - 0.35   # donde empieza a subir, desde el pasto de arriba
+	var zb := fila + 0.25   # la cima
+	var zf := fila + 0.88   # el frente
+	# rampa suave por detrás (de pasto) y la cima plana
+	m.quad(pasto, Vector3(x0, 0.0, za), Vector3(x1, 0.0, za), Vector3(x1, h, zb), Vector3(x0, h, zb), Vector2(x0 / 2.0, za / 2.0), Vector2(x1 / 2.0, zb / 2.0))
+	m.quad(pasto, Vector3(x0, h, zb), Vector3(x1, h, zb), Vector3(x1, h, zf - 0.08), Vector3(x0, h, zf - 0.08), Vector2(x0 / 2.0, zb / 2.0), Vector2(x1 / 2.0, zf / 2.0), Vector3(0, 1, 0))
+	# el labio de pasto más oscuro que asoma sobre el frente
+	m.quad(borde, Vector3(x0, h, zf - 0.08), Vector3(x1, h, zf - 0.08), Vector3(x1, h - 0.06, zf + 0.02), Vector3(x0, h - 0.06, zf + 0.02), Vector2(x0 / 2.0, 0.0), Vector2(x1 / 2.0, 0.1))
+	# frente de tierra, un poco inclinado hacia atrás
+	m.quad(tierra, Vector3(x0, 0.0, zf + 0.06), Vector3(x1, 0.0, zf + 0.06), Vector3(x1, h - 0.06, zf + 0.02), Vector3(x0, h - 0.06, zf + 0.02), Vector2(x0 / 1.5, 0.0), Vector2(x1 / 1.5, (h - 0.06) / 1.5), Vector3(0, 0.25, 1).normalized())
+	# costados
+	for x in [x0, x1]:
+		var n := Vector3(-1 if x == x0 else 1, 0, 0)
+		m.tri(tierra, Vector3(x, 0.0, za), Vector3(x, h, zb), Vector3(x, 0.0, zb), Vector2(za, 0), Vector2(zb, h), Vector2(zb, 0), n)
+		m.quad(tierra, Vector3(x, 0.0, zb), Vector3(x, 0.0, zf + 0.06), Vector3(x, h, zf), Vector3(x, h, zb), Vector2(zb, 0), Vector2(zf, h), n)
 
 # ---------------------------------------------------------------- interiores
 ## Rediseño de los interiores: paredes con papel pintado, zócalo de madera y molduras; muebles
@@ -1445,6 +1484,8 @@ func _process(_dt: float) -> void:
 		r.piv.scale = Vector3(s * a.estira.x, s * ky * a.estira.y, s)
 		var ground := a.position + a.slide + a.empuje
 		r.piv.position = to3(ground, a.hop) + Vector3(0, 0, a.z_bias + r.z)
+		# punto de la cabeza en pantalla: el globito y la marca (!/?) van ahí, sin irse de lado con la perspectiva
+		a.cabeza = cam3.unproject_position(r.piv.position + Vector3(0, a.anchor.y / 32.0 * s * ky, 0))
 		var bw := a.shadow_w / 10.0 * clampf(1.0 - a.hop / 80.0, 0.3, 1.0) * clampf(a.appear, 0.0, 1.0)
 		r.blob.position = to3(ground) + Vector3(0, 0.02, 0)
 		r.blob.scale = Vector3(bw * 0.75, 1, bw * 0.5)

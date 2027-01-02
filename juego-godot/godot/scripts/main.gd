@@ -89,9 +89,10 @@ func _ready() -> void:
 	ysort = Node2D.new()
 	ysort.y_sort_enabled = true
 	world.add_child(ysort)
-	var amb := Ambiente.new()
-	amb.size = Vector2(L.w, L.h) * T
-	world.add_child(amb)
+	if not (L.get("interior", false) or L.get("cueva", false) or L.get("cerrado", false) or L.get("grieta", false)):
+		var amb := Ambiente.new()   # mariposas: solo al aire libre
+		amb.size = Vector2(L.w, L.h) * T
+		world.add_child(amb)
 	fx = Fx.new()
 	world.add_child(fx)
 	var luz := Luces.new()

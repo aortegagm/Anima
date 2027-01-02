@@ -9,6 +9,7 @@ extends RefCounted
 var j   # jugar.gd
 var m   # main.gd
 var est := {}   # id -> estado de cada habitante con rutina
+var zona := Rect2()   # casillas: zona de un combate en curso (nadie entra)
 var gen := {}   # id -> {"sol": [...], "lluvia": [...]}: rutinas armadas por vida.gd para quien no trae una
 var rng := RandomNumberGenerator.new()
 
@@ -98,10 +99,17 @@ func _mostrar(s: Dictionary, si: bool) -> void:
 	s.a.faded = not si
 
 ## ¿se puede pisar esta casilla? (casillas libres del mapa, sin obstáculos)
+func en_zona(p: Vector2) -> bool:
+	return zona.has_area() and zona.has_point(p)
+
 func _pisable(x: int, y: int) -> bool:
 	if y < 0 or y >= m.L.rows.size() or x < 0 or x >= String(m.L.rows[y]).length():
 		return false
+	if en_zona(Vector2(x + 0.5, y + 0.6)):
+		return false
 	var ch := String(m.L.rows[y])[x]
+	if ch == "=":   # el escalón solo se baja saltando: la gente da la vuelta por el camino
+		return false
 	if not String(m.L.get("libres", ".:f")).contains(ch) and not m.quitados.has("%d,%d" % [x, y]):
 		return false
 	var c := Vector2(x + 0.5, y + 0.6)
@@ -244,6 +252,11 @@ func tick(dt: float) -> void:
 		var p := pos([sig.x, sig.y])
 		if String(r.get("do", "")) == "home" and sig == meta:
 			p = Vector2(meta.x + 0.5, meta.y + 0.9)   # hasta la puerta
+		if en_zona(p):   # hay un combate ahí: espera y mira
+			s.wait = 1.5
+			s.path = []
+			s.a.face_to((zona.position + zona.size / 2.0) * Main.T)
+			continue
 		# no atraviesa al jugador ni a tu ánima: espera un poco
 		if (j.P.position / Main.T - p).length() < 0.7 or (j.comp and j.comp.visible and (j.comp.position / Main.T - p).length() < 0.6):
 			s.wait = 0.6

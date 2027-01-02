@@ -236,13 +236,18 @@ static func _armar_anima() -> Dictionary:
 		out[s.key] = [s.name, s.types, _aprende(s.learn, 100)]
 	return out
 
-## los últimos 4 ataques que sabe a ese nivel
+## cuántos ataques lleva cada ánima al combate (pedido de Alejandro: 3 y Esquivar, para pensar cada uno)
+const MAX_ATQ := 3
+## ritmo del combate: las recargas duran más y el rival piensa más antes de atacar
+const RITMO_CD := 1.6
+
+## los últimos 3 ataques que sabe a ese nivel
 static func _aprende(learn: Array, nivel: int) -> Array:
 	var sabe: Array = []
 	for l in learn:
 		if int(l.lv) <= nivel and not sabe.has(l.m):
 			sabe.append(l.m)
-	return sabe.slice(maxi(0, sabe.size() - 4))
+	return sabe.slice(maxi(0, sabe.size() - MAX_ATQ))
 
 static func _armar_evo() -> Dictionary:
 	var out := {}
@@ -289,7 +294,7 @@ static func evo_destino(inst: Dictionary, objeto := "", en_cueva := false, de_di
 ## ataques de una especie a cierto nivel (ánimas salvajes y de entrenadores)
 static func movs_nivel(k: String, nivel: int) -> Array:
 	if ANIMA_BASE.has(k):
-		return ANIMA_BASE[k][2]
+		return ANIMA_BASE[k][2].slice(0, MAX_ATQ)
 	for s in _js_especies():
 		if s.key == k:
 			var r := _aprende(s.learn, nivel)
@@ -387,7 +392,7 @@ func empezar(main_node, ini: String) -> void:
 	m.cam_to(P.position / Main.T)
 	m.cam_follow = P
 	m.cam_speed = 4.0
-	m.mundo.dist = 20.0
+	m.mundo.dist = _dist_mundo()
 	if m.medidor:
 		m.medidor.fase = "cargando mapa"
 	m.ui.fade_a = 1.0
@@ -973,8 +978,15 @@ func _process(dt: float) -> void:
 			_guardar_t += dt
 			if _guardar_t > 20.0:
 				guardar()
-		"combate":
-			_combate(dt)
+		"combate", "trans":
+			if estado == "combate":
+				_combate(dt)
+			if activo or _entrando:   # el combate es en el mapa: el mundo sigue vivo alrededor
+				Reloj.avanzar(dt)
+				if rutinas:
+					rutinas.tick(dt)
+				if vida:
+					vida.tick(dt)
 	_seguir(dt)
 	if _farol and P:
 		_farol.position = m.mundo.to3(P.position) + Vector3(0, 1.6, 0.3)
@@ -1022,6 +1034,38 @@ func _hay_borde(q: Vector2) -> bool:
 			return true
 	return false
 
+## salto del escalón: un arco corto hacia abajo, polvo al caer; tu ánima salta detrás
+func _saltar_escalon(p: Vector2, fila: float) -> void:
+	var llega := Vector2(p.x, fila + 1.55)
+	if not _libre(llega):
+		return
+	_set_estado("trans")
+	ctl.dir = Vector2.ZERO
+	P.face("frente")
+	P.play("caminar", false, 12.0)
+	m.sfx("esquivar", -12.0)
+	var tw: Tween = m.create_tween()
+	tw.tween_property(P, "position", llega * Main.T, 0.42).set_trans(Tween.TRANS_LINEAR)
+	var th: Tween = m.create_tween()
+	th.tween_property(P, "hop", 14.0, 0.18).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	th.tween_property(P, "hop", 0.0, 0.24).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	await tw.finished
+	P.hop = 0.0
+	m.sfx("pasto", -12.0)
+	P.estira = Vector2(1.12, 0.88)
+	m.create_tween().tween_property(P, "estira", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	for i in 6:
+		m.fx.p_add(P.position + Vector2(rng.randf_range(-10, 10), -2), Vector2(rng.randf_range(-30, 30), rng.randf_range(-24, -8)), 0.45, Color("#c8b088"), 1.8, 60, "")
+	if comp and comp.visible:   # tu ánima salta detrás
+		var cq := comp.position
+		var ct: Tween = m.create_tween()
+		ct.tween_property(comp, "position", Vector2(cq.x, (fila + 1.2) * Main.T.y) if cq.y < fila * Main.T.y else cq, 0.4)
+		var ch: Tween = m.create_tween()
+		ch.tween_property(comp, "hop", 12.0, 0.18).set_ease(Tween.EASE_OUT)
+		ch.tween_property(comp, "hop", 0.0, 0.22).set_ease(Tween.EASE_IN)
+	_rastro.clear()
+	_set_estado("mundo")
+
 func _caminar(dt: float) -> void:
 	var d := ctl.dir
 	if d.length() > 0.05:
@@ -1035,6 +1079,10 @@ func _caminar(dt: float) -> void:
 		if atascado or _libre(nx):
 			p = nx
 		var ny := p + Vector2(0, v.y)
+		# escalón de tierra: caminando hacia abajo contra él, saltas al otro lado
+		if v.y > 0.0 and d.y > 0.5 and _tile(ny + Vector2(0, 0.25)) == "=" and _tile(p) != "=":
+			_saltar_escalon(p, floorf(ny.y + 0.25))
+			return
 		if atascado or _libre(ny, v.y > 0.0):
 			p = ny
 		var antes := P.position / Main.T
@@ -1095,7 +1143,7 @@ func _repelente() -> bool:
 var _comp_quieto := 0.0
 
 func _seguir(dt: float) -> void:
-	if estado == "combate" or comp == null:
+	if estado == "combate" or comp == null or _entrando:
 		return
 	# el rastro se guarda por distancia (no por cuadros): así sigue igual de cerca a 30 o a 60 FPS
 	if _rastro.is_empty() or ((P.position - _rastro[-1]) / Main.T).length() > 0.08:
@@ -1380,6 +1428,13 @@ func salvaje_visible(k: String, nv: int, alfa: bool) -> void:
 	_alfa = alfa
 	await combate(k, nv, _centro_pasto(), null)
 
+## lo mismo, sabiendo dónde estaba el ánima (así salta a la zona desde ahí)
+func salvaje_desde(k: String, nv: int, alfa: bool, p_px: Vector2) -> void:
+	if estado != "mundo" or equipo.is_empty():
+		return
+	_salvaje_pos = p_px
+	await salvaje_visible(k, nv, alfa)
+
 func apuntando_campo() -> bool:
 	return not _tiro.is_empty() and (_tiro.carga >= 0.0 or _tiro.vuelo)
 
@@ -1609,8 +1664,8 @@ const RY := 64.0
 ## los 4 ataques de una especie (los de siempre, o los que eligió en la Constelación)
 func movs_de(k: String) -> Array:
 	if ataques.has(k):
-		return ataques[k]
-	return ANIMA[k][2] if ANIMA.has(k) else []
+		return ataques[k].slice(0, MAX_ATQ)
+	return ANIMA[k][2].slice(0, MAX_ATQ) if ANIMA.has(k) else []
 
 func _luchador(a: Actor, k: String, nivel: int, lado: String) -> Dictionary:
 	var info: Array = ANIMA[k]
@@ -1631,53 +1686,120 @@ func _por_especie(f: Dictionary) -> void:
 
 ## la gente que quedó dentro del área del combate (p. ej. el que trota en la Ruta 1) se aparta
 ## mientras dura la pelea: antes quedaba encima de las ánimas
-var _apartados: Array = []
+var _apartados: Array = []   # [actor, donde estaba (px)]
 func _apartar_gente(centro: Vector2) -> void:
 	var rx := RX / Main.T.x + 1.0
 	var ry := RY / Main.T.y + 1.0
 	for c in m.ysort.get_children():
 		var a := c as Actor
-		if a == null or not a.visible or a == P or a == comp or a == _rival_actor or a == _entrenador:
+		if a == null or not a.visible or a.faded or a == P or a == comp or a == _rival_actor or a == _entrenador:
 			continue
 		var d := a.position / Main.T - centro
 		if absf(d.x) < rx and d.y > -ry - 0.5 and d.y < ry + 0.5:
-			a.visible = false
-			_apartados.append(a)
+			# sale caminando de la zona por el lado más cercano (antes desaparecía)
+			var fuera := a.position / Main.T
+			var hx := rx - absf(d.x)
+			var hy := (ry + 0.5) - absf(d.y)
+			if hy < hx:
+				fuera.y = centro.y + signf(d.y if d.y != 0.0 else 1.0) * (ry + 0.9)
+			else:
+				fuera.x = centro.x + signf(d.x if d.x != 0.0 else 1.0) * (rx + 0.4)
+			_apartados.append([a, a.position])
+			a.path = [fuera * Main.T]
+			a.speed = 95.0
+			a.run_action = "caminar"
 
+## el centro del combate entre dos puntos (casillas), sin salirse del mapa
+func _centro_entre(p1: Vector2, p2: Vector2) -> Vector2:
+	var c := (p1 + p2) / 2.0
+	var w := float(m.L.w)
+	var h := float(m.L.h)
+	var mx := RX / Main.T.x
+	var my := RY / Main.T.y
+	return Vector2(w / 2.0 if w < mx * 2.0 + 1.0 else clampf(c.x, mx + 0.5, w - mx - 0.5),
+		h / 2.0 if h < my * 2.0 + 1.0 else clampf(c.y, my + 0.5, h - my - 0.5))
+
+## distancia de la cámara: afuera, un poco más lejos que antes (20) para que el pueblo respire;
+## adentro de las casas, igual de cerca
+func _dist_mundo() -> float:
+	return 20.0 if (m.L.get("interior", false) or m.L.get("cueva", false)) else 22.5
+
+## manda a alguien a su puesto corriendo (en casillas)
+func _a_puesto(a: Actor, q: Vector2, vel := 120.0) -> void:
+	a.path = [q * Main.T]
+	a.speed = vel
+	a.run_action = "caminar"
+
+var _entrando := false   # yendo a los puestos del combate (tu ánima no te sigue)
+var _salvaje_pos := Vector2.INF   # dónde estaba el ánima salvaje que te tocó (px)
+
+## El combate empieza ahí mismo, sin pantalla negra: se marca la zona, cada uno corre a su extremo
+## y el resto del mundo sigue (la gente mira desde fuera, las ánimas salvajes huyen).
 func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 	_set_estado("trans")
+	ctl.dir = Vector2.ZERO
 	_entrenador = entrenador
 	_pos_antes = [P.position, P.view, entrenador.position if entrenador else Vector2.ZERO]
+	_arena_muros = m.L.get("cueva", false) or m.L.get("grieta", false)
+	if entrenador and not (m.L.get("centro_combate") is Array) and not _arena_muros:
+		centro = _centro_entre(P.position / Main.T, entrenador.position / Main.T)
+	elif _salvaje_pos != Vector2.INF and not _arena_muros:
+		centro = _centro_entre(P.position / Main.T, _salvaje_pos / Main.T)
 	m.sfx("reto", -5.0)
 	P.show_emote("!")
 	P.play("reposo")
-	await m.wait(0.5)
-	m.ui.flash(Color.WHITE, 0.8)
-	m.ui.fade_a = 0.0
-	var tw: Tween = m.create_tween()
-	tw.tween_property(m.ui, "fade_a", 1.0, 0.25)
-	await tw.finished
-	# todos a sus puestos
+	await m.wait(0.45)
+	m.ui.flash(Color.WHITE, 0.25)
+	# la zona del combate: nadie entra; las ánimas salvajes huyen; la gente se asoma a mirar
 	if fauna:
-		fauna.ocultar()
+		fauna.dispersar(centro)
 	if vida:
-		vida.pausa()
+		vida.combate_inicio(centro, RX / Main.T.x + 0.7, RY / Main.T.y + 0.7, entrenador)
 	P.estira = Vector2.ONE
 	_cx = centro * Main.T
-	_arena_muros = m.L.get("cueva", false) or m.L.get("grieta", false)
 	m.arena_c = centro
 	m.arena_visible = true
-	P.at(centro + Vector2(-5.9, 0.1))
-	P.face("lado")
-	comp.at(centro + Vector2(-2.7, 0.2))
-	comp.view = "lado"
-	comp.appear = 0.0
+	m.cam_fight = true
+	m.cam_speed = 2.6
+	m.mundo.dist = _dist_mundo() + 1.0
+	_entrando = true
+	var comp_fuera := comp.visible and not comp.faded and comp.appear > 0.5
 	comp.visible = true   # en combate tu ánima siempre está (antes de la historia podía seguir oculta)
+	if not comp_fuera:
+		comp.appear = 0.0
+		comp.at(centro + Vector2(-2.7, 0.2))
+	_a_puesto(P, centro + Vector2(-5.9, 0.1))
+	if comp_fuera:
+		_a_puesto(comp, centro + Vector2(-2.7, 0.2), 140.0)
 	if entrenador:
+		_a_puesto(entrenador, centro + Vector2(5.9, 0.1))
+	var de_pasto := _salvaje_pos != Vector2.INF
+	if de_pasto:   # el ánima salvaje que te tocó salta a su lado de la zona
+		_rival_actor = m.actor("rival", "animas", k, _salvaje_pos / Main.T, "izq")
+		_a_puesto(_rival_actor, centro + Vector2(2.7, 0.2), 140.0)
+	else:
+		_rival_actor = m.actor("rival", "animas", k, centro + Vector2(2.7, 0.2), "izq")
+		_rival_actor.appear = 0.0
+	_salvaje_pos = Vector2.INF
+	_apartar_gente(centro)
+	var espera := 0.0
+	while espera < 2.6 and (P.path.size() > 0 or comp.path.size() > 0 or (entrenador != null and entrenador.path.size() > 0) or _rival_actor.path.size() > 0):
+		await m.wait(0.05)
+		espera += 0.05
+	for q in [[P, centro + Vector2(-5.9, 0.1)], [comp, centro + Vector2(-2.7, 0.2)], [_rival_actor, centro + Vector2(2.7, 0.2)]]:
+		(q[0] as Actor).path = []
+		(q[0] as Actor).at(q[1])
+	if entrenador:
+		entrenador.path = []
 		entrenador.at(centro + Vector2(5.9, 0.1))
 		entrenador.face("izq")
-	_rival_actor = m.actor("rival", "animas", k, centro + Vector2(2.7, 0.2), "izq")
-	_rival_actor.appear = 0.0
+	_entrando = false
+	P.face("lado")
+	P.play("reposo")
+	comp.view = "lado"
+	comp.play("reposo")
+	_rival_actor.view = "izq"
+	_rival_actor.play("reposo")
 	_armar_yo()
 	ri = _luchador(_rival_actor, k, nivel, "der")
 	vistos[k] = true
@@ -1697,24 +1819,25 @@ func combate(k: String, nivel: int, centro: Vector2, entrenador: Actor) -> void:
 		_rival_actor.px_scale *= ri.escala
 		_rival_actor.aura = Color(1.0, 0.12, 0.25, 0.8)
 	ri.strafe = -1.0
-	_apartar_gente(centro)
 	m.ign = comp
 	m.bur = _rival_actor
-	m.cam_fight = true
-	m.cam_speed = 5.0
-	m.mundo.dist = 21.0
 	m.play_music("combate")
-	tw = m.create_tween()
-	tw.tween_property(m.ui, "fade_a", 0.0, 0.35)
-	await m.wait(0.3)
+	await m.wait(0.15)
 	if entrenador:
 		m.ui.show_big("¡%s te desafía!" % _g_rival.get("entrenador", {}).get("titulo", "Tomás"), Color("#ffd27a"), 1.3)
 	else:
 		m.ui.show_big(("¡Un %s colosal!" if not _jefe_grieta.is_empty() else ("¡Un %s!" if ri.get("alfa", false) else "¡Un %s salvaje!")) % ri.nombre, Color("#ff8080") if ri.get("alfa", false) else Color("#ffd27a"), 1.3)
-	await m._release(_rival_actor)
-	P.play("lanzar", true, 10.0)
-	await m.wait(0.25)
-	await m._release(comp)
+	if not de_pasto:
+		await m._release(_rival_actor)
+	else:
+		_rival_actor.show_emote("!", 0.9)
+	if not comp_fuera:
+		P.play("lanzar", true, 10.0)
+		await m.wait(0.25)
+		await m._release(comp)
+	else:
+		comp.show_emote("!", 0.9)
+		await m.wait(0.3)
 	m.ui.set_hp("izq", yo.nombre.to_upper(), yo.nivel, yo.hp, yo.max, Color(TIPO_COL[yo.tipos[0]]))
 	m.ui.set_hp("der", ri.nombre.to_upper(), ri.nivel, ri.hp, ri.max, Color(TIPO_COL[ri.tipos[0]]))
 	m.create_tween().tween_property(m.ui, "hp_on", 1.0, 0.3)
@@ -1764,7 +1887,7 @@ func _ctl_ataques() -> void:
 	ctl.ataques = []
 	for mv in yo.movs:
 		var d: Array = MOV[mv.k]
-		ctl.ataques.append({"nombre": d[0], "col": Color(TIPO_COL[d[1]]), "cd": 0.0, "max": d[3]})
+		ctl.ataques.append({"nombre": d[0], "col": Color(TIPO_COL[d[1]]), "cd": 0.0, "max": d[3] * RITMO_CD})
 
 func _dato_obj(k: String) -> Dictionary:
 	if k == "":
@@ -1928,7 +2051,7 @@ func _tick_duo_ri(dt: float) -> void:
 				listos.append(i)
 		if listos.size() > 0:
 			_lanzar(duo_ri, yo, listos[rng.randi() % listos.size()])
-		duo_ri.pensar = rng.randf_range(1.6, 2.6)
+		duo_ri.pensar = rng.randf_range(2.4, 3.6)
 
 func _despedir_duo_ri() -> void:
 	if duo_ri.is_empty():
@@ -2182,7 +2305,7 @@ func _tick_duo(dt: float) -> void:
 				listos.append(i)
 		if listos.size() > 0:
 			_lanzar(duo, ri, listos[rng.randi() % listos.size()])
-		duo.pensar = rng.randf_range(1.3, 2.1)
+		duo.pensar = rng.randf_range(2.0, 3.0)
 
 func _despedir_duo(callado: bool) -> void:
 	if callado:
@@ -2319,9 +2442,9 @@ func _combate(dt: float) -> void:
 				listos.append(i)
 		if listos.size() > 0:
 			_lanzar(ri, yo, listos[rng.randi() % listos.size()])
-			ri.pensar = rng.randf_range(1.3, 2.4)
+			ri.pensar = rng.randf_range(2.1, 3.4)
 		else:
-			ri.pensar = 0.4
+			ri.pensar = 0.6
 
 func _mover(f: Dictionary, v: Vector2, dt: float) -> void:
 	var a: Actor = f.a
@@ -2438,7 +2561,7 @@ func _lanzar(f: Dictionary, o: Dictionary, i: int) -> void:
 	if mv.cd > 0.0:
 		return
 	var d: Array = MOV[mv.k]
-	mv.cd = d[3] * (1.0 - 0.06 * _tal(f, "celeridad")) / f.get("velx", 1.0)
+	mv.cd = d[3] * RITMO_CD * (1.0 - 0.06 * _tal(f, "celeridad")) / f.get("velx", 1.0)
 	if f == yo and yo.has("gear"):
 		mv.cd *= 1.0 - float(yo.gear.get("cd", 0)) / 100.0
 		if yo.gear.uniq.has("cronos"):
@@ -2452,7 +2575,7 @@ func _lanzar(f: Dictionary, o: Dictionary, i: int) -> void:
 	f.ult = mv.k
 	f.cm_ult = float(f.get("cm_next", 1.0))   # ataque cargado: más daño
 	f.cm_next = 1.0
-	f.busy = 0.45
+	f.busy = 0.75   # tras atacar, un momento antes del siguiente: cada ataque pesa
 	if f == yo and not equipo.is_empty():   # el estilo con que pelea decide algunas evoluciones
 		var clave := "imp" if d[4] == "cerca" else ("tem" if d[4] in ["dist", "zona"] else "")
 		if clave != "":
@@ -3270,45 +3393,47 @@ func _volver(gana: Dictionary, pierde: Dictionary) -> void:
 	ctl.puede_huir = false
 	m.cam_fight = false
 	m.arena_visible = false
-	var tw2: Tween = m.create_tween()
-	tw2.tween_property(m.ui, "fade_a", 1.0, 0.3)
-	await tw2.finished
+	# sin pantalla negra: el que perdió se desvanece y cada uno sigue donde quedó
+	var twf: Tween = m.create_tween()
+	twf.tween_property(pierde.a, "appear", 0.0, 0.35)
+	await twf.finished
 	pierde.a.faded = true
+	pierde.a.appear = 1.0
 	yo.caido = false
 	if _rival_actor:
 		_rival_actor.faded = true
 	comp.appear = 1.0
 	comp.faded = false
 	comp.play("reposo")
-	if not _pos_antes.is_empty():   # de vuelta adonde estabas antes del combate (si perdiste, luego vas al centro)
-		P.position = _pos_antes[0]
-		P.view = _pos_antes[1]
-	if _entrenador and not _g_rival.is_empty() and _g_rival.has("x"):
-		_entrenador.at(Vector2(_g_rival.x, _g_rival.y))
-		_entrenador.face(_g_rival.vista)
+	P.play("reposo")
+	if _entrenador and not _g_rival.is_empty() and _g_rival.has("x"):   # el entrenador vuelve caminando a su lugar
+		_entrenador.face("izq")
+		_a_puesto(_entrenador, Vector2(_g_rival.x, _g_rival.y), 60.0)
+		var ent := _entrenador
+		var vista := String(_g_rival.get("vista", "frente"))
+		get_tree().create_timer(3.5).timeout.connect(func():
+			if is_instance_valid(ent) and ent.path.is_empty():
+				ent.face(vista))
 	elif _entrenador and not _pos_antes.is_empty():
-		_entrenador.position = _pos_antes[2]
-		_entrenador.face_to(P.position)
-	comp.position = P.position + Vector2(0, 18)
+		_a_puesto(_entrenador, _pos_antes[2] / Main.T, 60.0)
 	_rastro.clear()
 	m.cam_follow = P
 	m.cam_speed = 4.0
-	m.mundo.dist = 20.0
+	m.mundo.dist = _dist_mundo()
 	m.play_music(m.L.get("musica", "pueblo"))
 	_salvaje_ahora = false
 	_alfa = false
 	ctl.puede_atrapar = false
-	var tw3: Tween = m.create_tween()
-	for a in _apartados:
-		if is_instance_valid(a):
-			a.visible = true
+	for q in _apartados:   # los que salieron de la zona vuelven a su lugar
+		var a: Actor = q[0]
+		if is_instance_valid(a) and a.visible:
+			_a_puesto(a, q[1] / Main.T, 50.0)
 	_apartados.clear()
 	if fauna:
 		fauna.mostrar()
 	if vida:
-		vida.reanudar()
-	tw3.tween_property(m.ui, "fade_a", 0.0, 0.4)
-	await tw3.finished
+		vida.combate_fin()
+	await m.wait(0.3)
 
 # ---------------------------------------------------------------- Grietas Ánima
 ## nivel del equipo: el promedio de tus tres ánimas más fuertes
@@ -3614,12 +3739,24 @@ func _bot() -> void:
 		flags["got_starter"] = true
 		comp.visible = true
 		comp.faded = false
-		if OS.get_environment("PX") != "":
+		if OS.get_environment("PX") != "" and (OS.get_environment("MAPA") == "" or OS.get_environment("MAPA") == mapa):   # solo en el mapa de partida
 			P.at(Vector2(float(OS.get_environment("PX")), float(OS.get_environment("PY"))))
 		var dirs := [Vector2(1, 0), Vector2.ZERO, Vector2(0, 1), Vector2.ZERO, Vector2(-1, 0), Vector2.ZERO, Vector2(0, -1), Vector2.ZERO]
+		if OS.get_environment("BAJA") != "":   # pruebas del escalón: baja, y luego intenta subir
+			dirs = [Vector2(0, 1), Vector2(0, 1), Vector2.ZERO, Vector2(0, -1), Vector2(0, -1), Vector2.ZERO]
 		var i := 0
+		ctl.bot = true
+		if OS.get_environment("SALVAJE") != "":   # prueba: un ánima salvaje viene hacia ti
+			await m.wait(6.0)
+			if fauna and not fauna.lista.is_empty():
+				var c: Dictionary = fauna.lista[0]
+				c.a.position = P.position + Vector2(Main.T.x * 2.5, 0)
+				c.a.visible = true
+				c.emboscada = false
+				c.est = "carga"
+				c.brava = true
 		while is_instance_valid(self):
-			if fauna:   # sin salvajes que interrumpan la prueba
+			if fauna and OS.get_environment("FAUNA") == "":   # sin salvajes que interrumpan la prueba
 				for c in fauna.lista.duplicate():
 					fauna.quitar(c)
 				fauna.timer = 999.0
@@ -3636,7 +3773,7 @@ func _bot() -> void:
 	if OS.get_environment("BOT") == "puerta":   # prueba: entra y sale por una puerta caminando (fotos de la transición)
 		await m.wait(1.5)
 		if mapa == "pueblo_alba":
-			P.at(Vector2(5.5, 8.9))
+			P.at(Vector2(5.5, 10.9))
 			await m.wait(0.5)
 			ctl.dir = Vector2(0, -1)
 		else:

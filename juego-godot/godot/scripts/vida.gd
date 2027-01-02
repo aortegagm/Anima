@@ -44,6 +44,9 @@ var puertas: Array = []    # Vector2i de las puertas del mapa
 var bordes: Array = []     # Vector2i: casillas pisables en los bordes con salida
 var prohibidas := {}       # Vector2i -> true: nadie se queda parado ahí (salidas, disparadores)
 var pausado := false
+var en_combate := false    # hay un combate en el mapa: nadie entra a la zona, algunos miran
+var publico: Array = []    # {a, path, s|b, llego, t}: los que se acercaron a mirar el combate
+var _pelea_c := Vector2.ZERO
 var _clima := ""
 var _pool: Array = []      # actores de ánimas y de gente de paso que se reutilizan
 var _blanco: Actor = null  # blanco invisible para los ataques de entrenamiento
@@ -342,6 +345,14 @@ func tick(dt: float) -> void:
 	if pausado or R == null:
 		return
 	dt *= rapido
+	if en_combate:   # el mundo sigue, pero nada que interrumpa: sin saludos, charlas ni escenas nuevas
+		for id in entren:
+			_pensar_entrenador(entren[id], dt)
+		_tick_mascotas(dt)
+		_tick_pasan(dt)
+		_tick_publico(dt)
+		_despejar_zona()
+		return
 	_clima_cambia()
 	_saludos(dt)
 	for id in entren:
@@ -351,6 +362,139 @@ func tick(dt: float) -> void:
 	_tick_duelo(dt)
 	_tick_pasan(dt)
 	_tick_escena(dt)
+
+# ================================================================ combate en el mapa
+## empieza un combate ahí mismo (jugar.combate): la zona queda cerrada (R.zona), se cortan los
+## combates de práctica, charlas y escenas, los entrenadores guardan su ánima y unos pocos curiosos
+## se acercan al borde a mirar
+func combate_inicio(c: Vector2, rx: float, ry: float, rival: Actor) -> void:
+	if R == null:
+		return
+	en_combate = true
+	_pelea_c = c
+	R.zona = Rect2(c - Vector2(rx, ry), Vector2(rx, ry) * 2.0)
+	m.ui.callar()
+	_fin_duelo(false)
+	for cv in conv.duplicate():
+		_fin_conv(cv)
+	_fin_escena()
+	for id in entren:
+		var b: Dictionary = entren[id]
+		if not is_instance_valid(b.a):
+			continue
+		_guardar_pet(b, false)
+		b.path = []
+		if b.a == rival:
+			b.st = "duelo"   # lo mueve el combate
+		elif not b.lider:
+			b.st = "vigila"
+			b.t = 999.0
+	publico.clear()
+	# curiosos: hasta 3 cerca (menos en rutas), que no estén ocupados
+	var cand: Array = []
+	for id in libres:
+		if _disponible(id) and (R.est[id].a.position / Main.T - c).length() < 13.0:
+			cand.append({"a": R.est[id].a, "s": R.est[id]})
+	for id in entren:
+		var b: Dictionary = entren[id]
+		if is_instance_valid(b.a) and b.a != rival and not b.lider and b.a.visible and not b.a.faded and (b.a.position / Main.T - c).length() < 13.0:
+			cand.append({"a": b.a, "b": b})
+	cand.shuffle()
+	var puestos := _puestos_borde()
+	var maxp := 3 if _grande() else 2
+	for w in cand:
+		if publico.size() >= maxp or puestos.is_empty():
+			break
+		var a: Actor = w.a
+		var aqui := Rutinas._casilla(a)
+		var mejor := -1
+		var md := 99.0
+		for i in puestos.size():
+			var dd := (Vector2(puestos[i]) - Vector2(aqui)).length()
+			if dd < md:
+				md = dd
+				mejor = i
+		if mejor < 0 or md > 10.0:
+			continue
+		var meta: Vector2i = puestos[mejor]
+		puestos.remove_at(mejor)
+		w["path"] = R.camino(aqui, meta)
+		if w.path.is_empty() and aqui != meta:
+			continue
+		w["llego"] = false
+		w["t"] = rng.randf_range(2.0, 4.0)
+		w["vel"] = 48.0
+		if w.has("s"):
+			w.s.ocupado = true
+			w.s.path = []
+		else:
+			w.b.st = "mira"
+		a.show_emote("!", 1.0)
+		publico.append(w)
+	_log("combate en el mapa: %d miran" % publico.size())
+
+## casillas justo fuera del borde de la zona, de donde se ve bien
+func _puestos_borde() -> Array:
+	var z: Rect2 = R.zona
+	var out: Array = []
+	for y in range(int(floor(z.position.y)) - 2, int(ceil(z.end.y)) + 2):
+		for x in range(int(floor(z.position.x)) - 2, int(ceil(z.end.x)) + 2):
+			var c := Vector2(x + 0.5, y + 0.6)
+			if z.has_point(c) or not z.grow(1.6).has_point(c):
+				continue
+			var t := Vector2i(x, y)
+			if R._pisable(x, y) and not prohibidas.has(t) and t != Rutinas._casilla(j.P):
+				out.append(t)
+	out.shuffle()
+	return out
+
+func _tick_publico(dt: float) -> void:
+	for w in publico:
+		var a: Actor = w.a
+		if not is_instance_valid(a):
+			continue
+		if not w.llego:
+			if _andar(w, dt):
+				w.llego = true
+			continue
+		if not a.path.is_empty():
+			continue
+		a.face_to(j.comp.position.lerp(j._rival_actor.position, 0.5) if j.comp and j._rival_actor and is_instance_valid(j._rival_actor) else _pelea_c * Main.T)
+		w.t = float(w.t) - dt
+		if float(w.t) <= 0.0:
+			w.t = rng.randf_range(3.0, 6.0)
+			var r := rng.randf()
+			if r < 0.35:
+				a.show_emote(["!", "♪", "♥"][rng.randi() % 3], 1.1)
+			elif r < 0.55:
+				a.hop = 3.0
+				m.get_tree().create_timer(0.16).timeout.connect(func(): if is_instance_valid(a): a.hop = 0.0)
+			elif r < 0.68:
+				_decir(a, ["¡Vamos!", "¡Uy, qué golpe!", "¡Esquiva!", "¡Dale!", "¡Bien!"][rng.randi() % 5], 1.6)
+
+## terminó el combate: la zona se abre y cada uno vuelve a lo suyo
+func combate_fin() -> void:
+	if R == null:
+		return
+	en_combate = false
+	R.zona = Rect2()
+	for w in publico:
+		if w.has("s"):
+			w.s.ocupado = false
+			w.s.mira = 2.0
+			w.s.path = []
+		elif w.has("b"):
+			w.b.st = "volver"
+			w.b.path = []
+		if is_instance_valid(w.a) and rng.randf() < 0.5:
+			w.a.show_emote("♥" if rng.randf() < 0.6 else "!", 1.2)
+	publico.clear()
+	for id in entren:
+		var b: Dictionary = entren[id]
+		if is_instance_valid(b.a) and not b.lider and b.st != "volver":
+			b.st = "vigila"
+			b.t = rng.randf_range(6.0, 12.0)
+			b.a.hop = 0.0
 
 ## pausa: durante un combate o una escena de la historia se esconden las ánimas de la gente y se
 ## cortan las conversaciones
@@ -466,7 +610,7 @@ func _andar(w: Dictionary, dt: float) -> bool:
 		return true
 	var sig: Vector2i = path[0]
 	var p := Rutinas.pos([sig.x, sig.y])
-	if (j.P.position / Main.T - p).length() < 0.75 or (j.comp and j.comp.visible and (j.comp.position / Main.T - p).length() < 0.6):
+	if R.en_zona(p) or (j.P.position / Main.T - p).length() < 0.75 or (j.comp and j.comp.visible and (j.comp.position / Main.T - p).length() < 0.6):
 		w["bloq"] = float(w.get("bloq", 0.0)) + dt
 		a.face_to(p * Main.T)
 		if float(w.bloq) > 3.0:   # no le abres paso: se rinde
@@ -768,12 +912,45 @@ func _tick_pet_sigue(b: Dictionary, _dt: float) -> void:
 	_seguir(pet, b.a, 1.1)
 
 ## una ánima que sigue a alguien a cierta distancia (casillas)
+## nadie entra al campo de combate: la mascota o la persona de paso que quedó adentro
+## sale caminando por el borde más cercano
+func _despejar_zona() -> void:
+	var quien: Array = []
+	for id in mascotas:
+		quien.append(mascotas[id].a)
+	for w in pasan:
+		quien.append(w.a)
+	for a in quien:
+		if not is_instance_valid(a) or not a.visible:
+			continue
+		var p: Vector2 = a.position / Main.T
+		if not R.en_zona(p):
+			continue
+		var z: Rect2 = R.zona
+		var opciones := [
+			[p.x - z.position.x, Vector2(z.position.x - 0.6, p.y)],
+			[z.end.x - p.x, Vector2(z.end.x + 0.6, p.y)],
+			[p.y - z.position.y, Vector2(p.x, z.position.y - 0.6)],
+			[z.end.y - p.y, Vector2(p.x, z.end.y + 0.6)]]
+		opciones.sort_custom(func(u, v): return u[0] < v[0])
+		var fuera: Vector2 = opciones[0][1]
+		if a.path.size() == 1 and (a.path[0] / Main.T).distance_to(fuera) < 0.3:
+			continue
+		a.path = [fuera * Main.T]
+		a.speed = 80.0
+		a.run_action = "caminar"
+
 func _seguir(pet: Actor, dueno: Actor, dist: float) -> void:
+	if R.en_zona(pet.position / Main.T):
+		return   # quedó dentro del campo de combate: primero sale (_despejar_zona)
 	var d: Vector2 = dueno.position - pet.position
 	var lej := (d / Main.T).length()
 	if lej > dist + 0.35:
 		var dir := d.normalized()
-		pet.path = [dueno.position - dir * dist * Main.T.x * 0.8]
+		var q := dueno.position - dir * dist * Main.T.x * 0.8
+		if R.en_zona(q / Main.T) or R.en_zona((pet.position + q) / 2.0 / Main.T):
+			return   # no cruza la zona del combate: espera
+		pet.path = [q]
 		pet.speed = maxf(dueno.speed * 1.05, 40.0) if lej < 3.0 else 90.0
 		pet.run_action = "caminar"
 	elif pet.path.is_empty() and lej < dist * 0.5:
@@ -862,6 +1039,10 @@ func _ataque(src: Actor, dst: Actor, k: String, nv: int, punto := Vector2.ZERO) 
 	return nombre
 
 # ================================================================ mascotas
+## mapa grande (ciudad): más gente a la vez; en uno chico, menos, para que no se vea apiñado
+func _grande() -> bool:
+	return pueblo and int(m.L.get("w", 0)) * int(m.L.get("h", 0)) >= 900
+
 func _mascotas() -> void:
 	var cand: Array = []
 	for id in libres:
@@ -869,7 +1050,8 @@ func _mascotas() -> void:
 		if String(g.get("look", "")) in MASCOTA_LOOK:
 			cand.append(id)
 	cand.sort_custom(func(x, y): return hash(String(x) + str(Reloj.dia)) < hash(String(y) + str(Reloj.dia)))
-	var n := mini(cand.size(), 3 if pueblo else (1 if not exterior else 2))
+	# con espacio: 1 mascota en pueblos chicos, 2 en ciudades grandes (antes 3: se veía apiñado)
+	var n := mini(cand.size(), (2 if _grande() else 1) if pueblo else 1)
 	for i in n:
 		var id: String = cand[i]
 		var s = R.est.get(id)
@@ -969,7 +1151,7 @@ func _tick_conv(dt: float) -> void:
 	for c in conv.duplicate():
 		_paso_conv(c, dt)
 	conv_t -= dt
-	if conv_t > 0.0 or conv.size() >= (2 if pueblo else 1) or not duelo.is_empty():
+	if conv_t > 0.0 or conv.size() >= (2 if _grande() else 1) or not duelo.is_empty():
 		return
 	conv_t = rng.randf_range(7.0, 14.0)
 	_empezar_conv()
@@ -1341,8 +1523,8 @@ func _tick_pasan(dt: float) -> void:
 	var h := Reloj.hora()
 	if pasan_t > 0.0 or h < 7.0 or h > 20.5 or Reloj.es_lluvia(_clima) or not exterior:
 		return
-	pasan_t = rng.randf_range(14.0, 30.0) if pueblo else rng.randf_range(35.0, 70.0)
-	if pasan.size() >= (2 if pueblo else 1):
+	pasan_t = rng.randf_range(22.0, 45.0) if pueblo else rng.randf_range(40.0, 80.0)
+	if pasan.size() >= (2 if _grande() else 1):
 		return
 	var ops: Array = []   # [desde, hasta, sale_de_puerta, entra_a_puerta]
 	if pueblo and puertas.size() >= 2:
