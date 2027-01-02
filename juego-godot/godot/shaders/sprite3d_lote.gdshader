@@ -13,6 +13,7 @@ varying vec4 v_custom;
 global uniform vec4 arena_zona;
 global uniform float arena_fade;
 varying vec3 v_org;
+#include "res://shaders/ver_jug.gdshaderinc"
 
 bool tapa_arena(vec2 fc) {
 	if (arena_fade <= 0.0 || arena_zona.z <= arena_zona.x) return false;
@@ -31,6 +32,7 @@ void vertex() {
 
 void fragment() {
 	if (tapa_arena(FRAGCOORD.xy)) discard;
+	if (tapa_jug(VERTEX, FRAGCOORD.xy, VIEW_MATRIX, PROJECTION_MATRIX, VIEWPORT_SIZE)) discard;
 	vec2 uv = UV;
 	if (v_custom.a > 0.5) uv.x = 1.0 - uv.x;
 	vec2 sz = vec2(textureSize(tex, 0));

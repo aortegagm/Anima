@@ -36,8 +36,28 @@ func tex3(name: String) -> Texture2D:
 		_tex[name] = ImageTexture.create_from_image(img)
 	return _tex[name]
 
-func mat(name: String, cut := false) -> StandardMaterial3D:
+## Materiales de las casas: mismos colores y texturas, pero con el círculo para ver a través cuando
+## la casa tapa a tu personaje (shaders/casa.gdshader), como en el juego original.
+var _en_casa := false
+var _casa_sh: Shader = preload("res://shaders/casa.gdshader")
+func _mat_casa(k: String, t: Texture2D, c: Color, cut: bool, emit: float) -> ShaderMaterial:
+	k = "casa_" + k
+	if not _mats.has(k):
+		var m := ShaderMaterial.new()
+		m.shader = _casa_sh
+		m.set_shader_parameter("usa_tex", t != null)
+		if t:
+			m.set_shader_parameter("tex", t)
+		m.set_shader_parameter("color", c)
+		m.set_shader_parameter("cut", cut)
+		m.set_shader_parameter("emit", emit)
+		_mats[k] = m
+	return _mats[k]
+
+func mat(name: String, cut := false) -> Material:
 	var k := name + ("_c" if cut else "")
+	if _en_casa:
+		return _mat_casa(k, tex3(name), Color.WHITE, cut, 0.0)
 	if not _mats.has(k):
 		var m := StandardMaterial3D.new()
 		m.albedo_texture = tex3(name)
@@ -51,8 +71,10 @@ func mat(name: String, cut := false) -> StandardMaterial3D:
 		_mats[k] = m
 	return _mats[k]
 
-func color_mat(c: Color, emit := 0.0) -> StandardMaterial3D:
+func color_mat(c: Color, emit := 0.0) -> Material:
 	var k := "col_" + c.to_html() + str(emit)
+	if _en_casa:
+		return _mat_casa(k, null, c, false, emit)
 	if not _mats.has(k):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = c
@@ -153,7 +175,9 @@ func build(lay: Dictionary, props_meta: Dictionary) -> void:
 	_agua()
 	var m := Malla.new()
 	for b in L.buildings:
+		_en_casa = true
 		_casa(m, b)
+		_en_casa = false
 	if interior:
 		_paredes(m)
 	_bloques(m)

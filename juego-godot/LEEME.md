@@ -1,7 +1,7 @@
 # Ánima en Godot (prueba 7)
 
 Proyecto nuevo del juego en Godot 4.8 + Blender, a partir de la prueba 5 (60 FPS en el S25+).
-Se va pasando el juego actual pieza por pieza; la lista completa está en `MECANICAS.md`.
+Se va pasando el juego actual pieza por pieza; la revisión completa de lo que falta está en `REVISION_JS.md`.
 
 ## Qué hay
 

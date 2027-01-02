@@ -294,6 +294,13 @@ func _process(dt: float) -> void:
 		cam_off = Vector2.ZERO
 	mundo.aim(cam.position, cam_off)
 	world.transform = mundo.overlay()
+	# ver a través de casas y árboles que tapan a tu personaje (shaders/ver_jug.gdshaderinc)
+	var pj: Actor = A.get("player") if A.has("player") else null
+	if pj and is_instance_valid(pj) and pj.visible:
+		var p3: Vector3 = mundo.to3(pj.position, 18.0)
+		RenderingServer.global_shader_parameter_set("jug_ver", Vector4(p3.x, p3.y, p3.z, 1.0))
+	else:
+		RenderingServer.global_shader_parameter_set("jug_ver", Vector4(0, 0, 0, 0))
 	var antes := arena_on
 	arena_on = move_toward(arena_on, 1.0 if arena_visible else 0.0, dt * 2.0)
 	arena.queue_redraw()
