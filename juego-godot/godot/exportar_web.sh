@@ -7,12 +7,18 @@ godot --headless --editor --quit --path .
 mkdir -p ../web
 godot --headless --path . --export-release "Web" ../web/index.html
 cd ../web
-mv index.pck juego.wasm
+# nombre distinto en cada versión: así el celular no puede seguir usando el paquete viejo guardado
+PAQ="juego-$(date +%s).wasm"
+rm -f juego*.wasm
+mv index.pck "$PAQ"
+export PAQ
 python3 - <<'PY'
 import re
 p = 'index.html'; s = open(p).read()
-s = re.sub(r'"fileSizes":\{"index\.pck"', '"fileSizes":{"juego.wasm"', s)
-s = s.replace('GODOT_CONFIG = {', 'GODOT_CONFIG = {"mainPack":"juego.wasm",', 1)
+import os
+paq = os.environ["PAQ"]
+s = re.sub(r'"fileSizes":\{"index\.pck"', '"fileSizes":{"%s"' % paq, s)
+s = s.replace('GODOT_CONFIG = {', 'GODOT_CONFIG = {"mainPack":"%s",' % paq, 1)
 s = re.sub(r'<title>.*?</title>', '<title>Ánima prueba 6</title><meta name="claude:search" content="Prueba 6 de Ánima en Godot: Villa Musgo jugable, galería de ataques y desfile de ánimas">', s, 1)
 open(p, 'w').write(s)
 PY

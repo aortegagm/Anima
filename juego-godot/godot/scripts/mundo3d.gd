@@ -143,6 +143,7 @@ var pintado := false    # prueba de estilo pintado (Config.pintado())
 func build(lay: Dictionary, props_meta: Dictionary) -> void:
 	L = lay
 	pintado = Config.pintado() and not L.get("interior", false) and not L.get("cueva", false)
+	print("mundo: mapa=%s estilo=%s pintado=%s" % [Config.mapa, Config.estilo, pintado])
 	W = float(L.w)
 	Hh = float(L.h)
 	meta = props_meta

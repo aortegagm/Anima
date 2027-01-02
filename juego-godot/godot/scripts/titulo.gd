@@ -59,7 +59,7 @@ func _draw() -> void:
 		_herramientas()
 	else:
 		_principal()
-	T("Prueba 7", 6, 231, Color(1, 1, 1, 0.45))
+	T("Prueba 8 · estilo pintado", 6, 231, Color(1, 1, 1, 0.45))
 	T("Pon el celular de lado", 420, 231, Color(1, 1, 1, 0.45), 2)
 
 ## el mapa de la región, grande y tenue, que se desliza despacio; motas de luz que suben
